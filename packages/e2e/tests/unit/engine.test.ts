@@ -39,7 +39,7 @@ type ToyHandle = Omit<EngineSessionHandle, 'dispose'>;
 const ROWS: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'row', exact: true } } };
 
 function bareEngine(extra: Partial<ToyEngine> = {}): ToyEngine {
-  return { name: 'toy', version: '1.0.0', platform: 'toy', start: idleStart, ...extra };
+  return { name: 'toy', version: '1.0.0', platform: 'toy', appIdentity: () => 'toy', start: idleStart, ...extra };
 }
 
 function observingHandle(extra: ToyHandle = {}): ToyHandle {
@@ -65,7 +65,7 @@ describe('defineEngine', () => {
   });
 
   it('opens handles that declare only dispose when the engine has no start hook, offering no verbs', async () => {
-    const session = await openEngineSession(defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' }));
+    const session = await openEngineSession(defineEngine({ name: 'empty', version: '1.0.0', platform: 'none', appIdentity: () => 'empty' }));
     await expect(session.observe(OP)).rejects.toThrow(/no engine capability for observation/);
     expect(session.verbs.size).toBe(0);
   });
@@ -92,6 +92,9 @@ describe('defineEngine', () => {
       readonly version = '2.0.0';
       readonly platform = 'toy';
       started = 0;
+      appIdentity(): string {
+        return this.name;
+      }
       async start(): Promise<EngineRuntime> {
         this.started += 1;
         return { launch: async () => body, dispose: async () => undefined };
@@ -545,13 +548,23 @@ describe('createHandleSession pixels-only observation', () => {
 describe('engine targets in config', () => {
   const ROOT = '/tmp/e2e-engine-config';
 
-  it('rejects an engine with a blank platform or a start that is not a function, naming the engine', () => {
+  it('rejects an engine with a blank platform, no app identity, or a start that is not a function, naming the engine', () => {
     const resolveEngine = (engine: unknown) => () =>
       resolveConfig({ targets: [{ name: 'x', engine }] } as never, { projectRoot: ROOT, env: {} as NodeJS.ProcessEnv });
     expect(resolveEngine(bareEngine({ name: 'x', platform: ' ' }))).toThrow(
       expect.objectContaining({ code: 'INVALID_CONFIG', message: 'target "x" engine "x": platform must be a non-empty string' }),
     );
-    expect(resolveEngine({ name: 'x', version: '1', platform: 'toy', start: 'nope' })).toThrow('engine "x": start must be a function');
+    expect(resolveEngine({ name: 'x', version: '1', platform: 'toy', appIdentity: () => 'x', start: 'nope' })).toThrow('engine "x": start must be a function');
+    for (const appIdentity of [undefined, 'shop']) {
+      expect(resolveEngine({ name: 'x', version: '1', platform: 'toy', appIdentity })).toThrow(
+        expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('target "x" engine "x": appIdentity must be a function') }),
+      );
+    }
+    for (const identity of ['  ', undefined]) {
+      expect(resolveEngine({ name: 'x', version: '1', platform: 'toy', appIdentity: () => identity })).toThrow(
+        expect.objectContaining({ code: 'INVALID_CONFIG', message: 'target "x" engine "x": appIdentity() must return a non-empty string' }),
+      );
+    }
   });
 
   it('resolves an engine target on any platform without an app', () => {
@@ -564,6 +577,5 @@ describe('engine targets in config', () => {
     expect(target?.engine?.name).toBe('toy');
     expect(target?.platform).toBe('ios');
     expect(target).toMatchObject({ environment: 'test', needs: [] });
-    expect(target).not.toHaveProperty('identity');
   });
 });

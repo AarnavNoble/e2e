@@ -90,7 +90,7 @@ await expect(screen.getByRole('heading', { name })).toBeVisible();
 
 对流程输入或显示的数据使用 `unique()`，对会改变流程分支的值（例如套餐名称）使用普通参数。不要在另一个参数的值中复用 `unique()` 的值，否则 e2e 会跳过录制该步骤。关于 `unique()` 在只读项目工具输出中的匹配方式，请参阅[缓存运行](/tools#cached-runs)。
 
-对于每次部署都会变化的预览 URL，请设置稳定的 [`app.identity`](/reference/config#identity)。要复用 `localhost` 的录制记录，请在本地使用相同的标识，并在预览环境中将 [`app.environment`](/reference/config#environment) 设为 `'test'`。如果两次运行共享同一缓存，请在预览环境中使用 [`cache: 'read-only'`](#modes)，以防覆盖或删除本地录制记录。
+对于每次部署都会变化的预览 URL，请设置稳定的 [`app.identity`](/reference/config#appidentity)。要复用 `localhost` 的录制记录，请在本地使用相同的标识，并在预览环境中将 [`app.environment`](/reference/config#environment) 设为 `'test'`。如果两次运行共享同一缓存，请在预览环境中使用 [`cache: 'read-only'`](#modes)，以防覆盖或删除本地录制记录。
 
 在移动设备上，回放通过[屏幕标题](/reference/mobile#replay-cache-on-a-device)识别屏幕。
 

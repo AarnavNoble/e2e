@@ -22,7 +22,7 @@ const snapshot: EngineSnapshot = {
 
 function engine(handle: EngineSessionHandle): Engine {
   return {
-    name: 'example', version: '1', platform: 'test',
+    name: 'example', version: '1', platform: 'test', appIdentity: () => 'example',
     start: async () => ({ launch: async () => handle, dispose }),
   };
 }
@@ -107,47 +107,32 @@ describe('handle metadata', () => {
 
 describe('storage and replay identity', () => {
   const set = vi.fn(dispose);
-  const at = (baseUrl: string) => engine({ baseUrl, dispose, storage: { get: async () => ({ data: new Blob(['data']) }), set } });
-  const a = 'https://shop.test/app';
-  const b = 'https://other.test/app';
-
-  it('keeps service storage and replays stable across ports while isolating other apps', async () => {
-    const service = (port: number, name = 'frontend') => ({ ...at(`http://localhost:${port}`), appIdentity: `service:${name}` });
-    await using source = await launch(service(3000));
-    const storage = await source.storage.get();
-    await using restored = await launch(service(4000), { storage });
-    expect(await restored.storage.get()).toBeInstanceOf(Blob);
-    await expect(launch(service(3000, 'admin'), { storage })).rejects.toMatchObject({ code: 'SESSION_MISMATCH' });
-    const target = { name: 'test', platform: 'test', engine: service(3000), environment: 'test' } as const;
-    expect(replayIdentity(target, undefined, normalizeBaseUrl(a))).toEqual(replayIdentity(target, undefined, normalizeBaseUrl(b)));
-    expect(replayIdentity({ ...target, identity: 'explicit' })).toEqual(replayIdentity({ ...target, identity: 'explicit', engine: service(4000, 'admin') }));
+  const app = (appIdentity: string) => ({
+    ...engine({ dispose, storage: { get: async () => ({ data: new Blob(['data']) }), set } }), appIdentity: () => appIdentity,
   });
 
-  it('binds blobs and replays to the normalized origin and path', async () => {
+  it("binds blobs and replays to the engine's app identity", async () => {
     set.mockClear();
-    await using source = await launch(at(a));
+    await using source = await launch(app('shop'));
     const storage = await source.storage.get();
-    const target = { name: 'test', platform: 'test', engine: at(a), environment: 'test' } as const;
-    const replay = (url: string) => replayIdentity(target, undefined, normalizeBaseUrl(url));
-    for (const url of [b, a + '/other']) {
-      expect(replay(url)).not.toEqual(replay(a));
-      await expect(launch(at(url), { storage })).rejects.toMatchObject({ code: 'SESSION_MISMATCH' });
-      await using other = await launch(at(url));
-      await expect(other.storage.set(storage)).rejects.toMatchObject({ code: 'SESSION_MISMATCH' });
-    }
+    await expect(launch(app('admin'), { storage })).rejects.toMatchObject({ code: 'SESSION_MISMATCH' });
+    await using other = await launch(app('admin'));
+    await expect(other.storage.set(storage)).rejects.toMatchObject({ code: 'SESSION_MISMATCH' });
     expect(set).not.toHaveBeenCalled();
-    await using restored = await launch(at('https://SHOP.test:443/app'), { storage });
+    await using restored = await launch(app('shop'), { storage });
     expect(await restored.storage.get()).toBeInstanceOf(Blob);
     expect(set).toHaveBeenCalledOnce();
+    const target = { name: 'test', platform: 'test', engine: app('shop'), environment: 'test' } as const;
+    expect(replayIdentity({ ...target, appIdentity: 'shop' })).not.toEqual(replayIdentity({ ...target, appIdentity: 'admin' }));
   });
 
   it('shares explicit identities only within the same environment', async () => {
-    const identity = 'shop';
-    await using source = await launch(at(a), { identity });
+    const appIdentity = 'shop';
+    await using source = await launch(app('preview-1'), { appIdentity });
     const storage = await source.storage.get();
-    await using restored = await launch(at(b), { identity, storage });
+    await using restored = await launch(app('preview-2'), { appIdentity, storage });
     expect(await restored.storage.get()).toBeInstanceOf(Blob);
-    await expect(launch(at(b), { identity, storage, environment: 'production' })).rejects.toMatchObject({ code: 'SESSION_MISMATCH' });
+    await expect(launch(app('preview-2'), { appIdentity, storage, environment: 'production' })).rejects.toMatchObject({ code: 'SESSION_MISMATCH' });
   });
 });
 
@@ -168,7 +153,7 @@ it('exposes service values only when starting the runtime', async () => {
   const agents = resolveAgents(undefined, undefined);
   const host = await startHost({
     services, signal, headed: false,
-    target: { name: 'test', platform: 'test', environment: 'test', engine: driver },
+    target: { name: 'test', platform: 'test', appIdentity: 'example', environment: 'test', engine: driver },
     config: {
       ...resolveSecrets({}, {}), ...agents, limits: runLimits(agents.agents.values()),
       projectRoot: tmpdir(), ci: false, cache: { mode: 'off', dir: tmpdir(), store: undefined, strict: false },

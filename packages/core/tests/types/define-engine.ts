@@ -51,7 +51,7 @@ declare const listed: EngineScreens;
 declare const observed: NonNullable<EngineSessionHandle['observe']>;
 const dispose = async () => undefined;
 // @ts-expect-error A runtime is required even if a tabbed context adds no custom hooks.
-defineEngine<undefined, 'win', EngineExtensionOf<Tabs>>({ name: 'win', version: '1', platform: 'win' });
+defineEngine<undefined, 'win', EngineExtensionOf<Tabs>>({ name: 'win', version: '1', platform: 'win', appIdentity: () => 'win' });
 // @ts-expect-error Listing windows alone cannot implement newScreen.
 const noOpen: EngineSessionHandle<EngineExtensionOf<Tabs>> = { observe: observed, screens: listed, dispose };
 noOpen satisfies unknown;
@@ -61,12 +61,12 @@ const noUrl: EngineSessionHandle<WithUrl> = { observe: observed, screens: listed
 const withUrl: EngineSessionHandle<WithUrl> = { observe: observed, screens: { ...listed, url: async () => 'about:blank' }, dispose };
 [noUrl, withUrl] satisfies unknown;
 const listOnly = defineEngine({
-  name: 'windows', version: '1', platform: 'win',
+  name: 'windows', version: '1', platform: 'win', appIdentity: () => 'windows',
   start: async () => ({ launch: async () => ({ observe: observed, screens: listed, dispose }), dispose }),
 });
 declare const tabs: Required<EngineScreens>;
 const tabbed = defineEngine({
-  name: 'tabs', version: '1', platform: 'win',
+  name: 'tabs', version: '1', platform: 'win', appIdentity: () => 'tabs',
   start: async () => ({ launch: async () => ({ observe: observed, screens: tabs, dispose }), dispose }),
 });
 declare const windows: Context<typeof listOnly>;
@@ -100,14 +100,14 @@ const customWindowHooks: CustomWindowExtension = {
 // @ts-expect-error Non-windowed screens do not inherit WindowScreen members from core.
 const missingTitle: EngineExtensionOf<ContextBase & { screen: ContextBase['screen'] & { title(): Promise<string> } }> = {};
 
-defineEngine<undefined, 'plain', EngineExtensionOf<ContextBase>>({ name: 'plain', version: '1', platform: 'plain' });
+defineEngine<undefined, 'plain', EngineExtensionOf<ContextBase>>({ name: 'plain', version: '1', platform: 'plain', appIdentity: () => 'plain' });
 
 [missingMetadata, missingContext, windowedExtension, customWindowHooks, missingTitle, incomplete, missing, missingScreen, wrongScreen, missingKeys] satisfies unknown;
 
 // @ts-expect-error A declared context extension needs a runtime.
-defineEngine<undefined, 'printer', PrintExtension>({ name: 'printer', version: '1', platform: 'printer' });
+defineEngine<undefined, 'printer', PrintExtension>({ name: 'printer', version: '1', platform: 'printer', appIdentity: () => 'printer' });
 defineEngine<undefined, 'printer', PrintExtension>({
-  name: 'printer', version: '1', platform: 'printer',
+  name: 'printer', version: '1', platform: 'printer', appIdentity: () => 'printer',
   // @ts-expect-error Handles must supply the declared extension.
   start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }),
 });
@@ -120,6 +120,7 @@ const prepared = defineEngine({
   name: 'typed',
   version: '1.0.0',
   platform: 'web',
+  appIdentity: () => 'typed',
   provision: async (): Promise<{ readonly resources: readonly Lease[] }> => ({ resources: [{ endpoint: 'ws://lease' }] }),
   async start({ resource }) {
     assertType<Equal<typeof resource, Lease | undefined>>();
@@ -143,6 +144,7 @@ const bare = defineEngine({
   name: 'bare',
   version: '1.0.0',
   platform: 'ios',
+  appIdentity: () => 'bare',
   async start({ resource }) {
     assertType<Equal<typeof resource, undefined>>();
     return { launch: async () => ({ openApp: async () => undefined, dispose: async () => undefined }), dispose: async () => undefined };
@@ -157,6 +159,7 @@ const browserEngine = defineEngine({
   name: 'webContext',
   version: '1.0.0',
   platform: 'web',
+  appIdentity: () => 'webContext',
   start: async () => ({
     launch: async () => ({
       extend: () => ({ context: { title: (): string => 't', other: 1 }, metadata: { browser: 'toy' } }),
@@ -203,6 +206,7 @@ defineEngine({
   name: 'broken',
   version: '1.0.0',
   platform: 'web',
+  appIdentity: () => 'broken',
   // @ts-expect-error: a handle's operation takes no handle, so `EngineCall` is its only parameter
   start: async () => ({
     launch: async () => ({ back: async (_handle: string, _call: EngineCall) => undefined, dispose: async () => undefined }),
@@ -214,6 +218,7 @@ defineEngine({
   name: 'contract1',
   version: '1.0.0',
   platform: 'web',
+  appIdentity: () => 'contract1',
   start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }),
   // @ts-expect-error: operations are members of the handle `runtime.open()` returns, not of the engine
   back: async () => undefined,

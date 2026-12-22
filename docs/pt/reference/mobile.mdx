@@ -426,7 +426,7 @@ export default {
 - Sem `bundleId`, o bundle id ou pacote instalado passa a ser o app que o
   teste inicia.
 - Gravações e sessões salvas usam como chave a
-  [`identity`](/reference/config#identity) do alvo, depois `bundleId`, depois
+  [`identity`](/reference/config#appidentity) do alvo, depois `bundleId`, depois
   o `appPath` normalizado. Defina uma `identity` de alvo quando o caminho do
   build ou o bundle id muda a cada build (uma versão no nome do arquivo, um
   sufixo de bundle id por branch), para que as gravações sobrevivam à mudança
@@ -1884,7 +1884,7 @@ await agent.act('Open About and read the iOS version');
 - Troque de app entre os passos.
 - Um passo gravado depois de [`screen.navigate(url)`](#navigate) é reproduzido
   quando o link leva de novo à mesma tela.
-- Com uma [`identity`](/reference/config#identity) de alvo, a localização
+- Com uma [`identity`](/reference/config#appidentity) de alvo, a localização
   nomeia o app em teste por essa identidade em vez do bundle id, então uma gravação é
   reproduzida em um build com outro bundle id, como `com.example.app.pr123`.
   Qualquer outro app mantém o próprio bundle id.

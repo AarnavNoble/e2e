@@ -42,8 +42,8 @@ export default {
 service, such as a `server()` from `e2e`, whose yielded `url` it opens), one
 of the two required; `basicAuth` (`{ username, password }` sent to that
 origin and redacted from output); and `permissions`. The target takes
-`environment` (`test`, `staging`, `production`; default `test`), `identity`
-(a stable cache and session key when the origin is ephemeral), and `needs`
+`environment` (`test`, `staging`, `production`; default `test`), `appIdentity`
+(names the app, so recordings and sessions survive a changing origin), and `needs`
 (other services a run on it starts). Browser options:
 `browser` (`chromium`, `firefox`, `webkit`; default `chromium`; or a
 `BrowserProvider` that leases hosted browsers, see below), `viewport`

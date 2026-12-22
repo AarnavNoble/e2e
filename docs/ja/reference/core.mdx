@@ -114,7 +114,7 @@ await using context = await launch(web(), {
 | `bundleId` | `mobile()`, `desktop()` | 起動するインストール済みアプリ。 |
 | `appPath` | `mobile()`, `desktop()`, `electron()` | モバイルのビルド、デスクトップの macOS `.app` または Windows `.exe`、あるいは Electron アプリのディレクトリまたはエントリーファイル。[設定](/reference/config#apppath)を参照してください。 |
 | `linkBase` | `mobile()` | `screen.navigate(path)` がパスを結合し、リンクとして開く際のベース。[設定](/reference/config#linkbase)を参照してください。 |
-| `identity` | すべて | 録画で使うアプリ名。デフォルトは、HTTP(S) の `url` ならそのオリジンとベースパス、`file:` の `url` ならそのファイルの URL、`url` がなければ `bundleId`、それもなければ `appPath`。[設定](/reference/config#identity)を参照してください。 |
+| `identity` | すべて | 録画で使うアプリ名。デフォルトは、HTTP(S) の `url` ならそのオリジンとベースパス、`file:` の `url` ならそのファイルの URL、`url` がなければ `bundleId`、それもなければ `appPath`。[設定](/reference/config#appidentity)を参照してください。 |
 | [`environment`](/reference/config#environment) | すべて | 環境ごとに録画とセッションを分離します。`'test'`、`'staging'`、`'production'` を受け付けます。ローカルホスト、ファイル URL、または URL なしの場合は `'test'`、それ以外は `'production'` がデフォルトです。 |
 | `launchArguments` | `mobile()`, `desktop()`, `electron()` | アプリの起動引数。Electron では文字列のリストを受け取ります。[設定](/reference/config#launcharguments)を参照してください。 |
 | `permissions` | `web()`, `mobile()` | 許可または拒否する権限。`'all'` はエンジンが付与できるすべての権限を付与します。[設定](/reference/config#permissions)を参照してください。 |

@@ -4,7 +4,7 @@ import { EngineError, type EngineCall, type EngineEvent, type EngineStepFactory,
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineDesktop, desktop } from '../../src/engine.ts';
 import type { DesktopExtension } from '../../src/fixtures.ts';
-import { resolveOptions } from '../../src/options.ts';
+import { resolveOptions, type DesktopAppOptions } from '../../src/options.ts';
 import { DesktopSurface } from '../../src/surface.ts';
 import { alive, fakeDriver, killSpawned, snapshotAnswer, type Answer, type FakeDriver } from '../helpers/fake-driver.ts';
 import { gone } from '../helpers/surface.ts';
@@ -33,23 +33,15 @@ async function started(fake: FakeDriver = fakeDriver({ snapshot: [snapshotAnswer
 }
 
 describe('desktop()', () => {
-  it('prefers the bundle id and otherwise uses the normalized app path for identity', () => {
-    const app = { appPath: './build/../Example.app' };
-    expect(desktop({ app }).appIdentity).toBe('Example.app');
-    expect(desktop({ app: { appPath: '\\\\buildhost\\share\\App.exe' } }).appIdentity).toBe('//buildhost/share/App.exe');
-    expect(desktop({ app: { appPath: '\\buildhost\\share\\App.exe' } }).appIdentity).toBe('/buildhost/share/App.exe');
-    expect(desktop({ app: { ...app, bundleId: 'com.example.app' } }).appIdentity).toBe('com.example.app');
-  });
-
-  it('reports an app inside the project by its project-relative path, so checkouts in different directories merge', () => {
-    const reported = (appPath: string, projectRoot: string) => desktop({ app: { appPath } }).reportAppFingerprint?.({ projectRoot });
+  it('identifies an app by its bundle id, else by its path relative to the project', () => {
+    const identity = (app: DesktopAppOptions, projectRoot: string) => desktop({ app }).appIdentity({ projectRoot });
     const first = path.resolve('/runner-a/repo');
     const second = path.resolve('/runner-b/checkout');
-    const fingerprint = reported(path.join(first, 'build', 'Example.app'), first);
-    expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);
-    expect(reported(path.join(second, 'build', 'Example.app'), second)).toBe(fingerprint);
-    expect(reported('build/Example.app', first)).toBe(fingerprint);
-    expect(reported(path.resolve('/apps/a/Example.app'), first)).not.toBe(reported(path.resolve('/apps/b/Example.app'), first));
+    for (const appPath of ['./build/../Example.app', path.join(first, 'Example.app')]) expect(identity({ appPath }, first)).toBe('Example.app');
+    expect(identity({ appPath: path.join(second, 'Example.app') }, second)).toBe('Example.app');
+    expect(identity({ appPath: '\\\\buildhost\\share\\App.exe' }, first)).toBe('//buildhost/share/App.exe');
+    expect(identity({ appPath: '\\buildhost\\share\\App.exe' }, first)).toBe('/buildhost/share/App.exe');
+    expect(identity({ appPath: 'Example.app', bundleId: 'com.example.app' }, first)).toBe('com.example.app');
   });
 
   it('offers keys without physicalInput, and the pointer-only actions with physicalInput alone', async () => {
@@ -101,7 +93,7 @@ describe('desktop()', () => {
     expect(check({ bundleId: 'com.example.app', bundleID: 'com.example.app' })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/unknown key "bundleID"/) }));
     expect(check({ bundleId: 'com.example.app', linkBase: 'example://' })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/opens no links/) }));
     expect(check({ bundleId: 'com.example.app', launchArguments: 'yes' })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }));
-    expect(check({ bundleId: 'com.example.app', launchArguments: ['--profile', 'test'], identity: 'mac-app', environment: 'test' })).toThrow('app.identity belongs on the target: { engine: desktop({ app }), identity }');
+    expect(check({ bundleId: 'com.example.app', launchArguments: ['--profile', 'test'], identity: 'mac-app', environment: 'test' })).toThrow('app.identity belongs on the target: { engine: desktop({ app }), appIdentity }');
   });
 
   it('labels its platform with the OS the config loads on', async () => {

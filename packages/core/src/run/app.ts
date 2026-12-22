@@ -115,15 +115,8 @@ export function appLifecycle(environment: LifecycleEnvironment, engine: LocatorE
   return {
     async openInitial() {
       if (engine.session.app.hasOpen) {
-        try {
-          await this.open();
-          return true;
-        } catch (cause) {
-          if (base !== undefined || !isE2EError(cause)) throw cause;
-          if (cause.code === 'APP_URL_REQUIRED') return false;
-          if (cause.code === 'UNSUPPORTED_CAPABILITY' && target.engine.appIdentity === undefined) return false;
-          throw cause;
-        }
+        await this.open();
+        return true;
       }
       if (base !== undefined) {
         if (engine.session.verbs.has('navigate')) {
@@ -217,14 +210,14 @@ export function appLifecycle(environment: LifecycleEnvironment, engine: LocatorE
       steps.run('app', 'context.storage.get', '', async () => {
         const { capture } = storage('get');
         const { data, expiresAt } = await capture(engine.operation(lifecycleMs()));
-        rememberStorage(data, sessionLedger(environment.session, config.allSecrets), target, expiresAt, base);
+        rememberStorage(data, sessionLedger(environment.session, config.allSecrets), target, expiresAt);
         return data;
       }),
     writeStorage: (data) =>
       steps.run('app', 'context.storage.set', '', async () => {
         const api = 'context.storage.set';
         if (!(data instanceof Blob)) throw new TestError('INVALID_ARGUMENT', `${api}() takes the Blob storage.get() returned`);
-        const secrets = restorableStorage(`${api}()`, data, target, engine.session);
+        const secrets = restorableStorage(`${api}()`, data, target);
         const { restore } = storage('set');
         adoptSecrets(sessionLedger(environment.session, config.allSecrets), secrets);
         await restore({ data }, engine.operation(lifecycleMs()));

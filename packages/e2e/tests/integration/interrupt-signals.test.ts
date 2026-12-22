@@ -36,6 +36,7 @@ export default {
     name: 'signal-fake',
     version: '1.0.0',
     platform: 'ios',
+    appIdentity: () => 'signal-fake',
     async provision() {
       log('prepare');
       return { async dispose() { log('finish'); } };

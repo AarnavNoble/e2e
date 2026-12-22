@@ -45,10 +45,10 @@ describe('@e2e-dev/core launch lifecycle', { timeout: 60_000 }, () => {
     expect(fake.stats()).toMatchObject({ opens: 1 });
   });
 
-  it('checks service bindings before provisioning and starts with resolved values and the declared identity', async () => {
+  it('checks service bindings before provisioning and starts with resolved values', async () => {
     const starts: unknown[] = [];
-    const fake = createFakeEngine({ preparedWorkers: 1, onStart: ({ services, identity }) => { starts.push({ services, identity }); } });
-    const engine: Engine = { ...fake.engine, service: 'bus', appIdentity: 'default' };
+    const fake = createFakeEngine({ preparedWorkers: 1, onStart: ({ services }) => { starts.push(services); } });
+    const engine: Engine = { ...fake.engine, service: 'bus' };
     const problem = { code: 'INVALID_CONFIG', message: expect.stringContaining('services.bus') };
     await expect(launch(engine)).rejects.toMatchObject(problem);
     expect(() => prepare(engine, { services: { backend: {} } })).toThrow(expect.objectContaining(problem));
@@ -56,9 +56,9 @@ describe('@e2e-dev/core launch lifecycle', { timeout: 60_000 }, () => {
 
     const services = { bus: { socketPath: '/tmp/bus.sock' } };
     await (await launch(engine, { cwd: dir, services })).dispose();
-    await using runtime = prepare(engine, { cwd: dir, services, identity: 'store' });
+    await using runtime = prepare(engine, { cwd: dir, services });
     await launch(runtime);
-    expect(starts).toEqual([{ services, identity: undefined }, { services, identity: 'store' }]);
+    expect(starts).toEqual([services, services]);
   });
 
   it('blocks reuse while a timed-out launch still holds its slot', async () => {
@@ -98,7 +98,7 @@ describe('@e2e-dev/core launch lifecycle', { timeout: 60_000 }, () => {
   });
 
   it('rejects legacy prepare before allocation and disposes incompatible workers', async () => {
-    const engine = { name: 'legacy', version: '1', platform: 'custom' };
+    const engine = { name: 'legacy', version: '1', platform: 'custom', appIdentity: () => 'legacy' };
     const dispose = vi.fn();
     const reserve = vi.fn();
     await expect(launch({ ...engine, start() {}, prepare: reserve } as never)).rejects.toThrow('prepare() is no longer supported');
@@ -398,16 +398,20 @@ describe('@e2e-dev/core launch lifecycle', { timeout: 60_000 }, () => {
     expect(await observer.screen.tree()).toContain(code);
   });
 
-  it('refuses a storage Blob that expires while the engine prepares', async () => {
+  it.each([
+    ['the engine prepares', 'onPrepare', 0],
+    ['the handle opens', 'onOpen', 1],
+  ] as const)('refuses a storage Blob that expires while %s', async (_label, hook, opens) => {
     const now = Date.now();
     using clock = vi.spyOn(Date, 'now').mockReturnValue(now);
     const expiring = createFakeEngine({ storage: true, storageExpiresAt: new Date(now + 1_000).toISOString() });
     const storage = await (await host(expiring.engine)).storage.get();
-    const onPrepare = vi.fn(() => { clock.mockReturnValue(now + 1_001); });
-    const slow = createFakeEngine({ storage: true, preparedWorkers: 1, onPrepare });
+    const expire = vi.fn(() => { clock.mockReturnValue(now + 1_001); });
+    const slow = createFakeEngine({ storage: true, preparedWorkers: 1, [hook]: expire });
     await expect(launch(slow.engine, { cwd: dir, storage })).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
-    expect(onPrepare).toHaveBeenCalledOnce();
-    expect(slow.stats()).toMatchObject({ opens: 0, disposes: 1 });
+    expect(expire).toHaveBeenCalledOnce();
+    expect(slow.restoredStates).toEqual([]);
+    expect(slow.stats()).toMatchObject({ opens, closes: opens, disposes: 1 });
   });
 
   describe('context.agent cache', () => {

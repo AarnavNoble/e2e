@@ -369,7 +369,7 @@ export function renderCtrfReport(report: Report1Document, options: CtrfReportOpt
         runId: run.id,
         status: run.status,
         exitCode: run.exitCode,
-        configDigest: run.project.configDigest,
+        projectDigest: run.project.digest,
         usage: {
           modelTokens: run.usage.modelTokens,
           ...(run.usage.modelCachedTokens === undefined ? {} : { modelCachedTokens: run.usage.modelCachedTokens }),

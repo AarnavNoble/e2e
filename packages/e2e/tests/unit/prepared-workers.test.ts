@@ -13,6 +13,7 @@ function targetPreparing(workers: readonly unknown[], disposed: string[], reserv
     name: 'fake',
     version: '1.0.0',
     platform: 'fake',
+    appIdentity: () => 'fake',
     start: idleStart,
     provision: async () => ({ resources: workers, reservedResources, dispose: async () => void disposed.push('fake') }),
   });
@@ -20,7 +21,7 @@ function targetPreparing(workers: readonly unknown[], disposed: string[], reserv
 }
 
 function targetDisposing(dispose: (options: EngineDisposeOptions) => Promise<void>): ResolvedTarget {
-  const engine = defineEngine({ name: 'leasing', version: '1.0.0', platform: 'fake', start: idleStart, provision: async () => ({ resources: [{}], dispose }) });
+  const engine = defineEngine({ name: 'leasing', version: '1.0.0', platform: 'fake', appIdentity: () => 'leasing', start: idleStart, provision: async () => ({ resources: [{}], dispose }) });
   return { name: 'web', engine } as unknown as ResolvedTarget;
 }
 
@@ -106,7 +107,7 @@ describe('EngineResources.provision', () => {
 
   it('caps a desktop without reservations', async () => {
     const target = targetPreparing([], []);
-    const engine = defineEngine({ name: 'desktop', version: '1', platform: 'desktop', provision: async () => ({ limit: 1 }) });
+    const engine = defineEngine({ name: 'desktop', version: '1', platform: 'desktop', appIdentity: () => 'desktop', provision: async () => ({ limit: 1 }) });
     await expect(provisionResources(new EngineResources(), { ...target, engine }, 5, scope)).resolves.toEqual({ workers: 1, limit: 1, resources: undefined });
   });
 
@@ -121,14 +122,14 @@ describe('EngineResources.provision', () => {
   });
 
   it('refuses a dedicated launch on a target with zero capacity', async () => {
-    const engine = defineEngine({ name: 'none', version: '1', platform: 'native', provision: async () => ({ limit: 0 }) });
+    const engine = defineEngine({ name: 'none', version: '1', platform: 'native', appIdentity: () => 'none', provision: async () => ({ limit: 0 }) });
     await expect(launch(engine)).rejects.toMatchObject({ category: 'configuration', code: 'UNSUPPORTED_CAPABILITY' });
   });
 
   it('passes a live reservation to a standalone engine without serialization', async () => {
     const resource = { connect: () => 1 };
     await using runtime = prepare(defineEngine({
-      name: 'local', version: '1', platform: 'local',
+      name: 'local', version: '1', platform: 'local', appIdentity: () => 'local',
       provision: async () => ({ resources: [resource] }),
       start: async (options) => {
         expect(options.resource).toBe(resource);
@@ -144,7 +145,7 @@ describe('EngineResources.provision', () => {
     const release = gate();
     let disposed = 0;
     const engine = defineEngine({
-      name: 'exclusive', version: '1', platform: 'native', start: idleStart,
+      name: 'exclusive', version: '1', platform: 'native', appIdentity: () => 'exclusive', start: idleStart,
       provision: async () => {
         entered.open();
         await release.promise;

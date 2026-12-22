@@ -13,7 +13,7 @@ const VALUE = randomUUID();
 const MARKER = '<secret:sample>';
 
 async function extract(agent: Record<string, unknown>, schema: z.ZodType): Promise<{ readonly value?: unknown; readonly code?: string; readonly message?: string }> {
-  const engine = defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([{ ref: { id: 'n', revision: '' }, role: 'text', text: 'Order 42' }]) }) });
+  const engine = defineEngine({ name: 'fake', version: '1', platform: 'custom', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([{ ref: { id: 'n', revision: '' }, role: 'text', text: 'Order 42' }]) }) });
   const { fixtures, session } = await attemptFixtures(engine, { config: { secrets: { sample: VALUE }, agents: { default: agent } } });
   try {
     return await fixtures.agent.extract('the order number', { schema }).then(

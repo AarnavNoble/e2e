@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { secrets } from '@e2e-dev/core';
 import { describe, expect, it } from 'vitest';
 import { web, type WebAppOptions } from '../../src/index.ts';
@@ -16,29 +18,25 @@ describe('web() and the target app', () => {
         expect.objectContaining({ message: `app.${key} is declared, which describes an installed device app; a web() target opens app.url` }),
       );
     }
-    expect(() => web({ app: { url: 'http://localhost:3000', identity: 'shop' } as never })).toThrowError(
-      expect.objectContaining({ code: 'INVALID_CONFIG', message: 'app.identity belongs on the target: { engine: web({ app }), identity }' }),
-    );
+    for (const key of ['identity', 'appIdentity']) {
+      expect(() => web({ app: { url: 'http://localhost:3000', [key]: 'shop' } as never })).toThrowError(
+        expect.objectContaining({ code: 'INVALID_CONFIG', message: `app.${key} belongs on the target: { engine: web({ app }), appIdentity }` }),
+      );
+    }
   });
 
-  it('identifies a fixed app by its normalized URL and a service by name', () => {
-    expect(web({ app: { url: 'https://SHOP.test:443/a/../store', service: undefined } }).appIdentity).toBe('https://shop.test/store');
-    expect(web({ app: { url: 'file:///tmp/site/index.html' } }).appIdentity).toBeUndefined();
-    expect(web({ app: { service: 'frontend', url: undefined } })).toMatchObject({ service: 'frontend', appIdentity: 'service:frontend' });
+  it('identifies an app by its normalized URL, its file relative to the project, or its service', () => {
+    const projectRoot = path.resolve('/runner/repo');
+    const identity = (app: WebAppOptions) => web({ app }).appIdentity({ projectRoot });
+    expect(identity({ url: 'https://SHOP.test:443/a/../store', service: undefined })).toBe('https://shop.test/store');
+    expect(identity({ url: pathToFileURL(path.join(projectRoot, 'my site', 'index.html')).href })).toBe('my site/index.html');
+    const outside = pathToFileURL(path.resolve('/runner/my site/index.html')).href;
+    expect(identity({ url: outside })).toBe(outside);
+    expect(identity({ service: 'frontend', url: undefined })).toBe('service:frontend');
   });
 
   it.each([{}, { service: '' }, { service: '  ' }, { service: 7 }, { url: 'https://shop.test', service: 'frontend' }])('refuses an invalid destination %j', (app) => {
     expect(() => web({ app: app as WebAppOptions })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }));
-  });
-
-  it('ignores only loopback ports when identifying a service for reports', () => {
-    const engine = web({ app: { service: 'frontend' } });
-    const fingerprint = (url: string) => engine.reportAppFingerprint!({ projectRoot: process.cwd(), services: { frontend: { url } } });
-    for (const host of ['localhost', '127.0.0.1', '[::1]']) {
-      expect(fingerprint(`http://${host}:3000/shop/`)).toBe(fingerprint(`http://${host}:4000/shop/`));
-    }
-    expect(fingerprint('https://preview.test:3000/')).not.toBe(fingerprint('https://preview.test:4000/'));
-    expect(fingerprint('http://localhost:3000/shop/')).not.toBe(fingerprint('http://127.0.0.1:3000/shop/'));
   });
 
   it('resolves each service URL at startup and scopes credentials to its origin', async () => {
@@ -69,8 +67,6 @@ describe('web() and the target app', () => {
     const password = '😀😀😀😀😀😀';
     const encoded = Buffer.from(`ada:${password}`).toString('base64');
     const engine = auth(password);
-    expect(engine.appFingerprint).toBe(auth('another-password').appFingerprint);
-    expect(engine.appFingerprint).not.toBe(web({ app: { service: 'frontend', basicAuth: { username: 'bea', password } } }).appFingerprint);
     expect(JSON.stringify(engine)).not.toContain('redactions');
     expect(JSON.stringify(engine)).not.toContain(password);
     expect(engine.redactions?.()).toEqual([{ name: 'basicAuth.password', values: [password, encoded, encoded.replace(/=+$/, '')] }]);

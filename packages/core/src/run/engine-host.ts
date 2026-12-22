@@ -33,7 +33,7 @@ export interface SessionPlan {
   readonly holdSecrets?: SessionClose['holdSecrets'];
   readonly overrides?: object | undefined;
   readonly attemptId: string;
-  readonly session: RestoredState | ((session: TargetSession) => Promise<RestoredState>) | undefined;
+  readonly session: (() => Promise<RestoredState>) | undefined;
   readonly traced: boolean;
   readonly video: VideoPolicy | undefined;
   readonly onVideoUnavailable?: () => void;
@@ -42,7 +42,6 @@ export interface SessionPlan {
 export interface RestoredState {
   readonly state: EngineStorageData;
   readonly secrets: SavedSecrets;
-  readonly check?: (baseUrl: TargetSession['baseUrl']) => void;
 }
 
 export interface SessionClose {
@@ -102,7 +101,6 @@ export class EngineHost {
     const { engine } = this.target;
     if (!engine.start) return { launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined };
     return engine.start({
-      identity: this.target.identity,
       projectRoot: this.config.projectRoot,
       services: this.options.services,
       ...(this.options.overrides === undefined ? {} : { overrides: this.options.overrides }),
@@ -232,8 +230,7 @@ export class EngineHost {
         if (restoreState === undefined) {
           throw new ConfigurationError('UNSUPPORTED_CAPABILITY', `target "${this.target.name}" has no engine storage capability for session restore: the handle engine ${engine.name} opened declares no storage`);
         }
-        const saved = typeof restore === 'function' ? await restore(session) : restore;
-        saved.check?.(session.baseUrl);
+        const saved = await restore();
         adoptSecrets(sessionLedger(session, this.config.allSecrets), saved.secrets);
         await launch('restoring the session', (launchSignal) => restoreState(saved.state, diagnosticCall(launchOp(launchSignal))));
       }

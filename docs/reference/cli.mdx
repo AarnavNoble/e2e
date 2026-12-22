@@ -888,11 +888,14 @@ a fresh checkout, as in CI, there is no record and every test runs.
   are among them.
 - Without a record, with a file that is not one, or with the record of
   another config, every test runs. Another config is another config file,
-  or one whose config digest (`run.configDigest` in the report) differs,
+  or one whose config digest (`run.project.digest` in the report) differs,
   which not every option changes.
 - A test whose tree is the working tree as it is, is left out. The report
   and the summary name `since-last-run` as the filter that left it out. A
   run left with no test passes.
+- `--since-last-run` compares apps by
+  [`appIdentity`](/reference/config#appidentity) alone. It leaves out a test
+  that passed under the same `appIdentity`, even if the URL changed.
 - Every other selected test runs: one that passed against other files, did
   not pass, was not reached, or is new. So after any edit, every test that
   passed before it runs again.
@@ -1040,7 +1043,7 @@ cache, `-` when it reports no split. The report records the same per step
 | `list` | Terminal progress, failures with code frames, and a run summary. On a TTY, live progress shows the current agent step, model turns, tool calls, and reasoning excerpts; when stdout is not a terminal (piped, redirected, most CI), each test prints as it finishes. The output ends with each failed test's file and line, first error line, and trace page when one was written. |
 | `dot` | One mark per selected test result, followed by failure details and a run summary. See [`dot`](/reference/reporters#dot) for marks, colors, and wrapping. With `dot,json`, all terminal output goes to stderr. |
 | `line` | One row of progress, replaced in place on a TTY and printed per finished test elsewhere. A failure prints when it happens, and the run summary follows. See [`line`](/reference/reporters#line). With `line,json`, all terminal output goes to stderr. |
-| `json` | The report document to stdout, and nothing else there, so `e2e run --reporter json \| jq` works. It is the `<output>/report.json` document, described by `schema/report-v1.schema.json` in the package. The shape changes only with the `schemaVersion` field (`report-1` today). |
+| `json` | The report document to stdout, and nothing else there, so `e2e run --reporter json \| jq` works. It is the `<output>/report.json` document, described by `schema/report-v1.schema.json` in the package. Its `schemaVersion` is `report-1`. The changelog lists every breaking change to its shape. |
 | `junit` | `junit.xml` beside the report. One `<testsuite>` per file, one `<testcase>` per test-target pair named `title > path [target]`. A test-class error is a `<failure>`, any other an `<error>`, a skip a `<skipped>` with its reason. An interrupted test reached no verdict, so it is a `<skipped>` whose message starts `interrupted:`. A test a [test filter](/filters) left out is a `<skipped>` whose message starts `left out by filter <name>:`; other tests the run did not select are not listed. Run-level errors form a `run` suite. |
 | `markdown` | `summary.md` beside the report: counts, cost, errors, and failure details, each naming its trace page when one was kept. Exploration runs show findings. [`@e2e-dev/github`](/github) uses this summary for pull request comments. |
 | `ctrf` | `ctrf.json` beside the report, in the [Common Test Report Format](https://ctrf.io) 0.3.0: one test per `junit` test case outside the `run` suite, with its earlier attempts, steps, and attachments. Run-level errors are in `results.errors`, never counted as tests. See [`ctrf`](/reference/reporters#ctrf). |
@@ -1889,24 +1892,15 @@ A matching `report-with-reruns.json` takes precedence over
 recorded commits, targets with their environments and the apps they ran
 against, and test and agent selection. Fresh shards with runnable tests must have the same repeat
 count. A shard with no recorded commit can merge with shards that agree on
-a commit. Different config digests or engine metadata produce a warning.
-A missing shard fails the merge. A shard that
+a commit. Different `run.project.digest` values or engine metadata produce a
+warning. What goes into `run.project.digest` can change in any release, so
+don't rely on it in scripts. A missing shard fails the merge. A shard that
 still owes results after a rerun requires its matching folded report.
 
-Shards ran the same app when each target has the same identity
-(`appIdentity`) and app fingerprint (`appFingerprint`) in every shard that
-ran it. The fingerprint covers what the engine drove:
-
-- A [served web app](/reference/config#a-served-app) on a loopback host
-  compares without its port, so shards whose `server()` picked different
-  free ports merge. On another host it compares the whole URL, so shards
-  that ran against different preview deployments fail the merge. Give each
-  deployment its own target `identity` to keep their recordings apart too.
-- A `file:` app, a native `app.appPath`, or a packaged Electron
-  `executablePath` (when `app.appPath` is omitted) inside the project compares
-  by its path from the project root, so checkouts in different directories
-  merge. Paths outside the project compare as given.
-- Other apps compare the engine's app settings, such as the URL or `bundleId`.
+Each target needs the same [`appIdentity`](/reference/config#appidentity) in
+every shard that ran it, or the merge fails. Shards with the same
+`appIdentity` merge even when they ran against different URLs, so give each
+deployment its own `appIdentity` to keep their results apart.
 
 | Flag | Meaning |
 | --- | --- |

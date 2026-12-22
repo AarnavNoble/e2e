@@ -693,6 +693,7 @@ describe('the engine contract', () => {
       name: 'toy',
       version: '1.0.0',
       platform: 'toy',
+      appIdentity: () => 'toy',
       start: async () => ({ launch: async () => ({ ...flags, dispose: async () => undefined }), dispose: async () => undefined }),
     });
 

@@ -15,7 +15,7 @@ export default {
   targets: [
     {
       engine: web({ app: appUrl ? { url: appUrl, headers } : { service: 'app', headers } }),
-      identity: 'my-app',
+      appIdentity: 'my-app',
       environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
     },
   ],

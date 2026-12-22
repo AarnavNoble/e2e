@@ -19,7 +19,7 @@ import type { DeviceConnection, MobileResource, SlotBinding } from '../../src/bi
 import type { MobileContextMembers } from '../../src/device.ts';
 import type { StateCommandRunner } from '../../src/state/index.ts';
 import type { AgentDeviceSurface } from '../../src/surface.ts';
-import type { MobileAppDeclaration } from '../../src/app.ts';
+import type { MobileAppDeclaration, NamedMobileApp } from '../../src/app.ts';
 import { obj } from '../../src/objects.ts';
 import type { MobileKeyboard, MobileNavigateOptions } from '../../src/fixtures.ts';
 import { surfaceOf, type MobileHandle } from '../../src/handle.ts';
@@ -48,7 +48,6 @@ export function cleanup(reuse?: boolean | AbortSignal): { readonly signal: Abort
 }
 
 export interface StartOptions {
-  readonly identity?: string;
   readonly getReservedResources?: () => Promise<readonly string[]>;
   readonly resource?: MobileResource | null;
   readonly signal?: AbortSignal;
@@ -114,7 +113,7 @@ export function harness(options: HarnessOptions = {}, pinned = true, stateRunner
       sessions.push(session);
       connections.push(connection);
       return fake.client;
-    }, undefined, app),
+    }, undefined, app as NamedMobileApp),
     stateRunner,
   };
   const engine = buildEngine(runtime);
@@ -155,10 +154,10 @@ export function harness(options: HarnessOptions = {}, pinned = true, stateRunner
       if (prepared.dispose !== undefined) track(prepared as Required<Pick<typeof prepared, 'dispose'>>);
       return prepared;
     },
-    start: async ({ identity, resource: data, getReservedResources = async () => [], signal = new AbortController().signal, onEvent = () => undefined } = {}) => {
+    start: async ({ resource: data, getReservedResources = async () => [], signal = new AbortController().signal, onEvent = () => undefined } = {}) => {
       const binding = firstBinding(engineOptions.device);
       const own = data === null ? undefined : (data ?? { binding, session: runtime.pool.sessionFor('run-1', 0, 'ios'), runId: 'run-1', targetName: 'ios' });
-      worker = track(await engine.start!({ identity, getReservedResources, projectRoot: PROJECT_ROOT, headed: false, signal, onEvent, ...(own === undefined ? {} : { resource: own }) }));
+      worker = track(await engine.start!({ getReservedResources, projectRoot: PROJECT_ROOT, headed: false, signal, onEvent, ...(own === undefined ? {} : { resource: own }) }));
       return worker;
     },
     open: async (overrides = {}) => {

@@ -118,7 +118,7 @@ await expect(screen.getByRole('heading', { name })).toBeVisible();
 `unique()` कैसे मैच होता है, इसके लिए [कैश्ड रन](/tools#cached-runs) देखें।
 
 जो प्रीव्यू URL हर डिप्लॉय पर बदलते हैं, उनके लिए एक स्टेबल
-[`app.identity`](/reference/config#identity) सेट करें। `localhost` की रिकॉर्डिंग
+[`app.identity`](/reference/config#appidentity) सेट करें। `localhost` की रिकॉर्डिंग
 दोबारा इस्तेमाल करने के लिए, लोकल पर भी वही identity इस्तेमाल करें और प्रीव्यू पर
 [`app.environment`](/reference/config#environment) को `'test'` सेट करें। अगर
 दोनों रन एक ही कैश शेयर करते हैं, तो प्रीव्यू पर [`cache: 'read-only'`](#modes)

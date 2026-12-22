@@ -114,7 +114,7 @@ await using context = await launch(web(), {
 | `bundleId` | `mobile()`、`desktop()` | 要启动的已安装应用。 |
 | `appPath` | `mobile()`、`desktop()`、`electron()` | 移动端构建产物、桌面端的 macOS `.app` 或 Windows `.exe`，或 Electron 应用目录或入口文件。参阅[配置](/reference/config#apppath)。 |
 | `linkBase` | `mobile()` | `screen.navigate(path)` 将路径拼接到此值后作为链接打开。参阅[配置](/reference/config#linkbase)。 |
-| `identity` | 全部 | 用于录制记录的应用名称。默认值：HTTP(S) 的 `url` 为其源和基础路径；`file:` 的 `url` 为该文件的 URL；没有 `url` 时为 `bundleId`，否则为 `appPath`。参阅[配置](/reference/config#identity)。 |
+| `identity` | 全部 | 用于录制记录的应用名称。默认值：HTTP(S) 的 `url` 为其源和基础路径；`file:` 的 `url` 为该文件的 URL；没有 `url` 时为 `bundleId`，否则为 `appPath`。参阅[配置](/reference/config#appidentity)。 |
 | [`environment`](/reference/config#environment) | 全部 | 按环境区分录制记录和会话。接受 `'test'`、`'staging'` 或 `'production'`。本地主机、文件 URL 或无 URL 时默认为 `'test'`，其余默认为 `'production'`。 |
 | `launchArguments` | `mobile()`、`desktop()`、`electron()` | 应用启动时使用的参数。Electron 接受字符串列表。参阅[配置](/reference/config#launcharguments)。 |
 | `permissions` | `web()`、`mobile()` | 要授予或拒绝的权限，或 `'all'` 授予引擎能授予的所有权限。参阅[配置](/reference/config#permissions)。 |

@@ -40,7 +40,7 @@ const ENV = {} as NodeJS.ProcessEnv;
 const CHANGES = Object.freeze({ base: 'a'.repeat(40), root: ROOT, files: Object.freeze(['src/app.ts']) });
 const SECRET = 'sk-live-0123456789';
 const PASSWORD = 'correct-horse-battery';
-const ENGINE = defineEngine({ name: 'toy', version: '1.0.0', platform: 'web', start: startWith({ storage: { get: async () => ({ data: new Blob() }), set: async () => undefined } }) });
+const ENGINE = defineEngine({ name: 'toy', version: '1.0.0', platform: 'web', appIdentity: () => 'toy', start: startWith({ storage: { get: async () => ({ data: new Blob() }), set: async () => undefined } }) });
 
 async function collection(body: () => void, file = 'tests/a.e2e.ts'): Promise<Collection> {
   const registration = await collectModule(async () => body());

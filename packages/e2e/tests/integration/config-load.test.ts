@@ -45,7 +45,7 @@ describe('loadConfigModule', () => {
   it('keeps INVALID_CONFIG for a secrets.get() reference turned into a string while the config evaluates', async () => {
     writeFileSync(
       path.join(dir, 'e2e.config.ts'),
-      `import { secrets } from '${SDK}';\nimport { defineEngine } from '${ENGINE}';\nconst args = [\`--password=\${secrets.get('dbPassword')}\`];\nexport default { targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }), platform: 'test' }), command: { executable: 'db', args }, readyUrl: 'http://localhost:3000' }] };\n`,
+      `import { secrets } from '${SDK}';\nimport { defineEngine } from '${ENGINE}';\nconst args = [\`--password=\${secrets.get('dbPassword')}\`];\nexport default { targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', appIdentity: () => 'local', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }), platform: 'test' }), command: { executable: 'db', args }, readyUrl: 'http://localhost:3000' }] };\n`,
     );
     await expect(loadConfigModule(path.join(dir, 'e2e.config.ts'))).rejects.toMatchObject({
       code: 'INVALID_CONFIG',
@@ -94,7 +94,7 @@ describe('loadConfigModule', () => {
     const sourceDir = path.join(dir, 'source');
     mkdirSync(sourceDir);
     const source = path.join(sourceDir, 'e2e.config.ts');
-    writeFileSync(source, `import { defineEngine } from '${ENGINE}';\nexport default { targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }), platform: 'test' }) }] };\n`);
+    writeFileSync(source, `import { defineEngine } from '${ENGINE}';\nexport default { targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', appIdentity: () => 'local', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }), platform: 'test' }) }] };\n`);
     const linked = path.join(dir, 'e2e.config.ts');
     symlinkSync(source, linked, 'file');
     await expect(loadConfigModule(linked)).resolves.toMatchObject({

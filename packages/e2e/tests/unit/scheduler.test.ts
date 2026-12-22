@@ -39,6 +39,7 @@ function makeTarget(name: string, index: number, engine: Engine = stubEngine('we
     index,
     platform: engine.platform,
     engine,
+    appIdentity: 'stub',
     environment: 'test',
     needs: [],
     trace: { mode: 'off', source: 'default' },

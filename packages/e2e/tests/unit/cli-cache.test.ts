@@ -21,7 +21,7 @@ function writeConfig(body: string): void {
   writeFileSync(path.join(root, 'e2e.config.ts'), body, 'utf8');
 }
 
-const ENGINE = `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nconst engine = defineEngine({ name: 'stub', version: '1.0.0', platform: 'web', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) });\n`;
+const ENGINE = `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nconst engine = defineEngine({ name: 'stub', version: '1.0.0', platform: 'web', appIdentity: () => 'stub', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) });\n`;
 
 function writeDefaultConfig(): void {
   writeConfig(

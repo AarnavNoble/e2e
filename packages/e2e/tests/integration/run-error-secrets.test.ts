@@ -11,7 +11,7 @@ const node = { ref: { id: 'n1', revision: '' }, role: 'button', name: 'Go', stat
 
 export default {
   targets: [{ name: 'fake', engine: defineEngine({ platform: 'custom',
-    name: 'fake', version: '1.0.0',
+    name: 'fake', version: '1.0.0', appIdentity: () => 'fake',
     start: async () => ({
       launch: async () => ({
         async observe() { return { location: 'app://fake/Home', root: node, viewport: { width: 100, height: 100 } }; },
@@ -46,6 +46,11 @@ test('never runs', async () => {});
 const FACTORY_THROWS_CONFIG = CONFIG.replace('  workers: 1,', `  agents: { default: { tools: { lookup: () => { throw new Error('the app echoed ${SECRET}'); } } } },
   workers: 1,`);
 
+const IDENTITY_SECRET = 'identity-error-secret-Jt4K9m';
+
+const IDENTITY_THROWS_CONFIG = CONFIG.replace(SECRET, IDENTITY_SECRET)
+  .replace("appIdentity: () => 'fake'", `appIdentity: () => { throw new Error('the app echoed ${IDENTITY_SECRET}'); }`);
+
 const PASSES = `import { test } from 'e2e';
 
 test('passes', async () => {});
@@ -53,10 +58,11 @@ test('passes', async () => {});
 
 describe('a run-level error', () => {
   it.each([
-    ['a collection failure', THROWS_AT_COLLECTION, CONFIG],
-    ['a beforeAll failure', THROWS_IN_BEFORE_ALL, CONFIG],
-    ['an agent tool factory failure', PASSES, FACTORY_THROWS_CONFIG],
-  ])('redacts the config secrets from %s', async (_name, source, configSource) => {
+    ['a collection failure', THROWS_AT_COLLECTION, CONFIG, SECRET],
+    ['a beforeAll failure', THROWS_IN_BEFORE_ALL, CONFIG, SECRET],
+    ['an agent tool factory failure', PASSES, FACTORY_THROWS_CONFIG, SECRET],
+    ["an engine's app identity failure", PASSES, IDENTITY_THROWS_CONFIG, IDENTITY_SECRET],
+  ])('redacts the config secrets from %s', async (_name, source, configSource, secret) => {
     const { outcome, project } = await runProjectWithConfigFile(
       { 'tests/boom.e2e.ts': source },
       { appUrl: 'http://127.0.0.1:9/', configSource },
@@ -64,7 +70,7 @@ describe('a run-level error', () => {
     try {
       const messages = outcome.report.run.errors.map((error) => error.message).join('\n');
       expect(messages).toContain(MARKER);
-      expect(JSON.stringify(outcome.report)).not.toContain(SECRET);
+      expect(JSON.stringify(outcome.report)).not.toContain(secret);
     } finally {
       project.cleanup();
     }

@@ -1,35 +1,19 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { mobile } from '../../src/engine.ts';
+import type { MobileAppOptions } from '../../src/options.ts';
 import { harness } from '../helpers/harness.ts';
 import { bootStateHarness, createIosRunner } from '../helpers/state-fixtures.ts';
 
 describe('manifest', () => {
-  it('keys replay by bundle id or normalized build path', () => {
-    const app = { appPath: './build/../Example.app/' };
-    expect(mobile({ platform: 'ios', app }).appIdentity).toBe('Example.app');
-    expect(mobile({ platform: 'ios', app: { appPath: '/build/Example.app/' } }).appIdentity).toBe('/build/Example.app');
-    const installed = { ...app, bundleId: 'com.example.app' };
-    expect(mobile({ platform: 'ios', app: installed }).appIdentity).toBe('com.example.app');
-  });
-
-  it('distinguishes launch settings even for builds sharing a replay identity', () => {
-    const app = { bundleId: 'com.example.app', appPath: '/build/Example.app' };
-    const fingerprint = mobile({ platform: 'ios', app }).appFingerprint;
-    for (const change of [{ appPath: '/other/Example.app' }, { launchArguments: ['--demo'] }, { linkBase: 'shop://' }, { permissions: 'all' }] as const) {
-      expect(mobile({ platform: 'ios', app: { ...app, ...change } }).appFingerprint).not.toBe(fingerprint);
-    }
-  });
-
-  it('reports a build inside the project by its project-relative path, so checkouts in different directories merge', () => {
-    const reported = (appPath: string, projectRoot: string) => mobile({ platform: 'ios', app: { appPath } }).reportAppFingerprint?.({ projectRoot });
+  it('identifies an app by its bundle id, else by its build path relative to the project', () => {
+    const identity = (app: MobileAppOptions, projectRoot: string) => mobile({ platform: 'ios', app }).appIdentity({ projectRoot });
     const first = path.resolve('/runner-a/repo');
     const second = path.resolve('/runner-b/checkout');
-    const fingerprint = reported(path.join(first, 'build', 'Example.app'), first);
-    expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);
-    expect(reported(path.join(second, 'build', 'Example.app'), second)).toBe(fingerprint);
-    expect(reported('build/Example.app', first)).toBe(fingerprint);
-    expect(reported(path.resolve('/builds/a/Example.app'), first)).not.toBe(reported(path.resolve('/builds/b/Example.app'), first));
+    for (const appPath of ['./build/../Example.app/', path.join(first, 'Example.app')]) expect(identity({ appPath }, first)).toBe('Example.app');
+    expect(identity({ appPath: path.join(second, 'Example.app') }, second)).toBe('Example.app');
+    expect(identity({ appPath: '/build/Example.app/' }, first)).toBe('/build/Example.app');
+    expect(identity({ appPath: '/build/Example.app', bundleId: 'com.example.app' }, first)).toBe('com.example.app');
   });
 
   it('keeps the engine static and declares every operation on the handle it opens', async () => {
@@ -140,7 +124,7 @@ describe('manifest', () => {
     }
     expect(() => validate({ bundleId: 'com.example.app', permissions: 'none' })).toThrowError(expect.objectContaining({ code: 'INVALID_CONFIG' }));
     expect(() => validate({ bundleId: 'com.example.app', launchArguments: 'x' })).toThrowError(expect.objectContaining({ code: 'INVALID_CONFIG' }));
-    expect(() => validate({ bundleId: 'com.example.app', identity: 'shop' })).toThrow('app.identity belongs on the target: { engine: mobile({ platform, app }), identity }');
+    expect(() => validate({ bundleId: 'com.example.app', identity: 'shop' })).toThrow('app.identity belongs on the target: { engine: mobile({ platform, app }), appIdentity }');
   });
 
   it('checks app.linkBase: an absolute URL or a bare scheme, no refused scheme, query, fragment, or padding, never echoed', () => {

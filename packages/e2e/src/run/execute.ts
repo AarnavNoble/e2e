@@ -245,7 +245,7 @@ export class TargetExecutor implements SerialHost {
       traced: plan.recordings.trace !== undefined,
       video: plan.recordings.video?.policy,
       onVideoUnavailable: () => this.videoUnavailable(plan.recordings.video?.source),
-      session: session === undefined ? undefined : (opened) => this.options.sessionStore.load(session, targetIdentity(this.target, opened.baseUrl)),
+      session: session === undefined ? undefined : () => this.options.sessionStore.load(session, targetIdentity(this.target)),
     }, artifactsDir, signal, (cause) => {
       record.cleanup = 'failed';
       record.secondaryErrors.push(serializeError(classifyError(cause), { phase: 'cleanup', projectRoot: this.config.projectRoot, redact: processSecrets.redact }));
@@ -696,7 +696,7 @@ export class TargetExecutor implements SerialHost {
           projectRoot: this.config.projectRoot,
           projectId: this.config.projectId,
           testId: pair.test.id,
-          target: replayIdentity(this.target, undefined, session.baseUrl),
+          target: replayIdentity(this.target),
           replay: attemptIndex === 0,
           recordings: this.storedRecordings,
         });
@@ -750,7 +750,7 @@ export class TargetExecutor implements SerialHost {
                 name,
                 state,
                 carriedSecrets(sessionLedger(session, this.config.allSecrets), this.config.allSecrets),
-                targetIdentity(this.target, session.baseUrl),
+                targetIdentity(this.target),
               );
             };
       const onEvent = this.options.onEvent;
@@ -786,7 +786,7 @@ export class TargetExecutor implements SerialHost {
             secondaryErrors.push(error);
           },
           sessions: consumedSessions(pair.options),
-          restore: (name, guestSession) => this.options.sessionStore.load(name, targetIdentity(this.target, guestSession.baseUrl)),
+          restore: (name) => this.options.sessionStore.load(name, targetIdentity(this.target)),
           recordings: contextRecordings,
           engine,
           failOnAppError: failsOnAppError(pair, this.target),

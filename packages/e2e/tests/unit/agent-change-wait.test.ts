@@ -48,6 +48,7 @@ function app(field: Field, reacts: (action: LocatorAction) => boolean): FakeApp 
     name: 'fake',
     version: '1',
     platform: 'custom',
+    appIdentity: () => 'fake',
     start: startWith({
       observe: async () => {
         const nodes: SemanticNode[] = [editor, save];
@@ -164,6 +165,7 @@ async function tabReplay(
     name: 'fake',
     version: '1',
     platform: 'custom',
+    appIdentity: () => 'fake',
     start: startWith({
       screens: {
         list: async () => ({ screens: ['one', 'two', 'three'].map((id) => ({ id, title: id })) }),

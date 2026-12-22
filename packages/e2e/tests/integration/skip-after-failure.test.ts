@@ -19,7 +19,7 @@ function runSkipped(source: string, policy = '', retries = 0, handleDispose = 'a
     'e2e.config.ts': `import { defineEngine } from 'e2e/engine';
       export default {
         targets: [{ name: 'headless', engine: defineEngine({
-          name: 'noop', version: '1', platform: 'test',
+          name: 'noop', version: '1', platform: 'test', appIdentity: () => 'noop',
           start: async () => ({ launch: async () => ({ dispose: ${handleDispose} }), dispose: async () => undefined }),
         }) }],
         workers: 1, retries: ${retries}, ${policy}

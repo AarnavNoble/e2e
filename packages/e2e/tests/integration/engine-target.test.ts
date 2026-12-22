@@ -55,6 +55,7 @@ export default {
     name: 'hosted-fake',
     version: '1.0.0',
     platform: 'ios',
+    appIdentity: () => 'hosted-fake',
     async start(options) {
       options.onEvent({ type: 'notice', message: 'watch live at https://example.test/sessions/abc' });
       return {
@@ -84,6 +85,7 @@ export default {
     name: 'pool-fake',
     version: '1.0.0',
     platform: 'ios',
+    appIdentity: () => 'pool-fake',
     async provision({ demand, onEvent }) {
       onEvent({ type: 'notice', message: 'prepared for ' + demand + ' workers' });
       return { resources: Array.from({ length: demand }, (_, slot) => ({ device: 'sim-' + slot })) };
@@ -136,6 +138,7 @@ function toyEngine(
     name: 'toy-device',
     version: '1.0.0',
     platform: 'ios',
+    appIdentity: () => 'toy-device',
     ...(options.withPrepare === undefined
       ? {}
       : {
@@ -236,6 +239,7 @@ describe('engine targets', () => {
       name: 'facts',
       version: '1.0.0',
       platform: 'web',
+      appIdentity: () => 'facts',
       start: async () => ({
         launch: async () => ({
           async info() { calls.push('info'); return { device: flushed ? 'after-flush' : 'before-flush' }; },

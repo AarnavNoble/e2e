@@ -15,7 +15,7 @@ import { GATEWAYS } from './init/gateways.ts';
 import { loginOf } from '../oauth/login-model.ts';
 import type { ProviderId } from '../oauth/providers.ts';
 import { bounded } from '../report/format.ts';
-import { redactError, registerStaticSecrets } from '@e2e-dev/core/lib/run/secrecy';
+import { redactError } from '@e2e-dev/core/lib/run/secrecy';
 import type { RunnerOutput } from '../run/process-output.ts';
 
 const DOCTOR_SCHEMA_VERSION = 'doctor-1';
@@ -140,7 +140,6 @@ async function loadConfig(options: DoctorOptions): Promise<ResolvedConfig> {
     if (discovered.configPath === undefined) throw missingConfigError(options.cwd);
     const raw = await loadConfigModule(discovered.configPath);
     const config = resolveConfig(raw, { projectRoot: discovered.projectRoot, configPath: discovered.configPath, env: options.env, cli: {} });
-    registerStaticSecrets(config.allSecrets);
     return config;
   });
 }

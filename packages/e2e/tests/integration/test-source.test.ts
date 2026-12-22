@@ -20,6 +20,7 @@ export default {
         name: 'fake',
         version: '1',
         platform: 'custom',
+        appIdentity: () => 'fake',
         start: async () => ({ launch: async () => ({ observe: async () => snapshot([]), dispose: async () => undefined }), dispose: async () => undefined }),
       }),
     },

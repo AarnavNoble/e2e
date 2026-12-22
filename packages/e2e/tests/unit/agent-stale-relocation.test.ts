@@ -21,6 +21,7 @@ async function runStaleTap(options: StaleTapOptions) {
     name: 'fake',
     version: '1',
     platform: 'custom',
+    appIdentity: () => 'fake',
     start: startWith({
       observe: async () => {
         counts.observe += 1;

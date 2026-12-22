@@ -95,6 +95,11 @@ electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
 
 - A packaged app's binary, or an Electron binary of your own. A relative
   path resolves from the project root.
+- Without `app.appPath`, this path names the app, so each OS keeps its own
+  recordings unless you set the target's
+  [`appIdentity`](/reference/config#appidentity). Even then, steps recorded in
+  a `file:` window replay only where the app is at the same path. An `app://`
+  URL that's the same on every OS matches.
 - On macOS, name the binary inside the bundle, not the `.app` directory.
 - On Windows, name the app's `.exe`, not its folder or a shortcut. An app
   installed by a Squirrel installer (`electron-winstaller`, Electron Forge's

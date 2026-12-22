@@ -51,6 +51,7 @@ function makeTarget(name: string, index: number): ResolvedTarget {
     index,
     platform: 'web',
     engine: stubEngine('web'),
+    appIdentity: 'stub',
     environment: 'test',
     needs: [],
     trace: { mode: 'off', source: 'default' },

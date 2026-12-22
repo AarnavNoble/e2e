@@ -608,6 +608,7 @@ describe('LocatorEngine visible queries', () => {
         name: 'twins',
         version: '1.0.0',
         platform: 'fake',
+        appIdentity: () => 'twins',
         start: startWith({
           observe: async () => snapshot([]),
           locate: async (expression) => {

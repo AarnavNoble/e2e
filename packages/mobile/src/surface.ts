@@ -455,7 +455,6 @@ export function surfaceSettings(options: MobileOptions): SurfaceSettings {
 }
 
 export interface SurfaceStart {
-  readonly identity?: string | undefined;
   readonly app: MobileAppDeclaration;
   readonly projectRoot: string;
   readonly resource: MobileResource;
@@ -471,7 +470,6 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   private generation = new Map<string, NodeBinding>();
   private readonly located = new Map<string, NodeBinding>();
   private idCounter = 0;
-  private declaredIdentity: string | undefined;
   private appIdentity: string | undefined;
   private launching = false;
   private installedApp: string | undefined;
@@ -694,10 +692,9 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     return deviceSelection(this.options.platform, this.device);
   }
 
-  async start({ app, identity, projectRoot, resource, signal }: SurfaceStart): Promise<void> {
+  async start({ app, projectRoot, resource, signal }: SurfaceStart): Promise<void> {
     this.projectRoot = projectRoot;
     this.app = app;
-    this.declaredIdentity = identity;
     const { binding, session } = resource;
     const key = deviceKey(binding);
     this.driving = { session, devices: key === undefined ? [] : [key] };
@@ -1643,18 +1640,13 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
 
   private locationApp(raw: RawSnapshot): string | undefined {
     const foreground = raw.appBundleId ?? raw.appName ?? this.appIdentity;
-    const identity = this.declaredIdentity;
     const pinned = this.pinnedApp;
-    if (identity === undefined || foreground === undefined || pinned === undefined) return foreground;
+    if (foreground === undefined || pinned === undefined) return foreground;
     const launched = this.handle?.launched;
     const canonical = (app: string): string => launched?.get(app) ?? app;
-    const squash = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();
-    const named = squash(identity.replaceAll(':', ' '));
-    if (named === '') return foreground;
     const pinnedId = this.handle?.pinnedId ?? canonical(pinned);
     const isPinned = raw.appBundleId === undefined ? canonical(foreground) === pinnedId : raw.appBundleId === pinnedId;
-    if (isPinned) return named;
-    return squash(foreground) === named ? `${foreground} (another app)` : foreground;
+    return isPinned ? 'app' : foreground;
   }
 
   private traceScreen(raw: RawSnapshot, projected: ProjectedScreen): void {

@@ -1,9 +1,8 @@
 import {
-  canonicalDigest,
   ConfigurationError,
   defineEngine,
-  isLoopbackHost,
   isSecret,
+  portableAppPath,
   rejectUnknownKeys,
   validateRedactionValue,
   type Engine,
@@ -37,28 +36,18 @@ export type ResolvedWebApp = BrowserApp & Pick<WebAppBaseOptions, 'permissions'>
 
 export function defineWebEngine(settings: WebSettings, options: WebOptions): Engine<WebResource, 'web', WebExtension, WebLaunchOptions> {
   const { destination, username, basicAuth, permissions } = validateWebApp(options, settings);
-  const fingerprint = (address: string, service?: string) =>
-    canonicalDigest({ destination: address, service, permissions, username });
   const Worker = settings.browserName === 'chromium' ? ChromiumWorker : WebWorker;
   return defineEngine({
     name: 'web',
     version: ownVersion(),
     platform: 'web',
-    ...destinationFields(destination),
-    appFingerprint: fingerprint(typeof destination === 'string' ? `service:${destination}` : destination.base.href),
-    reportAppFingerprint({ projectRoot, services }) {
-      if (typeof destination === 'string') {
-        const url = new URL(serviceApp(destination, services).base.href);
-        if (isLoopbackHost(url.hostname)) url.port = '';
-        return fingerprint(url.href, destination);
-      }
-      if (destination.file) {
-        const relative = path.relative(projectRoot, fileURLToPath(destination.base.href));
-        if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`)) {
-          return fingerprint(`file:${relative.split(path.sep).join('/')}`);
-        }
-      }
-      return fingerprint(destination.base.href);
+    ...(typeof destination === 'string' ? { service: destination } : {}),
+    appIdentity({ projectRoot }) {
+      if (typeof destination === 'string') return `service:${destination}`;
+      const { base, file } = destination;
+      if (!file) return base.origin + base.basePath;
+      const filePath = portableAppPath(fileURLToPath(base.href), projectRoot);
+      return path.isAbsolute(filePath) ? base.href : filePath;
     },
     ...(basicAuth === undefined ? {} : { redactions: () => authRedactions(basicAuth) }),
     validateOverrides: (overrides) => { contextSettings(settings, overrides); },
@@ -95,9 +84,10 @@ function validateWebApp(options: WebOptions, settings: WebSettings): ValidatedWe
       throw new ConfigurationError('INVALID_CONFIG', `app.${key} is declared, which describes an installed device app; a web() target opens app.url`);
     }
   }
-  const targetKey = ['identity', 'environment'].find((key) => Object.hasOwn(app, key));
-  if (targetKey !== undefined) {
-    throw new ConfigurationError('INVALID_CONFIG', `app.${targetKey} belongs on the target: { engine: web({ app }), ${targetKey} }`);
+  for (const [appKey, targetKey] of Object.entries({ identity: 'appIdentity', appIdentity: 'appIdentity', environment: 'environment' })) {
+    if (Object.hasOwn(app, appKey)) {
+      throw new ConfigurationError('INVALID_CONFIG', `app.${appKey} belongs on the target: { engine: web({ app }), ${targetKey} }`);
+    }
   }
   rejectUnknownKeys('app', app, WEB_APP_KEYS);
   if ((app.url === undefined) === (app.service === undefined)) {
@@ -178,12 +168,6 @@ function validateFileApp(settings: WebSettings): void {
       `${where}, and app.headers always goes to the app's origin, which a file does not have; remove the option, or serve the app over http(s)`,
     );
   }
-}
-
-function destinationFields(destination: BrowserApp | string): { service?: string; appIdentity?: string } {
-  if (typeof destination === 'string') return { service: destination, appIdentity: `service:${destination}` };
-  if (destination.file) return {};
-  return { appIdentity: destination.base.origin + destination.base.basePath };
 }
 
 function ownVersion(): string {

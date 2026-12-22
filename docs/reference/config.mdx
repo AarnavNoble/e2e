@@ -562,7 +562,7 @@ targets: [
 | --- | --- | --- |
 | [`name`](#name) | `string` | the platform |
 | [`engine`](#engine) | `Engine` | required |
-| [`identity`](#identity) | `string` | the app's origin and path, or `service:<name>` |
+| [`appIdentity`](#appidentity) | `string` | the engine's name for the app |
 | [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` |
 | [`needs`](#needs) | `ServiceNeeds` | `{}` |
 | [`trace`](#trace) | `RecordingMode` | the config's `trace` |
@@ -599,24 +599,34 @@ engine: web({ browser: 'firefox', app: { url: 'http://localhost:3000' } }),
 
 Each target uses the platform its engine declares.
 
-#### `identity`
+#### `appIdentity`
 
-The stable identity keying replay cache and saved session entries.
+`appIdentity` names the app under test. e2e reuses recordings and saved
+sessions only for the same app.
 
 ```ts
-identity: 'checkout-web', // default: derived from the engine's app
+appIdentity: 'checkout-web', // default: the engine's name for the app
 ```
 
-Without it, entries key on the engine's app: the URL's origin and base path,
-`service:<name>` for a [served app](#a-served-app), or a native app's
-`bundleId` or `appPath`. Set a stable value to keep entries across preview
-URLs, `file:` URLs, changing build paths, or per-branch bundle ids. On a
-device target it also names the app in a step's
-[replay location](/reference/mobile#the-app-under-test).
+Without it, the engine names the app:
+
+| App | Default |
+| --- | --- |
+| `web()` with a URL | the URL's origin and base path |
+| `web()` with a `file:` URL | the file's path from the project root, or its URL when it's outside the project |
+| `web()` with a [service](#a-served-app) | `service:<name>` |
+| `mobile()`, `desktop()` | `bundleId`, else `appPath` from the project root |
+| `electron()` | `appPath`, else `executablePath`, from the project root |
+
+- Set `appIdentity` when the default changes for the same app, such as preview
+  URLs, versioned build paths, or per-branch bundle ids.
+- [`e2e merge-reports`](/reference/cli#e2e-merge-reports) and
+  [`--since-last-run`](/reference/cli#since-last-run) also compare
+  `appIdentity` and ignore the URL behind it.
 
 <Note>
-Different apps must have different identities. A shared identity replays
-recordings across them.
+Give each app its own name. Two apps with the same `appIdentity` replay each
+other's recordings.
 </Note>
 
 #### `environment`
@@ -709,11 +719,12 @@ one it can't drive.
 - An unknown key in `app` fails with a did-you-mean.
 
 <Note>
-The old spellings fail at config load with `INVALID_CONFIG`: an `app` key on
-the target (move `app.identity` and `app.environment` onto the target,
-`app.command` into a [`server()`](#server) service, and the rest into the
-engine's `app`), a target's `command` or `readyUrl` (declare the process as a
-`server()` service), a top-level `app` or `url`, and `web({ url })`.
+Old config keys fail at load with `INVALID_CONFIG`: a top-level `app` or
+`url`, `web({ url })`, a target's `command` or `readyUrl`, and a target's
+`app`. Move `command`, `readyUrl`, or `app.command` into a
+[`server()`](#server) service. Move `app.identity` to `appIdentity`,
+`app.environment` to `environment`, and the rest of the target's `app` into
+the engine's `app`.
 </Note>
 
 <Fold>
@@ -871,7 +882,7 @@ type LaunchArguments = readonly string[] | Readonly<Record<string, LaunchArgumen
   [Launch arguments and permissions](/reference/mobile#launch-arguments-and-permissions)
   shows each value type on iOS and Android.
 - Arguments that select a build mode change what the app is. Give each mode
-  its own `identity`.
+  its own `appIdentity`.
 
 | Throws | When |
 | --- | --- |

@@ -1,5 +1,5 @@
 import { web } from '@e2e-dev/web';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
 import { server } from '../../src/config/server.ts';
 import type { Target } from '../../src/types/project.ts';
@@ -26,22 +26,25 @@ describe('target app fields', () => {
   it('refuses the removed app key and points at the engine factory', () => {
     expect(refusal({ app: { url: 'http://localhost:3000' } })).toMatchObject({
       code: 'INVALID_CONFIG',
-      message: expect.stringMatching(/^target "web" sets app, which targets no longer accept\. The engine factory takes the app under test: web\(\{ app: \{ url \} \}\).*Move app\.identity and app\.environment onto the target itself, and app\.command into services$/),
+      message: expect.stringMatching(/^target "web" sets app, which targets no longer accept\. The engine factory takes the app under test: web\(\{ app: \{ url \} \}\).*Move app\.identity to appIdentity and app\.environment to environment on the target itself, and app\.command into services$/),
     });
   });
 
   it('names every key a target takes when one is unknown', () => {
     expect(refusal({ need: ['backend'] })).toMatchObject({
       code: 'INVALID_CONFIG',
-      message: expect.stringContaining('a target is { name?, engine, identity?, environment?, needs?, trace?, video?, fullyParallel?, failOnAppError?, tests?, grep?, grepInvert? }; did you mean "needs"?'),
+      message: expect.stringContaining('a target is { name?, engine, appIdentity?, environment?, needs?, trace?, video?, fullyParallel?, failOnAppError?, tests?, grep?, grepInvert? }; did you mean "needs"?'),
     });
   });
 
-  it('takes a non-empty identity, and leaves it unset by default', () => {
-    expect(resolveTarget({ identity: 'shop' }).targets[0]!.identity).toBe('shop');
-    expect(resolveTarget({}).targets[0]).not.toHaveProperty('identity');
-    for (const identity of ['', '  ', 42]) {
-      expect(refusal({ identity })).toMatchObject({ code: 'INVALID_CONFIG', message: 'target "web" identity must be a non-empty string' });
+  it("takes a non-empty appIdentity, and asks the engine for one only when the target sets none", () => {
+    const appIdentity = vi.fn(({ projectRoot }: { projectRoot: string }) => `${projectRoot}/app`);
+    const engine = { ...stubEngine('web'), appIdentity };
+    expect(resolveTarget({ engine, appIdentity: 'shop' }).targets[0]!.appIdentity).toBe('shop');
+    expect(appIdentity).not.toHaveBeenCalled();
+    expect(resolveTarget({ engine }).targets[0]!.appIdentity).toBe(`${ROOT}/app`);
+    for (const invalid of ['', '  ', 42]) {
+      expect(refusal({ appIdentity: invalid })).toMatchObject({ code: 'INVALID_CONFIG', message: 'target "web" appIdentity must be a non-empty string' });
     }
   });
 
@@ -105,15 +108,15 @@ describe('target app fields in the config digest', () => {
     const backend = server({ ...SERVE, port: 4000, env: { PORT: '4000' } });
     const services = { backend };
     const base = digest({ needs: { backend } }, services);
-    expect(digest({ needs: { backend }, identity: 'shop' }, services)).not.toBe(base);
+    expect(digest({ needs: { backend }, appIdentity: 'shop' }, services)).not.toBe(base);
     expect(digest({ needs: { backend }, environment: 'staging' }, services)).not.toBe(base);
   });
 
-  it('checks app settings across workers even when the replay identity stays the same', () => {
-    const shop = (url: string, permissions?: 'all') => digest({ identity: 'shop', engine: web({ app: { url, permissions } }) });
-    const base = shop('https://shop.test');
-    expect(shop('https://SHOP.test:443/')).toBe(base);
-    expect(shop('https://shop.test', 'all')).not.toBe(base);
+  it("reads the app only through its identity, so a declared one hides the engine's URL", () => {
+    const shop = (url: string, appIdentity?: string) => digest({ ...(appIdentity === undefined ? {} : { appIdentity }), engine: web({ app: { url } }) });
+    expect(shop('https://SHOP.test:443/')).toBe(shop('https://shop.test'));
+    expect(shop('https://preview.test')).not.toBe(shop('https://shop.test'));
+    expect(shop('https://preview.test', 'shop')).toBe(shop('https://shop.test', 'shop'));
   });
 
   it('reads an explicit test environment as the default one', () => {

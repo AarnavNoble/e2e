@@ -4,20 +4,20 @@ import path from 'node:path';
 const MAX_LINK_HOPS = 40;
 
 /**
- * Normalizes the declared build path for identity without resolving it against this machine's working directory.
- * With `projectRoot`, a path inside the project, relative or absolute, becomes relative to it, so checkouts in
- * different directories agree. A path outside the project stays as declared.
+ * Normalizes a declared build path for the app's identity. A path inside the project, relative or absolute,
+ * becomes relative to `projectRoot`, so checkouts in different directories agree. A path outside the project
+ * stays as declared. Symlinks count only when the path is outside as written.
  */
-export function portableAppPath(appPath: string, projectRoot?: string): string;
-export function portableAppPath(appPath: undefined, projectRoot?: string): undefined;
-export function portableAppPath(appPath: string | undefined, projectRoot?: string): string | undefined;
-export function portableAppPath(appPath: string | undefined, projectRoot?: string): string | undefined {
-  if (appPath === undefined) return undefined;
-  const relative = projectRoot === undefined ? undefined : path.relative(projectRoot, path.resolve(projectRoot, appPath));
-  const inProject = relative !== undefined && !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`);
-  const posix = (inProject ? relative : appPath).replaceAll('\\', '/');
+export function portableAppPath(appPath: string, projectRoot: string): string {
+  const resolved = path.resolve(projectRoot, appPath);
+  const relative = relativeWithin(projectRoot, resolved) ?? relativeWithin(realpathOfExisting(projectRoot), realpathOfExisting(resolved));
+  const posix = (relative ?? appPath).replaceAll('\\', '/');
   const normalized = path.posix.normalize(posix).replace(/(.)\/$/, '$1');
   return /^\/\/[^/]/.test(posix) ? '/' + normalized : normalized;
+}
+
+function relativeWithin(directory: string, target: string): string | undefined {
+  return directory === target ? '' : strictlyRelative(path.relative(directory, target));
 }
 
 export function realpathOfExisting(target: string): string {

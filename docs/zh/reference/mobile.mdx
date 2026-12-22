@@ -1359,7 +1359,7 @@ await agent.act('Open About and read the iOS version');
 - 请声明 `app.bundleId`，以便每个测试都全新启动应用且步骤从同一屏幕开始。
 - 请在步骤之间切换应用。
 - 在 [`screen.navigate(url)`](#navigate) 之后录制的步骤，在链接再次打开同一屏幕时会正常回放。
-- 配置 [`app.identity`](/reference/config#identity) 后，`location` 会用该标识代替 bundle id 来命名被测应用，从而让录制在 bundle id 不同的构建产物（例如 `com.example.app.pr123`）上也能回放。其他应用仍保留各自的 bundle id。
+- 配置 [`app.identity`](/reference/config#appidentity) 后，`location` 会用该标识代替 bundle id 来命名被测应用，从而让录制在 bundle id 不同的构建产物（例如 `com.example.app.pr123`）上也能回放。其他应用仍保留各自的 bundle id。
 
 ## 相关内容
 

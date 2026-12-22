@@ -800,7 +800,7 @@ describe('runner load', () => {
     id: `run-${index}`,
     status: 'passed' as const,
     exitCode: 0 as const,
-    configDigest: '0'.repeat(64),
+    projectDigest: '0'.repeat(64),
     ...(systemLoad === undefined ? {} : { systemLoad }),
   });
 

@@ -35,8 +35,8 @@ import { FailureWatch } from './internals.ts';
 export interface PrepareOptions {
   /** Already running services by name. The caller owns their lifetime. */
   readonly services?: Readonly<Record<string, unknown>> | undefined;
-  /** Stable cache and storage identity. Defaults to the engine's app identity, then the handle's base URL. */
-  readonly identity?: string | undefined;
+  /** Names the app under test. Recordings and storage are reused only for the same app. Defaults to the engine's `appIdentity`. */
+  readonly appIdentity?: string | undefined;
   /** Isolates recordings and storage across environments. Defaults to test. */
   readonly environment?: 'test' | 'staging' | 'production' | undefined;
   /**
@@ -107,7 +107,7 @@ type LaunchArgs<E> = [E] extends [PreparedEngine<infer Engine extends LaunchEngi
 type LaunchedEngine<E> = E extends PreparedEngine<infer Engine extends LaunchEngine> ? Engine : Extract<E, LaunchEngine>;
 
 const CLIENT_KEYS = ['name', 'overrides', 'storage', 'signal'];
-const RUNTIME_KEYS = ['services', 'identity', 'environment', 'secrets', 'agents', 'cache', 'headed', 'timeout', 'artifactsDir', 'cwd', 'onEvent'];
+const RUNTIME_KEYS = ['services', 'appIdentity', 'environment', 'secrets', 'agents', 'cache', 'headed', 'timeout', 'artifactsDir', 'cwd', 'onEvent'];
 
 /** A process-local owner. Nothing starts before its first launch. */
 export interface PreparedEngine<E extends LaunchEngine> extends AsyncDisposable {
@@ -233,7 +233,6 @@ interface ContextLifetime {
 type LaunchConfig = { target: ResolvedTarget; config: ResolvedConfig; withdrawSecrets: () => void };
 
 function resolveLaunchConfig(engine: LaunchEngine, options: PrepareOptions, { storage, overrides }: ContextOptions): LaunchConfig {
-  const identity = resolveTargetIdentity(options);
   const { timeout } = options;
   if (timeout !== undefined && (!Number.isInteger(timeout) || timeout <= 0 || timeout > MAX_TIMER_MS)) {
     throw new TestError('INVALID_ARGUMENT', `launch timeout must be a positive integer number of milliseconds at most ${MAX_TIMER_MS}`);
@@ -251,7 +250,7 @@ function resolveLaunchConfig(engine: LaunchEngine, options: PrepareOptions, { st
     registerEngineRedactions([engine], auth.allSecrets);
     withdrawSecrets = shareLaunchSecrets(auth.allSecrets);
     if (overrides !== undefined) validateEngineOverrides(engine, overrides);
-    const target = { name: platform, platform, engine, ...identity };
+    const target = { name: platform, platform, engine, ...resolveTargetIdentity(engine, projectRoot, options) };
     const agents = resolveAgents(options.agents, undefined);
     for (const [name, agent] of agents.agents) {
       checkPlainTools(agent.tools, `agents.${name}`, (message) => new ConfigurationError('INVALID_CONFIG', message));
@@ -364,7 +363,7 @@ async function openSession(family: Family, own: ContextLifetime, options: Contex
   const { storage, signal = NEVER_ABORTS } = options;
   if (options.name && processSecrets.redact(options.name) !== options.name) throw new TestError('INVALID_ARGUMENT', 'launch() name must not contain a secret');
   const dispose = (): Promise<void> => closeContext(family, own);
-  const restored = storage === undefined ? undefined : restoredStorage('launch()', storage, target);
+  if (storage !== undefined) restorableStorage('launch()', storage, target);
   const failures = new FailureWatch();
   const opened = await redactOpening(() => launchSession(family.host, {
     output: ({ id, ledger }) => localArtifacts(path.join(family.output.dir, 'results', 'core', `host-${family.hostId}-${id}`), id, ledger),
@@ -376,13 +375,13 @@ async function openSession(family: Family, own: ContextLifetime, options: Contex
       cut: (call) => new E2EError('infrastructure', 'CANCELLED', `the context was disposed of while ${call} was running`),
     },
     redactThrown: true,
-    ...(restored === undefined ? {} : { state: restored }),
-    createCache: (session) => config.cache.mode === 'off' ? undefined : createAgentCacheContext({
+    ...(storage === undefined ? {} : { state: async () => restoredStorage('launch()', storage, target) }),
+    createCache: () => config.cache.mode === 'off' ? undefined : createAgentCacheContext({
       cache: config.cache,
       projectRoot: config.projectRoot,
       projectId: '@e2e-dev/core',
       testId: `core:${options.name ?? 'default'}`,
-      target: replayIdentity(target, options.overrides, session.baseUrl),
+      target: replayIdentity(target, options.overrides),
       recordings: family.recordings,
     }),
     models: new ModelAdapters(),

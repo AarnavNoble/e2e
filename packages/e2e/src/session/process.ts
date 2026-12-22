@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { isAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import { errorMessage } from '@e2e-dev/core/lib/internal/errors';
-import { processSecrets, registerStaticSecrets } from '@e2e-dev/core/lib/run/secrecy';
+import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
 import { discoverConfig, onConfigLoaded } from '../config/load.ts';
 import { onBun } from '../internal/runtime.ts';
 import { killManagedProcessGroups } from '../run/managed-process.ts';
@@ -94,7 +94,6 @@ export async function readProjectTelemetry(
     const { configPath } = discoverConfig(project.cwd, project.config);
     if (configPath === undefined || project.loaded.has(configPath)) return;
     const config = await loadProjectConfig(configPath, process.env, 'session-exit');
-    registerStaticSecrets(config.allSecrets);
     telemetry.applyConfig(config);
   });
   return Promise.race([read.then(() => telemetry.enabled, () => false), delay(EXIT_CONFIG_READ_MS, false, { ref: false })]);

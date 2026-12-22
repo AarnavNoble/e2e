@@ -1046,9 +1046,9 @@ describe('session hooks, viewport swipe, location, artifacts', () => {
     const h = harness();
     await openHandle(h);
     const location = async (harnessed: Harness) => (await harnessed.handle.observe!({}, operation())).location;
-    expect(await location(h)).toBe('com.apple.Preferences / General');
+    expect(await location(h)).toBe('app / General');
     h.fake.respond('capture.snapshot', () => ({ nodes: [{ ref: '@e1', type: 'button', label: 'Go' }] }));
-    expect(await location(h)).toBe('com.apple.Preferences');
+    expect(await location(h)).toBe('app');
     h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appBundleId: 'other.app' }));
     expect(await location(h)).toBe('other.app / General');
     const cold = harness({ platform: 'android' }, false);

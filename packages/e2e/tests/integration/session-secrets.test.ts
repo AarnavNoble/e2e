@@ -32,6 +32,7 @@ describe('session secrecy across save and restore', () => {
         name: 'fake',
         version: '1',
         platform: 'custom',
+        appIdentity: () => 'fake',
         start: async () => ({
           launch: async () => {
             echo = '';

@@ -83,7 +83,7 @@ describe('model request headers', () => {
   });
 
   it('identifies e2e on every turn of an act loop', async () => {
-    const engine = defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) });
+    const engine = defineEngine({ name: 'fake', version: '1', platform: 'custom', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([]) }) });
     const { fixtures, steps } = await attemptFixtures(engine, { config: { agents: { default: { model: chatModel(), tools: { peek } } } } });
 
     await fixtures.agent.act('look around');

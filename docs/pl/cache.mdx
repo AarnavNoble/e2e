@@ -125,7 +125,7 @@ innego parametru, bo wtedy e2e nie nagra tego kroku. Więcej o dopasowywaniu
 [Przebiegi z cache'u](/tools#cached-runs).
 
 Dla URL-i preview, które zmieniają się przy każdym deployu, ustaw stabilne
-[`app.identity`](/reference/config#identity). Żeby ponownie używać nagrań z
+[`app.identity`](/reference/config#appidentity). Żeby ponownie używać nagrań z
 `localhost`, użyj tej samej tożsamości lokalnie i ustaw
 [`app.environment`](/reference/config#environment) na `'test'` na preview.
 Jeśli oba przebiegi współdzielą cache, użyj [`cache: 'read-only'`](#modes)

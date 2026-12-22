@@ -7,7 +7,7 @@ import { loadEngine } from '../../src/session/default-engine.ts';
 
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
-const FACTORY = `export default (options) => ({ name: 'fake', version: '1.0.0', platform: 'test', options });\n`;
+const FACTORY = `export default (options) => ({ name: 'fake', version: '1.0.0', platform: 'test', appIdentity: () => 'fake', options });\n`;
 
 let root: string;
 let lookup: { cwd: string; enginesDir: string };
@@ -160,19 +160,21 @@ describe('loadEngine', () => {
   it('refuses an export that is no factory and one that returns no engine', async () => {
     install(lookup.cwd, 'named-only', `export const engine = () => ({});\nexport const limit = 3;\n`);
     install(lookup.cwd, 'not-an-engine', `export default () => ({ name: 'plain object' });\n`);
+    install(lookup.cwd, 'unnamed-app', `export default () => ({ name: 'fake', version: '1.0.0', platform: 'web' });\n`);
     await expect(loadEngine({ package: 'named-only' }, lookup)).rejects.toMatchObject({
       code: 'INVALID_CONFIG',
       message: expect.stringContaining('is not a function, so there is nothing to call; its functions: engine. Name one with export'),
     });
     await expect(loadEngine({ package: 'named-only', export: 'constructor.prototype' }, lookup)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(loadEngine({ package: 'not-an-engine' }, lookup)).rejects.toMatchObject({ code: 'INVALID_CONFIG', message: expect.stringContaining('did not return an engine') });
+    await expect(loadEngine({ package: 'unnamed-app' }, lookup)).rejects.toMatchObject({ code: 'INVALID_CONFIG', message: expect.stringContaining('appIdentity must be a function') });
   });
 
   it('answers a factory that refuses to run without an app with the open request\'s app flags, not its config keys', async () => {
     install(lookup.cwd, 'needs-app', `export default (options) => {
   if (options?.bad === true) throw new Error('needs a valid platform');
   if (options?.app === undefined) throw new Error('web() needs app.url or app.service');
-  return { name: 'fake', version: '1.0.0', platform: 'web', options };
+  return { name: 'fake', version: '1.0.0', platform: 'web', appIdentity: () => 'fake', options };
 };\n`);
     const refusal = { code: 'INVALID_ARGUMENT', message: expect.not.stringContaining('app.service') };
     await expect(loadEngine({ package: 'needs-app' }, { ...lookup, gateway: 'cli' })).rejects.toMatchObject({

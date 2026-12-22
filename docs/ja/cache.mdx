@@ -110,7 +110,7 @@ await expect(screen.getByRole('heading', { name })).toBeVisible();
 再利用すると、e2e はそのステップの記録をスキップします。読み取り専用のプロジェクトツールの出力で
 `unique()` がどのように照合されるかについては、[キャッシュされた実行](/tools#cached-runs) を参照してください。
 
-デプロイごとに変わるプレビュー URL では、安定した [`app.identity`](/reference/config#identity) を
+デプロイごとに変わるプレビュー URL では、安定した [`app.identity`](/reference/config#appidentity) を
 設定してください。`localhost` の記録を再利用するには、ローカルでも同じアイデンティティを使い、
 プレビュー側で [`app.environment`](/reference/config#environment) を `'test'` に設定します。
 両方の実行でキャッシュを共有する場合は、ローカルの記録が上書きまたは削除されないよう、プレビュー側で

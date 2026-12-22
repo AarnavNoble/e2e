@@ -48,7 +48,7 @@ export function startWith(members: Omit<EngineSessionHandle, 'dispose'> | (() =>
 }
 
 export function stubEngine<Platform extends string>(platform: Platform, name = 'stub'): Engine<undefined, Platform> {
-  return defineEngine<undefined, Platform>({ name, version: '1.0.0', platform, start: idleStart });
+  return defineEngine<undefined, Platform>({ name, version: '1.0.0', platform, appIdentity: () => name, start: idleStart });
 }
 
 const FAKE_WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0x00, 0x00, 0x00]);
@@ -554,8 +554,8 @@ export function createFakeEngine(behavior: FakeEngineBehavior = {}): FakeEngineH
     name: 'fake',
     version: behavior.version ?? '1.0.0',
     platform: behavior.platform ?? 'fake',
-    ...(app.service === undefined ? {} : { service: app.service, appIdentity: `service:${app.service}` }),
-    ...(app.bundleId === undefined ? {} : { appIdentity: app.bundleId }),
+    ...(app.service === undefined ? {} : { service: app.service }),
+    appIdentity: () => app.service === undefined ? app.bundleId ?? app.url ?? 'fake' : `service:${app.service}`,
     ...(preparedWorkers === undefined
       ? {}
       : {

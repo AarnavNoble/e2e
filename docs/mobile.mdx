@@ -106,7 +106,7 @@ engine: mobile({
   `context.alert('accept')`.
 - Start each test with `app.open()`, which carries both.
 - Arguments that select a build mode change what the app is. Give each mode
-  its own target `identity` so its recordings stay apart.
+  its own target `appIdentity` so its recordings stay apart.
 
 To launch one test with its own, pass them to `app.open()`. Each option it
 passes replaces the target's whole value: `permissions: { camera: 'deny' }`
@@ -721,7 +721,7 @@ mobile({
 - Each worker leases its own session, and a service bills a session while
   it runs. Keep `workers` at what the suite can fill.
 - The replay cache doesn't key on the device, so recordings made locally
-  replay on hosted devices under the same target name and `identity`.
+  replay on hosted devices under the same target name and `appIdentity`.
 - Leased devices warm up in parallel before test timing starts.
 
 <Accordion title="The DeviceProvider contract">
@@ -962,7 +962,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` saves a session, `session:` restores it | Local iOS simulators (app container, App Groups, preferences, simulator-wide keychain) and local Android emulators or devices (`/data/data/<package>` via `run-as` for debuggable builds, or root on Google APIs emulators), plus any `DeviceProvider` that implements `storage`. Requires a reverse-DNS `app.bundleId` installed beforehand. The built-in local backend does not support physical iOS devices (a `DeviceProvider` with `storage` determines its own device support); hosted providers without `storage` cannot save sessions. |
 | Secret input | `type_secret` and `screen.getByLabel(...).fill(secret)` fill declared secrets into secure fields |
 | `--video` writes a WebM screencast | `--video` writes an MP4 of the device screen (`videoTouches: true` shows taps), or keeps a device provider's own recording |
-| The cache anchors on the page path | The cache anchors on `<bundle id> / <screen title>`. iOS uses the navigation bar title or, when the bar is absent, the [top heading](/reference/mobile#replay-cache-on-a-device). Android uses the toolbar title |
+| The cache anchors on the page path | The cache anchors on the app and screen title, such as `app / Settings`. iOS uses the navigation bar or [top heading](/reference/mobile#capabilities), and Android uses the toolbar |
 
 ### Known device limitations
 

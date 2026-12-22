@@ -12,13 +12,14 @@ import { startWith } from '../helpers/fake-engine.ts';
 
 runAgentStepsOnFakeTime();
 
-const engine = () => defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) });
+const engine = () => defineEngine({ name: 'fake', version: '1', platform: 'custom', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([]) }) });
 
 const bigScreen = () =>
   defineEngine({
     name: 'fake',
     version: '1',
     platform: 'custom',
+    appIdentity: () => 'fake',
     start: startWith({ observe: async () =>
       snapshot(Array.from({ length: 600 }, (_, i) => ({ ref: { id: `n${String(i)}`, revision: '' }, role: 'text', name: `row ${String(i)} ${'x'.repeat(40)}` }))) }),
   });
@@ -28,6 +29,7 @@ const changingBigScreen = (variant: () => number) =>
     name: 'fake',
     version: '1',
     platform: 'custom',
+    appIdentity: () => 'fake',
     start: startWith({ observe: async (options) =>
       snapshot(
         Array.from({ length: 600 }, (_, i) => ({

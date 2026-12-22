@@ -89,7 +89,7 @@ Use `app.headers` to open a protected preview or skip a tunnel's warning page.
 For example, a Vercel preview takes a protection bypass header:
 
 ```ts title="Target fragment"
-identity: 'storefront',
+appIdentity: 'storefront',
 engine: web({
   app: {
     url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
@@ -105,8 +105,8 @@ origin, and keeps them on redirects to any origin. To include another
 origin, like an API host behind the same gate, list it in
 `app.credentialOrigins` (see
 [request credentials](/reference/security#request-credentials)). For ngrok,
-use `'ngrok-skip-browser-warning': '1'`. Setting the target's `identity` keeps replay
-cache keys stable when preview URLs change.
+use `'ngrok-skip-browser-warning': '1'`. Set the target's `appIdentity` to
+reuse recordings when preview URLs change.
 
 <Note>
 Setting `app.headers` disables the browser's HTTP cache and blocks service

@@ -1359,7 +1359,7 @@ await agent.act('Open About and read the iOS version');
 - 各テストがアプリを新規起動して同じ画面からステップを始められるよう、`app.bundleId` を宣言してください。
 - アプリの切り替えはステップ間で行ってください。
 - [`screen.navigate(url)`](#navigate) のあとに記録されたステップは、リンクが再び同じ画面に着地したときにリプレイされます。
-- [`app.identity`](/reference/config#identity) を指定すると、ロケーションはテスト対象アプリをバンドル ID ではなくその `identity` で表すため、`com.example.app.pr123` のように別バンドル ID のビルドでも録画をリプレイできます。その他のアプリは自身のバンドル ID のままになります。
+- [`app.identity`](/reference/config#appidentity) を指定すると、ロケーションはテスト対象アプリをバンドル ID ではなくその `identity` で表すため、`com.example.app.pr123` のように別バンドル ID のビルドでも録画をリプレイできます。その他のアプリは自身のバンドル ID のままになります。
 
 ## 関連項目
 

@@ -23,7 +23,7 @@ describe('serial session secrecy', () => {
     let pixelCaptures = 0;
     const engine = defineEngine({
       platform: 'custom',
-      name: 'fake', version: '1',
+      name: 'fake', version: '1', appIdentity: () => 'fake',
       start: async () => ({
         launch: async () => {
           echo = '';

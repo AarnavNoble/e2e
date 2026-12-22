@@ -240,15 +240,15 @@ disposeOptions.reuseSignal satisfies AbortSignal | undefined;
 disposeOptions.reuseSignal = new AbortController().signal;
 disposeOptions.timeoutMs satisfies number | undefined;
 ({ signal: disposeOptions.signal, timeoutMs: 100 }) satisfies EngineDisposeOptions;
-({ name: 'toy', version: '1.0.0', platform: 'web', start: toyStart }) satisfies ToyEngine;
-({ name: 'toy', version: '1.0.0', platform: 'web' }) satisfies ToyEngine;
+({ name: 'toy', version: '1.0.0', platform: 'web', appIdentity: () => 'toy', start: toyStart }) satisfies ToyEngine;
+({ name: 'toy', version: '1.0.0', platform: 'web', appIdentity: () => 'toy' }) satisfies ToyEngine;
 // @ts-expect-error there is no attempt lifecycle: open begins a handle and its dispose ends it
-({ name: 'toy', version: '1.0.0', platform: 'web', start: toyStart, async endAttempt() {} }) satisfies ToyEngine;
+({ name: 'toy', version: '1.0.0', platform: 'web', appIdentity: () => 'toy', start: toyStart, async endAttempt() {} }) satisfies ToyEngine;
 ({ back: async (call: EngineCall) => { call.timeoutMs; }, dispose: async () => {} }) satisfies EngineSessionHandle;
 // @ts-expect-error CSS inspection is outside the engine contract
 'readStyle' satisfies keyof EngineSessionHandle;
 // @ts-expect-error an operation is the handle's, never the engine's
-({ name: 'toy', version: '1.0.0', platform: 'web', start: toyStart, back: async (call: EngineCall) => { call.timeoutMs; } }) satisfies ToyEngine;
+({ name: 'toy', version: '1.0.0', platform: 'web', appIdentity: () => 'toy', start: toyStart, back: async (call: EngineCall) => { call.timeoutMs; } }) satisfies ToyEngine;
 ({
   // @ts-expect-error a handle's operation takes no handle: the call is its only parameter
   back: async (handle: EngineSessionHandle, call: EngineCall) => { [handle, call.timeoutMs]; },
@@ -327,7 +327,7 @@ const sdkAppServer = server({ executable: 'pnpm', args: ['dev'], port: 3000, rea
 ({ targets: [{ engine, command: { executable: 'pnpm', args: ['dev'] } }] }) satisfies E2EConfig;
 // @ts-expect-error a target polls no readyUrl: a server() polls its own
 ({ targets: [{ engine, readyUrl: 'http://localhost:3000' }] }) satisfies E2EConfig;
-({ targets: [{ engine, identity: 'shop', environment: 'staging' }] }) satisfies E2EConfig;
+({ targets: [{ engine, appIdentity: 'shop', environment: 'staging' }] }) satisfies E2EConfig;
 // @ts-expect-error an environment is test, staging, or production
 ({ targets: [{ engine, environment: 'prod' }] }) satisfies E2EConfig;
 // @ts-expect-error a target declares no app: the engine factory takes it
@@ -349,18 +349,18 @@ mobile({ platform: 'ios', app: { bundleId: 'dev.shop.app', launchArguments: { la
 // @ts-expect-error a device engine needs the app it opens
 mobile({ platform: 'ios' });
 // @ts-expect-error there is no validate: the engine factory checks the app it takes
-({ name: 'toy', version: '1.0.0', platform: 'web', start: toyStart, validate: () => undefined }) satisfies ToyEngine;
+({ name: 'toy', version: '1.0.0', platform: 'web', appIdentity: () => 'toy', start: toyStart, validate: () => undefined }) satisfies ToyEngine;
 // @ts-expect-error there is no fileApps declaration
-({ name: 'toy', version: '1.0.0', platform: 'web', start: toyStart, fileApps: true }) satisfies ToyEngine;
+({ name: 'toy', version: '1.0.0', platform: 'web', appIdentity: () => 'toy', start: toyStart, fileApps: true }) satisfies ToyEngine;
 
 // @ts-expect-error the app URL is the web engine's app.url, not a key of the target itself
 ({ targets: [{ engine, url: 'http://localhost:3000' }] }) satisfies E2EConfig;
 // @ts-expect-error validateApp is gone
-({ name: 'toy', version: '1.0.0', platform: 'ios', start: toyStart, validateApp: () => {} }) satisfies ToyEngine;
+({ name: 'toy', version: '1.0.0', platform: 'ios', appIdentity: () => 'toy', start: toyStart, validateApp: () => {} }) satisfies ToyEngine;
 // @ts-expect-error there is no grantsAllPermissions: the engine reads app.permissions as declared, 'all' included
-({ name: 'toy', version: '1.0.0', platform: 'ios', start: toyStart, grantsAllPermissions: true }) satisfies ToyEngine;
+({ name: 'toy', version: '1.0.0', platform: 'ios', appIdentity: () => 'toy', start: toyStart, grantsAllPermissions: true }) satisfies ToyEngine;
 const leasedEngine = defineEngine({
-  name: 'leased', version: '1.0.0', platform: 'ios',
+  name: 'leased', version: '1.0.0', platform: 'ios', appIdentity: () => 'leased',
   provision: async ({ demand }) => ({ resources: Array.from({ length: demand }, (_, slot) => ({ slot })) }),
   start: async ({ resource }) => {
     resource satisfies { readonly slot: number } | undefined;
@@ -369,7 +369,7 @@ const leasedEngine = defineEngine({
 });
 leasedEngine satisfies Engine<{ slot: number }, 'ios', {}>;
 defineEngine({
-  name: 'local', version: '1.0.0', platform: 'ios',
+  name: 'local', version: '1.0.0', platform: 'ios', appIdentity: () => 'local',
   provision: async () => ({ resources: [{ connect: () => undefined }] }),
   start: async ({ resource }) => {
     resource?.connect();
@@ -382,11 +382,11 @@ interface DeviceEntry {
   readonly ports: readonly number[];
 }
 defineEngine({
-  name: 'leased', version: '1.0.0', platform: 'ios', start: async () => toyWorker,
+  name: 'leased', version: '1.0.0', platform: 'ios', appIdentity: () => 'leased', start: async () => toyWorker,
   provision: async (): Promise<{ resources: DeviceEntry[] }> => ({ resources: [{ device: 'A', ports: [4723] }] }),
 });
 // @ts-expect-error there is no selectsDevice: `e2e run --device` sets E2E_DEVICE, which an engine reads itself
-({ name: 'toy', version: '1.0.0', platform: 'ios', start: toyStart, selectsDevice: true }) satisfies ToyEngine;
+({ name: 'toy', version: '1.0.0', platform: 'ios', appIdentity: () => 'toy', start: toyStart, selectsDevice: true }) satisfies ToyEngine;
 // @ts-expect-error there is no services list on a target
 ({ targets: [{ engine, services: [] }] }) satisfies E2EConfig;
 declare const model: ModelInstance;
@@ -407,7 +407,7 @@ subscriptionModel satisfies ModelInstance;
 ({ targets, secrets: { key: 42 } }) satisfies E2EConfig;
 secrets.get('key') satisfies Secret;
 // @ts-expect-error an engine declares no secrets
-({ name: 'gated', version: '1.0.0', platform: 'web', start: toyStart, secrets: [secrets.get('key')] }) satisfies ToyEngine;
+({ name: 'gated', version: '1.0.0', platform: 'web', appIdentity: () => 'gated', start: toyStart, secrets: [secrets.get('key')] }) satisfies ToyEngine;
 declare const openOptions: EngineLaunchOptions;
 // @ts-expect-error launch carries no basicAuth: the web engine's app declares it
 openOptions.basicAuth;
@@ -631,7 +631,7 @@ finishedRun.lastRun satisfies FinishedRun['report'] | undefined;
 foldLastRun(finishedRun.report, finishedRun.lastRun ?? finishedRun.report) satisfies Report;
 finishedRun.report.run.shard?.index satisfies number | undefined;
 finishedRun.report.run.merge?.shardDurationMs satisfies number | undefined;
-finishedRun.report.run.merge?.shards[0]?.configDigest satisfies string | undefined;
+finishedRun.report.run.merge?.shards[0]?.projectDigest satisfies string | undefined;
 finishedRun.report.run.merge?.shards[0]?.exitCode satisfies RunExitCode | undefined;
 finishedRun.report.run.systemLoad?.workers satisfies number | undefined;
 finishedRun.report.run.systemLoad?.peakCgroupThrottledPercent satisfies number | undefined;
@@ -1399,11 +1399,11 @@ interface Handset { closeApp(): Promise<void> }
 declare function createPane(): Pane;
 declare function createHandset(): Handset;
 const paneEngine = defineEngine({
-  name: 'pane', version: '1.0.0', platform: 'web',
+  name: 'pane', version: '1.0.0', platform: 'web', appIdentity: () => 'pane',
   start: startExtending(() => ({ context: createPane() })),
 });
 const handsetEngine = defineEngine({
-  name: 'handset', version: '1.0.0', platform: 'ios',
+  name: 'handset', version: '1.0.0', platform: 'ios', appIdentity: () => 'handset',
   start: startExtending(() => ({ context: createHandset() })),
 });
 const mixedConfig = { targets: [{ engine: paneEngine }, { engine: handsetEngine }] } satisfies E2EConfig;
@@ -1429,7 +1429,7 @@ configTest('narrows on context.platform', async ({ context }) => {
 });
 interface PaneMetadata { readonly browser: string; readonly version: string }
 const browserEngine = defineEngine({
-  name: 'browser', version: '1.0.0', platform: 'web',
+  name: 'browser', version: '1.0.0', platform: 'web', appIdentity: () => 'browser',
   start: startExtending(() => ({ context: createPane(), metadata: { browser: 'toy', version: '1' } as PaneMetadata })),
 });
 const browserConfig = { targets: [{ engine: browserEngine }] } satisfies E2EConfig;
@@ -1554,19 +1554,19 @@ configTest.extend({ context: async ({ context }, use) => { await use(context); }
 });
 // @ts-expect-error the context is the target's, so a string can't be passed to use
 configTest.extend({ context: async ({}, use) => { await use('not a context'); } });
-const stringEngine: ToyEngine = defineEngine({ name: 'plain', version: '1.0.0', platform: 'plain', start: toyStart });
+const stringEngine: ToyEngine = defineEngine({ name: 'plain', version: '1.0.0', platform: 'plain', appIdentity: () => 'plain', start: toyStart });
 const plainConfig = { targets: [{ engine: stringEngine }, { engine: handsetEngine }] } satisfies E2EConfig;
 test.extend<{}, {}, typeof plainConfig>()('opens on a string platform', async ({ app, screen: view }) => {
   await app.open();
   view;
 });
-const apiEngine = defineEngine({ name: 'api', version: '1.0.0', platform: 'api', start: toyStart });
-const plainEngine = defineEngine({ name: 'plain', version: '1.0.0', platform: 'plain', start: toyStart });
+const apiEngine = defineEngine({ name: 'api', version: '1.0.0', platform: 'api', appIdentity: () => 'api', start: toyStart });
+const plainEngine = defineEngine({ name: 'plain', version: '1.0.0', platform: 'plain', appIdentity: () => 'plain', start: toyStart });
 const constApp = server({ executable: 'pnpm', args: ['dev'], port: 3000 });
 const constConfig = {
   services: { app: constApp },
   targets: [
-    { name: 'api', engine: apiEngine, identity: 'api' },
+    { name: 'api', engine: apiEngine, appIdentity: 'api' },
     { engine: plainEngine, needs: { app: constApp } },
     { engine: handsetEngine, environment: 'staging' },
   ],
@@ -1588,14 +1588,14 @@ test.extend<{}, {}, typeof spreadConfig>();
 const appSpreadConfig = { services: { app: constApp }, targets: [{ ...annotatedTarget, needs: { app: constApp } }] } as const satisfies E2EConfig;
 // @ts-expect-error an annotated target with needs of its own has no engine type either
 test.extend<{}, {}, typeof appSpreadConfig>();
-declare function appTarget(): Target & { identity: string };
+declare function appTarget(): Target & { appIdentity: string };
 const helperConfig = { targets: [appTarget()] } satisfies E2EConfig;
 // @ts-expect-error a target from a helper typed Target has no engine type either
 test.extend<{}, {}, typeof helperConfig>();
 interface Kiosk { print(text: string): Promise<void> }
 declare function createKiosk(): Kiosk;
 const kioskEngine = defineEngine({
-  name: 'kiosk', version: '1.0.0', platform: 'kiosk',
+  name: 'kiosk', version: '1.0.0', platform: 'kiosk', appIdentity: () => 'kiosk',
   start: startExtending(() => ({ context: createKiosk() })),
 });
 const sharedTarget: Target = { engine: paneEngine, trace: 'off' };
@@ -1611,16 +1611,16 @@ const conditionalConstConfig = { services: { app: constApp }, targets: [{ engine
 test.extend<{}, {}, typeof conditionalConstConfig>()('opens a pane beside const conditional needs', async ({ context }) => { await context.goto('/'); });
 const conditionalDefined = defineConfig({ services: { app: constApp }, targets: [{ engine: paneEngine, needs: serveApp ? { app: constApp } : {} }] });
 test.extend<{}, {}, typeof conditionalDefined>()('opens a pane beside defined conditional needs', async ({ context }) => { await context.goto('/'); });
-const inferredEngine = defineEngine({ name: 'tv', version: '1.0.0', platform: 'tv', start: toyStart });
+const inferredEngine = defineEngine({ name: 'tv', version: '1.0.0', platform: 'tv', appIdentity: () => 'tv', start: toyStart });
 inferredEngine.platform satisfies 'tv';
 // @ts-expect-error there is no isolation: every handle a worker opens is isolated
 inferredEngine.isolation;
 // @ts-expect-error the literal 'ios' requires platform: 'ios' in the spec
-defineEngine<undefined, 'ios'>({ name: 'tv', version: '1.0.0', platform: 'android', start: toyStart });
+defineEngine<undefined, 'ios'>({ name: 'tv', version: '1.0.0', platform: 'android', appIdentity: () => 'tv', start: toyStart });
 // @ts-expect-error every engine declares the platform it drives
 defineEngine({ name: 'tv', version: '1.0.0', start: toyStart });
 // @ts-expect-error an engine declares no fixtures: extend() adds members to the test's context
-defineEngine({ name: 'tv', version: '1.0.0', platform: 'tv', start: toyStart, fixtures: {} });
+defineEngine({ name: 'tv', version: '1.0.0', platform: 'tv', appIdentity: () => 'tv', start: toyStart, fixtures: {} });
 
 const mixedDefined = defineConfig({
   targets: [
@@ -1731,7 +1731,7 @@ multiTarget('restores a session on the selected target', { targets: ['shop'], se
 });
 
 declare const singleContextWindowWorker: EngineRuntime<EngineExtensionOf<ContextBase & WindowScreens<WindowScreen>, false>>;
-const singleContextWindowEngine = defineEngine({ name: 'desktop-like', version: '1.0.0', platform: 'macos', start: async () => singleContextWindowWorker });
+const singleContextWindowEngine = defineEngine({ name: 'desktop-like', version: '1.0.0', platform: 'macos', appIdentity: () => 'desktop-like', start: async () => singleContextWindowWorker });
 const mixedContextTest = createTest(defineConfig({
   targets: [
     { name: 'macos', engine: singleContextWindowEngine },
@@ -1906,7 +1906,7 @@ const urlWebEngine = webEngine({ app: { url: 'https://example.com' } });
 // @ts-expect-error urlWebEngine has no service
 urlWebEngine.service satisfies string;
 const socketBus = defineService({ async *start() { yield { socketPath: '/tmp/bus.sock' }; } });
-const customBusEngine = defineEngine({ name: 'kiosk', version: '1', platform: 'kiosk', service: 'bus', start: toyStart });
+const customBusEngine = defineEngine({ name: 'kiosk', version: '1', platform: 'kiosk', appIdentity: () => 'kiosk', service: 'bus', start: toyStart });
 customBusEngine.service satisfies 'bus';
 // @ts-expect-error a custom engine's required service must be configured
 defineConfig({ targets: [{ engine: customBusEngine }] });
@@ -3330,7 +3330,7 @@ await agent.assert('all settings are reachable', { explore: true, maxSteps: 10, 
 interface Gadget { poke(label: string): Promise<void> }
 declare function createGadget(step: EngineStepFactory): Gadget;
 const gadgetEngine = defineEngine({
-  name: 'gadget', version: '1.0.0', platform: 'web',
+  name: 'gadget', version: '1.0.0', platform: 'web', appIdentity: () => 'gadget',
   start: async () => ({
     launch: async () => ({
       extend: (step: EngineStepFactory) => ({ context: { gadget: createGadget(step) } }),
@@ -3340,9 +3340,9 @@ const gadgetEngine = defineEngine({
   }),
 });
 // @ts-expect-error extend returns the members the engine's type names
-defineEngine<undefined, 'web', EngineExtensionOf<ContextBase & { readonly gadget: Gadget }>>({ name: 'gadget', version: '1.0.0', platform: 'web', start: startExtending(() => ({ context: { gadget: { poke: 'no' } } })) });
+defineEngine<undefined, 'web', EngineExtensionOf<ContextBase & { readonly gadget: Gadget }>>({ name: 'gadget', version: '1.0.0', platform: 'web', appIdentity: () => 'gadget', start: startExtending(() => ({ context: { gadget: { poke: 'no' } } })) });
 const steppedEngine = defineEngine({
-  name: 'stepped', version: '1.0.0', platform: 'web',
+  name: 'stepped', version: '1.0.0', platform: 'web', appIdentity: () => 'stepped',
   start: startExtending((step) => ({
     context: {
       resize: step({ name: 'gadget.resize', viewport: (width: number, height: number) => ({ width, height, scale: 1 }) }, async () => {}),
@@ -3351,16 +3351,16 @@ const steppedEngine = defineEngine({
   })),
 });
 defineEngine({
-  name: 'stepped', version: '1.0.0', platform: 'web',
+  name: 'stepped', version: '1.0.0', platform: 'web', appIdentity: () => 'stepped',
   start: startExtending((step) => ({
     // @ts-expect-error a step names itself for reports and traces
     context: { poke: step({}, async () => {}) },
   })),
 });
 declare const engineTool: ReturnType<typeof defineTool>;
-defineEngine({ name: 'tooled', version: '1.0.0', platform: 'web', start: startExtending(() => ({ agentTools: { engineTool } })) });
+defineEngine({ name: 'tooled', version: '1.0.0', platform: 'web', appIdentity: () => 'tooled', start: startExtending(() => ({ agentTools: { engineTool } })) });
 // @ts-expect-error an engine's agent tool is a defineTool value, never a factory
-defineEngine({ name: 'tooled', version: '1.0.0', platform: 'web', start: startExtending(() => ({ agentTools: { engineTool: () => engineTool } })) });
+defineEngine({ name: 'tooled', version: '1.0.0', platform: 'web', appIdentity: () => 'tooled', start: startExtending(() => ({ agentTools: { engineTool: () => engineTool } })) });
 gadgetEngine satisfies Engine;
 const gadgetContext = await launch(gadgetEngine);
 gadgetContext satisfies Context<typeof gadgetEngine>;
@@ -3596,7 +3596,7 @@ void launch(urlWebEngine, { readyUrl: 'http://localhost:3000/health' });
 // @ts-expect-error launch() takes no app: the engine factory does
 void launch(urlWebEngine, { app: { url: 'http://localhost:3000' } });
 declare const bareWorker: EngineRuntime;
-const bareEngine = defineEngine({ name: 'bare', version: '1.0.0', platform: 'web', start: async () => bareWorker });
+const bareEngine = defineEngine({ name: 'bare', version: '1.0.0', platform: 'web', appIdentity: () => 'bare', start: async () => bareWorker });
 const bareContext = await launch(bareEngine);
 bareContext.platform satisfies string;
 void (bareContext.dispose() satisfies Promise<void>);
@@ -3643,7 +3643,7 @@ test.extend<{}, {}, typeof webConfig>()('reads the web screens', async ({ app, c
   void (guest.storage.set(await context.storage.get()) satisfies Promise<void>);
 });
 declare const windowsWorker: EngineRuntime<EngineExtensionOf<ContextBase & WindowScreens<WindowScreen> & { screen: WindowScreen }>>;
-const windowsEngine = defineEngine({ name: 'windows', version: '1.0.0', platform: 'macos', start: async () => windowsWorker });
+const windowsEngine = defineEngine({ name: 'windows', version: '1.0.0', platform: 'macos', appIdentity: () => 'windows', start: async () => windowsWorker });
 const windowsContext = await launch(windowsEngine);
 await windowsContext.screens() satisfies readonly WindowScreen[];
 windowsContext.screen satisfies WindowScreen;
@@ -3718,10 +3718,6 @@ appFixture.logs.subscribe(() => undefined, { once: true });
 ({ type: 'system', level: 'info', text: 'x', screenId: 'tab-1' }) satisfies EngineEvent;
 ({ logs: true, errors: true, dispose: async () => undefined }) satisfies EngineSessionHandle;
 
-portableAppPath('dist/App.app') satisfies string;
 portableAppPath('dist/App.app', '/repo') satisfies string;
-portableAppPath(undefined) satisfies undefined;
-declare const declaredAppPath: string | undefined;
-portableAppPath(declaredAppPath, '/repo') satisfies string | undefined;
-// @ts-expect-error an app path that may be missing gives a portable path that may be missing
-portableAppPath(declaredAppPath) satisfies string;
+// @ts-expect-error a portable path is relative to a project root
+portableAppPath('dist/App.app');

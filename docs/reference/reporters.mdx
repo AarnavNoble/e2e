@@ -583,7 +583,7 @@ does not carry them.
   no `run.shard`. Its `run.merge` holds `shardDurationMs`, the sum of the
   source shards' durations, and `shards`, in ascending index order. Each
   entry is one source shard's `index`, `id`, `status`, `exitCode`, and
-  `configDigest`, plus its `ci`, `changes`, `filters`, and
+  `projectDigest`, plus its `ci`, `changes`, `filters`, and
   [`systemLoad`](#system-load) when that shard had them. The merged report's own `run.ci` is the CI run of the job that
   ran `e2e merge-reports`, absent when that job ran outside CI.
 - Attempts carry their source `shard` index. Test results carry `shard`

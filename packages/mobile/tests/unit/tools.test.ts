@@ -14,6 +14,7 @@ const foreign = defineEngine({
   name: 'other',
   version: '1',
   platform: 'other',
+  appIdentity: () => 'other',
   start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }),
 });
 

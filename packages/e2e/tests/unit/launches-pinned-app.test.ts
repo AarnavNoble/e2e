@@ -8,6 +8,7 @@ function engineOf(handle: Partial<EngineSessionHandle>) {
     name: 'probe',
     version: '1.0.0',
     platform: 'kiosk',
+    appIdentity: () => 'probe',
     start: async () => ({
       launch: async () => ({
         observe: async () => ({ revision: '1', root: { ref: { id: 'root', revision: '1' }, role: 'root' }, viewport: { width: 800, height: 600 } }),
@@ -33,15 +34,6 @@ describe('openInitialApp', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('treats APP_URL_REQUIRED without a base URL as nothing to open yet', async () => {
-    const openApp = vi.fn(async () => {
-      throw new ConfigurationError('APP_URL_REQUIRED', 'no app.url configured');
-    });
-    await using context = await launch(engineOf({ openApp, navigate: async () => undefined }));
-    expect(await openInitialApp(context.app)).toBe(false);
-    expect(openApp).toHaveBeenCalledTimes(1);
-  });
-
   it('launches a pinned app when openApp succeeds without a base URL', async () => {
     const openApp = vi.fn(async () => undefined);
     await using context = await launch(engineOf({ openApp, navigate: async () => undefined }));
@@ -49,16 +41,12 @@ describe('openInitialApp', () => {
     expect(openApp).toHaveBeenCalledTimes(1);
   });
 
-  it('skips unsupported initial opens only when the engine has no pinned app or base URL', async () => {
+  it.each(['APP_URL_REQUIRED', 'UNSUPPORTED_CAPABILITY'])('fails with the %s an engine throws when it opens the app', async (code) => {
     const openApp = async () => {
-      throw new ConfigurationError('UNSUPPORTED_CAPABILITY', 'device daemon does not support this permission');
+      throw new ConfigurationError(code, 'cannot open');
     };
-    await using unpinned = await launch(engineOf({ openApp }));
-    expect(await openInitialApp(unpinned.app)).toBe(false);
-    await using pinned = await launch({ ...engineOf({ openApp }), appIdentity: 'com.example.shop' });
-    await expect(openInitialApp(pinned.app)).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
-    await using addressed = await launch(engineOf({ openApp, baseUrl: 'https://shop.test' }));
-    await expect(openInitialApp(addressed.app)).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
+    await using context = await launch(engineOf({ openApp }));
+    await expect(openInitialApp(context.app)).rejects.toMatchObject({ code });
   });
 
   it('preserves URL-free APP_URL_REQUIRED diagnostics for query-bearing relative paths and drops unsafe APP_UNREACHABLE detail', async () => {

@@ -51,14 +51,13 @@ export interface Target {
   /** The engine driving the surface: `web(...)`, `mobile(...)`, or any `Engine`. Its `platform` is the target's. */
   engine: Engine;
   /**
-   * Stable identity of the app under test, keying replay cache and saved
-   * session entries. Defaults to the engine's app identity: the origin and
-   * base path of a fixed URL, `service:<name>` for an app a service serves,
-   * or a bundle ID. So an ephemeral per-deploy origin (a PR preview)
-   * cold-starts every entry; an explicit identity keys them by what the app
-   * is instead. Never share one identity across different apps.
+   * Names the app under test. Recordings and saved sessions are reused only
+   * for the same app. Defaults to the name the engine gives it: the origin
+   * and base path of a fixed URL, `service:<name>` for an app a service
+   * serves, or a bundle ID. Set it when that name changes between deploys,
+   * as a preview URL does. Never share one across different apps.
    */
-  identity?: string;
+  appIdentity?: string;
   /** Labels the target in the report and joins the cache and session identity digest; never gates a run. Default `test`. */
   environment?: 'test' | 'staging' | 'production';
   /**

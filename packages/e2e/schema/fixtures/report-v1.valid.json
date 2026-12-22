@@ -14,7 +14,7 @@
     "durationMs": 1000,
     "project": {
       "id": "dev.testerarmy.example",
-      "configDigest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     "environment": {
       "trustNoticeShown": true,
@@ -58,7 +58,7 @@
           "id": "018f0f5c-7b2a-7abc-8abc-0123456789a1",
           "status": "passed",
           "exitCode": 0,
-          "configDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+          "projectDigest": "0000000000000000000000000000000000000000000000000000000000000000",
           "changes": {
             "base": "0123456789abcdef0123456789abcdef01234567",
             "files": 1
@@ -76,7 +76,7 @@
           "id": "018f0f5c-7b2a-7abc-8abc-0123456789a2",
           "status": "failed",
           "exitCode": 1,
-          "configDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+          "projectDigest": "0000000000000000000000000000000000000000000000000000000000000000",
           "systemLoad": {
             "workers": 2,
             "cpus": 4,
@@ -94,7 +94,6 @@
         "index": 0,
         "platform": "web",
         "appIdentity": "https://example.test/",
-        "appFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "environment": "test",
         "engine": {
           "name": "playwright",

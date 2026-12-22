@@ -46,6 +46,7 @@ function loggingEngine(): Engine {
     name: 'logging',
     version: '1.0.0',
     platform: 'custom',
+    appIdentity: () => 'logging',
     start: async () => ({
       launch: async ({ onEvent }) => {
         onEvent?.({ type: 'console', level: 'debug', text: 'started' });

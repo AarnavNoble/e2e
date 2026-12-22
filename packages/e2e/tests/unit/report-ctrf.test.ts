@@ -61,7 +61,7 @@ describe('renderCtrfReport', () => {
         tests: [],
         environment: { commit: 'a'.repeat(40), branchName: 'main', osPlatform: 'darwin', osRelease: '25.1.0' },
       },
-      extra: { [KEY]: { runId: RUN_ID, status: 'passed', exitCode: 0, configDigest: '0'.repeat(64), usage: { modelTokens: 10, modelCachedTokens: 4, estimatedCostUsd: 0.5 } } },
+      extra: { [KEY]: { runId: RUN_ID, status: 'passed', exitCode: 0, projectDigest: '0'.repeat(64), usage: { modelTokens: 10, modelCachedTokens: 4, estimatedCostUsd: 0.5 } } },
     });
     expect(document).not.toHaveProperty('runId');
     expect(document.results).not.toHaveProperty('errors');

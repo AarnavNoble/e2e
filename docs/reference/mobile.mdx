@@ -408,12 +408,11 @@ export default {
   the suite says so. A device provider installs it on the device it leases.
 - Without `bundleId`, the installed bundle id or package becomes the app
   the test launches.
-- Recordings and saved sessions key on the target's
-  [`identity`](/reference/config#identity), then `bundleId`, then the
-  normalized `appPath`. Set a target `identity` when the build path or the
-  bundle id changes per build (a version in the file name, a per-branch
-  bundle id suffix), so recordings survive the rename. It also names the
-  app in a step's location.
+- By default, `bundleId` (or `appPath` from the project root) names the app
+  for recordings and saved sessions. Set the target's
+  [`appIdentity`](/reference/config#appidentity) when that name changes
+  between builds, such as with versioned file names or per-branch bundle ids,
+  so recordings still replay.
 
 | Throws | When |
 | --- | --- |
@@ -544,7 +543,7 @@ timeout; the next attempt waits for them to finish.
 | `locate` | Every `screen` query. Text and label queries answer with the innermost match. On Android a test id query, a string or a RegExp, also matches a resource id without its `<package>:id/` prefix, for any package but the framework's `android`, when nothing on the screen matches the full id. `screen.locator('id=…')` is agent-device's selector and takes the full id. |
 | `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` opens a link in the pinned app. `openApp` launches or foregrounds it. With `{ restart: true }`, it starts a fresh process. `closeApp` quits the app and keeps its storage. `reset` clears storage. |
 | `artifacts` | Redacted screenshots under `screenshots/NNN-<label>.png`; a screenshot that cannot be redacted fails instead of being written. Video, when the attempt's [video mode](/reference/config#video) records, as `video/video.mp4`, or a device provider's own recording. |
-| `location` | `<bundle id> / <screen title>`, the replay cache's anchor. iOS uses the navigation bar title. Without a navigation bar, iOS uses the first drawn heading only if it starts in the top third of the screen. Android uses the toolbar title. |
+| `location` | `app / <screen title>` for the app under test, `<bundle id> / <screen title>` for any other app. Replays anchor on this value. iOS uses the navigation bar title, or, without one, the first heading that starts in the top third of the screen. Android uses the toolbar title. |
 | `storage` | Built in on supported local devices. Hosted providers opt in with `DeviceProvider.storage` (`get`, `set`, `clear`). |
 
 ### Session storage
@@ -1803,13 +1802,11 @@ failed stop callback does not confirm that the recording stopped.
 
 ## Replay cache on a device
 
-The replay cache anchors on the [`location`](#capabilities) a device reports,
-`<bundle id> / <screen title>`. A step recorded on
-`com.apple.Preferences / General` replays only when Settings is on General
-again. Where a simulator's tree is read through the accessibility service, as
-on [Revyl](/integrations/revyl), it has no navigation bar, and the screen
-title is its first drawn heading, when that heading starts in the top third
-of the screen.
+Each cached step anchors on the device's [`location`](#capabilities) and
+replays only on the screen you recorded it on. For example, a step from
+`app / General` replays only when your app is back on General. On
+[Revyl](/integrations/revyl) simulators, there's no navigation bar, so the
+screen title comes from the heading instead.
 
 ```ts
 await screen.getByText('General').tap();
@@ -1822,10 +1819,9 @@ await agent.act('Open About and read the iOS version');
 - Switch apps between steps.
 - A step recorded after [`screen.navigate(url)`](#navigate) replays when the link
   lands on the same screen again.
-- With a target [`identity`](/reference/config#identity), the location names
-  the app under test by that identity instead of its bundle id, so a
-  recording replays on a build with another bundle id, such as
-  `com.example.app.pr123`. Any other app keeps its own bundle id.
+- To replay a recording on a build with another bundle id, such as
+  `com.example.app.pr123`, set the same target
+  [`appIdentity`](/reference/config#appidentity) for both builds.
 
 ## Related
 

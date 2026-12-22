@@ -62,7 +62,7 @@ export default {
   targets: [
     {
       engine: web({ app: appUrl ? { url: appUrl, headers } : { service: 'app', headers } }),
-      identity: 'my-app',
+      appIdentity: 'my-app',
       environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
     },
   ],
@@ -179,9 +179,9 @@ Keep the status name in Vercel and the workflow identical. See
 ## Reuse agent recordings
 
 Commit [`.e2e/cache`](/cache#commit-the-replay-cache) to replay recorded
-`agent.act` steps in CI. The target's fixed `identity` and `test`
-environment let local and preview runs share recordings across URLs.
-Production uses its own cache entries because its environment differs.
+`agent.act` steps in CI. The fixed `appIdentity` and `test` environment let
+local and preview runs share recordings across URLs. Production keeps its own
+recordings because it uses a different environment.
 
 CI reads recordings by default and calls the model on a cache miss.
 `agent.assert`, `agent.waitFor`, and `agent.extract` always run live, so

@@ -34,6 +34,7 @@ export function kiosk(options: { host: string }): KioskEngine {
     name: 'kiosk',
     version: '1.0.0',
     platform: 'kiosk',
+    appIdentity: () => 'kiosk',
     async start({ signal }) {
       const client = await connect(options.host, { signal });
       return {
@@ -154,12 +155,12 @@ return type.
 ### Engine
 
 The body of one target: static facts, run setup, and `start`. Every member
-but `name`, `version`, and `platform` is optional. An engine without `start`
-opens handles that declare nothing but `dispose`, for tests that drive no
-UI:
+but `name`, `version`, `platform`, and `appIdentity` is optional. An engine
+without `start` opens handles that declare nothing but `dispose`, for tests
+that drive no UI:
 
 ```ts
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none', appIdentity: () => 'empty' });
 ```
 
 | Member | Type |
@@ -167,9 +168,7 @@ const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' }
 | `name` | `string` |
 | `version` | `string` |
 | `platform` | `string` |
-| `appIdentity` | `string` |
-| `appFingerprint` | `string` |
-| `reportAppFingerprint` | method |
+| [`appIdentity`](#app-identity) | method |
 | `service` | `string` |
 | `redactions` | `() => { name: string; values: string[] }[]` |
 | `validateOverrides` | method |
@@ -183,9 +182,7 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
   readonly name: string;
   readonly version: string;
   readonly platform: Platform;
-  readonly appIdentity?: string;
-  readonly appFingerprint?: string;
-  reportAppFingerprint?(options: { projectRoot: string; services?: Readonly<Record<string, unknown>> }): string;
+  appIdentity(options: { readonly projectRoot: string }): string;
   readonly service?: string;
   redactions?(): readonly { readonly name: string; readonly values: readonly string[] }[];
   validateOverrides?(overrides: Options): void;
@@ -203,9 +200,6 @@ The members with no section of their own:
 | `name` | Shown in diagnostics. |
 | `version` | Recorded in reports and sessions. It stays out of the replay cache key, so a cached trace replays across versions and re-finds its nodes. A saved session never restores across engine versions. |
 | `platform` | The platform label: `web`, `ios`, `android`, or one of the engine's own. Tests filter on it through `platforms`, read it as `context.platform`, and tool packs are scoped by it; the harness attaches no meaning to any value. A target inherits it. |
-| `appIdentity` | A stable, non-secret name for the app, such as a bundle ID. Replay cache and saved session entries key on the target's `identity` (or `launch()`'s), then this, then the handle's `baseUrl`. A declared `identity` reaches `start` as [`identity`](#start). |
-| `appFingerprint` | A lowercase SHA-256 hex digest of non-secret app settings, such as a URL or build path. Build it with [`canonicalDigest`](#app-identity-helpers), leave credentials out, and return the same value in every worker process. |
-| `reportAppFingerprint` | Optional fingerprint recorded in reports for [shard merges](/reference/cli#e2e-merge-reports) when `appFingerprint` differs across shards of one app (for example, a served app on a free port) or matches across different apps. Receives `projectRoot` and `services`. Defaults to `appFingerprint`. |
 | `service` | Name of a runner [service](/reference/config#services) the engine needs. A run starts it before calling `start`, which receives its value in `services`. Return a literal type (or extend `EngineService`) so `defineConfig` checks the name. |
 | `redactions` | Credentials the engine holds, such as a provider access key, each value at least 6 characters. The runner reads them when the config loads or `launch()` starts, so return values the factory already has. It replaces them with `<secret:NAME>` in output, reports, and sessions. They never become fillable secrets. |
 | `validateOverrides` | Validates per-client `overrides` before a launch starts or reuses a runtime. Throw `INVALID_CONFIG` for overrides the engine can't honor, without changing runtime defaults. |
@@ -717,7 +711,6 @@ async start({ resource, signal, onEvent }) {
 
 ```ts
 export interface EngineStartOptions<Resource> {
-  readonly identity?: string | undefined;
   readonly services?: Readonly<Record<string, unknown>> | undefined;
   readonly overrides?: object | undefined;
   readonly getReservedResources?: (signal: AbortSignal) => Promise<readonly string[]>;
@@ -735,7 +728,6 @@ export interface EngineRuntime<Extension extends EngineExtension = EngineExtensi
 
 | Field | Description |
 | --- | --- |
-| `identity` | The `identity` declared on the target or passed to `launch()`, if any. |
 | `projectRoot` | The directory relative paths in the config resolve against, as in [`provision`](#provision). |
 | `services` | The values of the runner services available to the target, keyed by name. |
 | `overrides` | Settings for a dedicated runtime. Shared runtimes use the engine defaults. |
@@ -1460,20 +1452,18 @@ export function parseKey(key: string): ParsedKey | undefined;
 
 The engine factory takes the app under test, checks it when called, and
 throws `INVALID_CONFIG` for missing or unsupported fields. The target keeps
-`identity` (passed to [`start`](#start)), `environment`, and `needs`. For an
-app the runner starts as a [`server()`](/reference/config#server) service,
-declare its name on `service` and read its `url` from `services` in `start`,
-as `web({ app: { service } })` does.
+`appIdentity`, `environment`, and `needs`. For an app the runner starts as a
+[`server()`](/reference/config#server) service, declare its name on `service`
+and read its `url` from `services` in `start`, as `web({ app: { service } })` does.
 
 ```ts
-import { canonicalDigest, defineEngine, normalizeBaseUrl } from '@e2e-dev/core/engine';
+import { defineEngine, normalizeBaseUrl } from '@e2e-dev/core/engine';
 
 export function kiosk(options: { host: string; app: { url: string } }): KioskEngine {
   const base = normalizeBaseUrl(options.app.url);
   return defineEngine({
     // ...
-    appIdentity: base.origin + base.basePath,
-    appFingerprint: canonicalDigest({ url: base.href }),
+    appIdentity: () => base.origin + base.basePath,
     async start({ signal }) {
       const client = await connect(options.host, { signal });
       return {
@@ -1492,9 +1482,6 @@ export function kiosk(options: { host: string; app: { url: string } }): KioskEng
   an unknown key in it.
 - A handle that opens URLs declares `baseUrl`, normally the app's URL. Core
   uses its origin to label routes and record same-origin paths in replays.
-  Replay cache and saved session entries key on the target's `identity`, then
-  the engine's `appIdentity`, then `baseUrl`'s origin and base path. Without
-  any of those, they key on the target, the engine, and the environment alone.
   The engine resolves `navigate` URLs itself with
   [`resolveNavigationUrl`](#resolvenavigationurl), which allows any `http:` or
   `https:` URL and `about:blank`.
@@ -1522,24 +1509,29 @@ export function kiosk(options: { host: string; app: { url: string } }): KioskEng
   engine's `redactions`. Call [`validateRedactionValue`](#validateredactionvalue)
   in the factory to reject a credential that's too short to redact.
 
-#### App identity helpers
+#### App identity
 
-`canonicalDigest(value)` hashes a JSON value in its RFC 8785 canonical form
-and returns the lowercase SHA-256 hex that `appFingerprint` takes.
-`portableAppPath(appPath, projectRoot?)` normalizes a build path the same way
-on every machine for `appIdentity` or `reportAppFingerprint`: backslashes
-become `/`, `.` and `..` segments collapse, and a trailing slash is dropped.
-Without `projectRoot`, an absolute path stays absolute and a relative one is
-not resolved against the working directory. With `projectRoot`, a path inside
-the project becomes relative to `projectRoot` so `reportAppFingerprint`
-matches across checkouts in different directories, while paths outside stay
-as given.
+`appIdentity({ projectRoot })` returns a name for the app under test. Core
+reuses recordings, saved sessions, and storage only for the same app, and
+[shard merges](/reference/cli#e2e-merge-reports) compare this name. When a
+target, `launch()`, or `prepare()` sets `appIdentity`, that value replaces the
+engine's.
+
+- Return the same value in every process and checkout, such as a bundle ID, a
+  URL's origin and path, or `service:<name>`. Return a constant like `'empty'`
+  when the engine drives no app.
+- Reports show this value, so leave out credentials, query strings, and
+  fragments.
+- For an app named by a path, return `portableAppPath(appPath, projectRoot)`.
+  It makes paths inside the project relative to `projectRoot` so checkouts in
+  different directories agree, and leaves paths outside as given.
+
+| Throws | When |
+| --- | --- |
+| `INVALID_CONFIG`, from the harness | The engine has no `appIdentity` method, or it returns anything but a non-empty string. Direct `launch()` or `prepare()` throws `INVALID_ARGUMENT` for a missing method. |
 
 ```ts
-export function canonicalDigest(value: unknown): string;
-export function portableAppPath(appPath: string, projectRoot?: string): string;
-export function portableAppPath(appPath: undefined, projectRoot?: string): undefined;
-export function portableAppPath(appPath: string | undefined, projectRoot?: string): string | undefined;
+export function portableAppPath(appPath: string, projectRoot: string): string;
 ```
 
 `AppPermissionState` is exported from `e2e/engine`, and `LaunchArgumentValue`
@@ -1992,14 +1984,11 @@ const { url } = resolveNavigationUrl('/cart', base);
 #### Site helpers
 
 `siteOf` returns a hostname's site, its registrable domain, and `sameSite`
-tells whether a URL is on a site, such as the app's. `isLoopbackHost` tells
-whether a hostname is this machine (`localhost`, `*.localhost`, `127.0.0.0/8`,
-or `::1`), where plain HTTP is allowed and a port can change between runs.
+tells whether a URL is on a site, such as the app's.
 
 ```ts
 export function siteOf(hostname: string): string;
 export function sameSite(url: string | URL, site: string): boolean;
-export function isLoopbackHost(hostname: string): boolean;
 ```
 
 #### `pollCondition`

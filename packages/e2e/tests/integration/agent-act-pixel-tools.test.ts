@@ -507,7 +507,7 @@ describe('actions.tapAt on an engine that taps listed nodes only', () => {
   beforeAll(async () => {
     const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
     const engine = defineEngine({
-      name: 'node-taps-only', version: '1', platform: 'fixture',
+      name: 'node-taps-only', version: '1', platform: 'fixture', appIdentity: () => 'node-taps-only',
       start: startWith({ actions: { kinds: ['tap'] }, perform: async (ref: NodeRef) => { performed.push(ref.id); }, observe: async () => ({
         root: {
           ref: { id: 'root', revision: '' },
@@ -574,7 +574,7 @@ describe('actions.dragAt on an engine that drags listed nodes only', () => {
   beforeAll(async () => {
     const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
     const engine = defineEngine({
-      name: 'node-drags-only', version: '1', platform: 'fixture',
+      name: 'node-drags-only', version: '1', platform: 'fixture', appIdentity: () => 'node-drags-only',
       start: startWith({ actions: { kinds: ['dragTo'] }, perform: async (ref: NodeRef, action: LocatorAction) => { performed.push(action.kind === 'dragTo' ? `${ref.id} onto ${action.target.id}` : ref.id); }, observe: async () => ({
         root: {
           ref: { id: 'root', revision: '' },

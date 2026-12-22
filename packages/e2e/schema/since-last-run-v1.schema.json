@@ -15,7 +15,7 @@
       "const": "since-last-run-1"
     },
     "configDigest": {
-      "description": "The digest of the config whose runs settled the tests, as a report's run.project.configDigest. A run under another config reads no record.",
+      "description": "The digest of the config whose runs settled the tests, as a report's run.project.digest. A run under another config reads no record.",
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },

@@ -14,7 +14,7 @@ test('fails at a known line', () => {
 });
 `;
 
-export const LOCAL_ENGINE = "import { defineEngine } from 'e2e/engine';\n\nconst engine = defineEngine({ name: 'local', version: '1.0.0', platform: 'test',\n  start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }),\n});\n";
+export const LOCAL_ENGINE = "import { defineEngine } from 'e2e/engine';\n\nconst engine = defineEngine({ name: 'local', version: '1.0.0', platform: 'test', appIdentity: () => 'local',\n  start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }),\n});\n";
 
 export const FILES: Readonly<Record<string, string>> = {
   'tsconfig.json': `{

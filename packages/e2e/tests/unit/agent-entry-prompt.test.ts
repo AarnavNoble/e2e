@@ -11,7 +11,7 @@ import { startWith } from '../helpers/fake-engine.ts';
 runAgentStepsOnFakeTime();
 
 async function runtime(config: Partial<E2EConfig>, options: Omit<AttemptFixturesOptions, 'config'> = {}) {
-  const engine = defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) });
+  const engine = defineEngine({ name: 'fake', version: '1', platform: 'custom', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([]) }) });
   return (await attemptFixtures(engine, { config, ...options })).fixtures;
 }
 

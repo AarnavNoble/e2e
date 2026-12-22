@@ -9,7 +9,7 @@ import { DebugTrace } from '@e2e-dev/core/lib/internal/debug';
 import { classifyError, ConfigurationError, serializeError } from '@e2e-dev/core/lib/internal/errors';
 import { StreamRedactor } from '@e2e-dev/core/lib/internal/redact';
 import { ConfigLoadHold, writtenChunk } from '../process-output.ts';
-import { processSecrets, registerStaticSecrets, staticSecretLedger } from '@e2e-dev/core/lib/run/secrecy';
+import { processSecrets, staticSecretLedger } from '@e2e-dev/core/lib/run/secrecy';
 import type { HostAvailability, ReserveHost } from '@e2e-dev/core/lib/run/reservations';
 import { SessionStore } from '../sessions.ts';
 import { outputLayout } from '../output.ts';
@@ -156,7 +156,6 @@ async function bootstrap(
         throw new ConfigurationError('UNKNOWN_TARGET', `unknown target "${message.targetName}"`);
       }
       setSecretRegistry(resolved);
-      registerStaticSecrets(resolved.allSecrets);
       return { config: resolved, target: named };
     },
     (stream, chunk) => process[stream].write(chunk),

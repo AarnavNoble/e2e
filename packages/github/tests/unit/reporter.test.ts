@@ -225,7 +225,7 @@ describe('reportRun', () => {
       id: `run-${index}`,
       status,
       exitCode: status === 'failed' ? (1 as const) : (130 as const),
-      configDigest: 'a',
+      projectDigest: 'a',
     });
     const partial = report({ status: 'interrupted', results: [failed, interrupted] });
     partial.run.merge = { shardDurationMs: 2_000, shards: [shard(1, 'failed'), shard(2, 'interrupted')] };

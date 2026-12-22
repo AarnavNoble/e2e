@@ -35,8 +35,8 @@
       "agent": "default"
     },
     "summary": "Requested microphone access and selected Allow in the system dialog. The app now shows “Microphone enabled.”",
-    "startPath": "dev.e2e.benchmark-ios / Permission Prompt",
-    "endPath": "dev.e2e.benchmark-ios / Permission Prompt",
+    "startPath": "app / Permission Prompt",
+    "endPath": "app / Permission Prompt",
     "endAnchors": [
       {
         "role": "other",

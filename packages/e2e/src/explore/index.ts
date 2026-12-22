@@ -12,7 +12,7 @@ import { validateChangedSince } from '../run/changes.ts';
 import type { RunEventSink } from '../run/events.ts';
 import type { RunnerOutput } from '../run/process-output.ts';
 import { run, type RunOutcome } from '../run/runner.ts';
-import { registerStaticSecrets, staticOutputLedger, staticSecretLedger } from '@e2e-dev/core/lib/run/secrecy';
+import { staticOutputLedger, staticSecretLedger } from '@e2e-dev/core/lib/run/secrecy';
 import type { RecordingMode } from '../types/project.ts';
 import type { BuiltinReporter, E2EConfig } from '../run-types.ts';
 import { createExploreBody } from './body.ts';
@@ -86,7 +86,6 @@ export async function explore(options: ExploreOptions = {}): Promise<ExploreOutc
         ...(options.output === undefined ? {} : { output: options.output }),
       },
     });
-    registerStaticSecrets(resolved.allSecrets);
     if (resolved.reporters.some((reporter) => builtinId(reporter) === 'json')) options.processOutput?.leaveStdout();
     return { raw, projectRoot, configPath, resolved };
   };

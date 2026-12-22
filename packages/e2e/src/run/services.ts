@@ -65,7 +65,7 @@ export const NO_SERVICES: RunServices = {
   stop: async () => undefined,
 };
 
-export function visibleServiceNames(services: readonly ResolvedService[], needs: readonly string[]): readonly string[] {
+function visibleServiceNames(services: readonly ResolvedService[], needs: readonly string[]): readonly string[] {
   return services.filter(({ name, service }) => service.autoStart !== false || needs.includes(name)).map(({ name }) => name);
 }
 

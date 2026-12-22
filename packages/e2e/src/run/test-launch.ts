@@ -1,6 +1,5 @@
 import { ConfigurationError, E2EError, InfrastructureError, TestError, withHint, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
 import { validateEngineOverrides } from '@e2e-dev/core/lib/engine/results';
-import type { TargetSession } from '@e2e-dev/core/lib/engine/surface';
 import { isRecord } from '@e2e-dev/core/lib/internal/objects';
 import { rejectUnknownOptions } from '@e2e-dev/core/lib/internal/options';
 import { launchSession, type AutomationSession } from '@e2e-dev/core/lib/run/automation-session';
@@ -12,7 +11,7 @@ import { redactOpeningError } from '@e2e-dev/core/lib/run/redact-opening';
 import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
 import type { ReserveHost } from '@e2e-dev/core/lib/run/reservations';
 import { startHost, type StandaloneHost } from '@e2e-dev/core/lib/run/standalone';
-import { restoredStorage } from '@e2e-dev/core/lib/run/storage-blob';
+import { restorableStorage, restoredStorage } from '@e2e-dev/core/lib/run/storage-blob';
 import type { ResolvedConfig } from '../config/project.ts';
 import type { LaunchFixture, TestContext } from '../types/context.ts';
 import type { ContextRecordings } from './context-recordings.ts';
@@ -27,7 +26,7 @@ interface Hosting {
   readonly reserveHost?: ReserveHost | undefined;
   readonly guests: AttemptGuestSessions;
   readonly sessions?: readonly string[];
-  restore?(session: string, guestSession: TargetSession): Promise<RestoredState>;
+  restore?(session: string): Promise<RestoredState>;
   readonly recordings: ContextRecordings | undefined;
   readonly engine: EngineHost;
   readonly failOnAppError: boolean;
@@ -141,8 +140,9 @@ async function openClient(
     throwClosingErrors(remaining, `closing context "${name}"`, `context "${name}": `);
   };
   try {
-    const saved = session === undefined ? undefined : (guestSession: TargetSession) => hosting.restore!(session, guestSession);
-    const state = storage === undefined ? saved : restoredStorage('launch()', storage, target);
+    const saved = session === undefined ? undefined : () => hosting.restore!(session);
+    if (storage !== undefined) restorableStorage('launch()', storage, target);
+    const state = storage === undefined ? saved : async () => restoredStorage('launch()', storage, target);
     if (destination) {
       dedicated = await startHost({
         config, target, headed: hosting.headed, signal: interrupt, services,
@@ -159,7 +159,7 @@ async function openClient(
       signal, parentBudget: environment.budget, overrides, onSessionOpen, state,
       test: environment.attempt, ...guest.report,
       agent: environment.agent, agentContext: environment.agentContext, models: environment.models,
-      createCache: (guestSession) => hosting.recordings?.cache(name, target, overrides, guestSession.baseUrl),
+      createCache: () => hosting.recordings?.cache(name, target, overrides),
       ...(hosting.guests.recordsVideo ? { video: 'best-effort' as const } : {}),
       cancelsOnClose: {
         closed: () => new E2EError('infrastructure', 'CANCELLED', `context "${name}" is closed`),

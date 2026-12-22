@@ -13,7 +13,7 @@ const { run } = await import(new URL('../../../dist/run/runner.js', import.meta.
 const listeners = () => [process.listenerCount('unhandledRejection'), process.listenerCount('uncaughtException')];
 const before = listeners();
 const engine = defineEngine({
-  name: 'noop', version: '1', platform: 'test',
+  name: 'noop', version: '1', platform: 'test', appIdentity: () => 'noop',
   start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: ${workerDispose} }),
 });
 const outcome = await run({

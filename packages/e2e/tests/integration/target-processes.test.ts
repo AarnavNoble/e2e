@@ -74,8 +74,8 @@ describe('service selection by target', () => {
       expect(outcome.report.run.targets.map((target) => [target.id, target.appIdentity])).toEqual([
         ['chromium', 'service:frontend'],
         ['firefox', 'service:frontend'],
-        ['staging', undefined],
-        ['ios', undefined],
+        ['staging', 'https://staging.example.com'],
+        ['ios', 'fake'],
       ]);
       assertValidReport(outcome.report);
     } finally {
@@ -140,62 +140,6 @@ require('node:http').createServer((_request, response) => response.end('ready'))
         }),
       ]);
       expect(startupLines(project.dir)).toEqual([]);
-      assertValidReport(outcome.report);
-    } finally {
-      project.cleanup();
-    }
-  });
-
-  it('hands reportAppFingerprint the services a target needs when its engine names none', async () => {
-    const project = createProject(FILES);
-    try {
-      const mailbox = defineService({ async *start() { yield { address: 'inbox@example.test' }; } });
-      const received: unknown[] = [];
-      const engine = {
-        ...createFakeEngine({ platform: 'ios', app: {} }).engine,
-        reportAppFingerprint: ({ services }: { readonly services?: Readonly<Record<string, unknown>> | undefined }) => {
-          received.push(services);
-          return 'b'.repeat(64);
-        },
-      };
-      const outcome = await runExisting(project, {
-        config: { services: { mailbox }, targets: [{ name: 'kiosk', engine, needs: { mailbox } }] },
-      });
-      expect(outcome.report.run.errors).toEqual([]);
-      expect(received).toMatchObject([{ mailbox: { address: 'inbox@example.test' } }]);
-      expect(outcome.report.run.targets[0]?.appFingerprint).toBe('b'.repeat(64));
-      assertValidReport(outcome.report);
-    } finally {
-      project.cleanup();
-    }
-  });
-
-  it('runs --target local when the app of a target it leaves out has no URL to fingerprint', async () => {
-    const project = createProject(FILES);
-    try {
-      const deployment = defineService({ async *start() { yield { url: '' }; } });
-      let calls = 0;
-      const engine = {
-        ...createFakeEngine({ app: {} }).engine,
-        reportAppFingerprint: () => {
-          calls += 1;
-          throw new Error('the preview deployment has no URL');
-        },
-      };
-      const outcome = await runExisting(project, {
-        config: {
-          services: { deployment },
-          targets: [
-            { name: 'local', engine: createFakeEngine({ app: { url: 'http://127.0.0.1:3000' } }).engine },
-            { name: 'preview', engine, needs: { deployment } },
-          ],
-        },
-        runOptions: { targetIds: ['local'] },
-      });
-      expect(outcome.report.run.errors).toEqual([]);
-      expect(outcome.status).toBe('passed');
-      expect(calls).toBe(0);
-      expect(outcome.report.run.targets.find((target) => target.id === 'preview')?.appFingerprint).toBeUndefined();
       assertValidReport(outcome.report);
     } finally {
       project.cleanup();

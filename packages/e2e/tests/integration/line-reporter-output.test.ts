@@ -122,7 +122,7 @@ test('later', () => {
       {
         'e2e.config.ts': `import { defineEngine } from 'e2e/engine';
 const engine = defineEngine({
-  name: 'fake', version: '1.0.0', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }), platform: 'fake',
+  name: 'fake', version: '1.0.0', appIdentity: () => 'fake', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }), platform: 'fake',
   async provision() { throw new Error('fixture preparation failed'); },
 });
 export default { targets: [{ name: 'fake', engine }] };

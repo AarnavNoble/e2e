@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EngineError, raceAbort, revocableHandle, type EngineDisposeOptions, type EngineLaunchOptions, type EngineStartOptions, type EngineRuntime } from '@e2e-dev/core/engine';
-import type { MobileAppDeclaration } from './app.ts';
+import type { NamedMobileApp } from './app.ts';
 import { attachedResource, attachTarget, claimAttached } from './attach.ts';
 import { deviceKey, reservationId, type MobileResource } from './bindings.ts';
 import type { MobileExtension } from './engine.ts';
@@ -14,7 +14,7 @@ import { AgentDeviceSurface, type SurfaceSettings } from './surface.ts';
 
 export interface MobileRuntime<Platform extends MobilePlatform = MobilePlatform> {
   readonly options: MobileOptions<Platform>;
-  readonly app: MobileAppDeclaration;
+  readonly app: NamedMobileApp;
   readonly createClient: ClientFactory;
   readonly pool: DevicePool;
   readonly settings: SurfaceSettings;
@@ -25,7 +25,7 @@ export interface MobileRuntime<Platform extends MobilePlatform = MobilePlatform>
 
 const CLEANUP_MS = 10_000;
 
-type WorkerSettings = Pick<EngineStartOptions<MobileResource>, 'projectRoot' | 'getReservedResources' | 'identity'>;
+type WorkerSettings = Pick<EngineStartOptions<MobileResource>, 'projectRoot' | 'getReservedResources'>;
 
 interface FreeDeviceStart extends WorkerSettings {
   readonly session: string;
@@ -54,7 +54,7 @@ async function startOnFreeDevice(
     const surface = new AgentDeviceSurface(runtime.options, runtime.createClient, runtime.pool, runtime.settings, runtime.stateRunner);
     try {
       const { session, runId, targetName, receiptDir } = start;
-      await surface.start({ app: runtime.app, identity: start.identity, projectRoot: start.projectRoot, resource: { binding, session, runId, targetName, receiptDir }, signal });
+      await surface.start({ app: runtime.app, projectRoot: start.projectRoot, resource: { binding, session, runId, targetName, receiptDir }, signal });
       return surface;
     } catch (cause) {
       await surface.dispose({ signal: AbortSignal.timeout(CLEANUP_MS), timeoutMs: CLEANUP_MS }).catch(() => undefined);
@@ -68,8 +68,8 @@ async function startOnFreeDevice(
 }
 
 export async function startWorker(runtime: MobileRuntime, options: EngineStartOptions<MobileResource>): Promise<EngineRuntime<MobileExtension>> {
-  const { signal, projectRoot, getReservedResources, identity } = options;
-  const settings = { projectRoot, identity, ...(getReservedResources === undefined ? {} : { getReservedResources }) };
+  const { signal, projectRoot, getReservedResources } = options;
+  const settings = { projectRoot, ...(getReservedResources === undefined ? {} : { getReservedResources }) };
   const notice = (message: string): void => options.onEvent({ type: 'notice', message });
   let resource = options.resource;
   let releaseWorker: (() => void) | undefined;
@@ -99,7 +99,7 @@ export async function startWorker(runtime: MobileRuntime, options: EngineStartOp
   }
   const primary = new AgentDeviceSurface(runtime.options, runtime.createClient, runtime.pool, runtime.settings, runtime.stateRunner);
   try {
-    await primary.start({ app: runtime.app, identity, projectRoot, resource, signal });
+    await primary.start({ app: runtime.app, projectRoot, resource, signal });
   } catch (cause) {
     await primary.dispose({ signal: AbortSignal.timeout(CLEANUP_MS) }).catch(() => undefined);
     releaseWorker?.();

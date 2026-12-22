@@ -386,7 +386,7 @@ it('replays a named client on its own target even when an earlier launch is skip
     targets: [
       { name: 'shop', engine: site.engine },
       { name: 'admin', engine: site.engine },
-      { name: 'phone', engine: phone.engine, identity: 'com.example.app' },
+      { name: 'phone', engine: phone.engine, appIdentity: 'com.example.app' },
     ],
     agents: { default: { executor: incrementExecutor(calls) } },
     cache: 'read-write' as const,

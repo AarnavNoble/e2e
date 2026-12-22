@@ -48,7 +48,7 @@ This skeleton assumes a `connectDevice` adapter for your platform. Its nodes
 must follow the [semantic tree rules](#nodes-and-refs).
 
 ```ts title="src/index.ts" expandable
-import { canonicalDigest, ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
+import { ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
 
 export function hyperdrive(options: { device: string; app: { bundleId: string } }) {
   const { bundleId } = options.app;
@@ -57,8 +57,7 @@ export function hyperdrive(options: { device: string; app: { bundleId: string } 
     name: 'hyperdrive',
     version: '1.0.0',
     platform: 'ios',
-    appIdentity: bundleId,
-    appFingerprint: canonicalDigest(options.app),
+    appIdentity: () => bundleId,
     async start({ signal }) {
       const device = await connectDevice(options.device, { signal });
       return {
@@ -125,15 +124,10 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16', app: { bund
   name, and extending
   [`EngineService<Name, Value>`](/reference/engine#defineengine) in your
   factory's return type makes a standalone `launch()` pass that value.
-- `appIdentity` keys replay cache and saved sessions on the app, so two apps
-  on one target never share entries. The target's `identity` wins over it,
-  and the handle's `baseUrl` is the fallback. `start` receives a declared
-  `identity` as `identity`.
-- `appFingerprint` is a `canonicalDigest` of the app's non-secret settings:
-  workers refuse targets whose fingerprints differ. Leave passwords out of
-  it. When that digest would differ across shards of one app, such as a
-  served app on a free port, add `reportAppFingerprint` for
-  [shard merges](/reference/cli#e2e-merge-reports).
+- `appIdentity` is required and names the app so different apps don't share
+  recordings or saved sessions. Return the same value in every checkout, leave
+  credentials out, and use [`portableAppPath`](/reference/engine#app-identity)
+  for an app named by a path. A target's own `appIdentity` replaces it.
 - When the engine must hide a screen, throw `ConfigurationError` with
   `POLICY_DENIED` from `observe` and `artifacts.screenshot`. Also throw from
   `locate` when `call.origin` is `'agent'`. For tests, you may throw from
@@ -155,9 +149,8 @@ these:
 | `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | `screen.navigate()`, `screen.back()`, `app.open()`, `app.close()`, `context.storage.clear()`, and the agent's `navigate`, `back`, and `resize_viewport` verbs |
 | `info(call)` | Facts about the device or browser on the trace page, such as `{ device: 'iPhone 16' }` |
 
-A handle that opens URLs declares `baseUrl`, the app's URL: the runner keys
-replay cache and saved sessions on its origin and base path unless the target
-sets `identity`. See [App](/reference/engine#app).
+A handle that opens URLs declares `baseUrl`, the app's URL, so replays match
+its pages by path. See [App](/reference/engine#app).
 
 Pointer actions, `keyboard`, `screens`, `storage`, `artifacts`, and
 `extend` are optional handle members too. `perform`, `locate`,

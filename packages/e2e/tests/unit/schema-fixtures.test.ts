@@ -464,7 +464,7 @@ describe.each(schemas)('%s schema', (name) => {
         { shardDurationMs: 100, shards: valid['shards'], extra: true },
         { shardDurationMs: 100, shards: [{ ...(valid['shards'] as Record<string, unknown>[])[0], index: 0 }] },
         { shardDurationMs: 100, shards: [{ ...(valid['shards'] as Record<string, unknown>[])[0], exitCode: 5 }] },
-        { shardDurationMs: 100, shards: [{ ...(valid['shards'] as Record<string, unknown>[])[0], configDigest: 'bad' }] },
+        { shardDurationMs: 100, shards: [{ ...(valid['shards'] as Record<string, unknown>[])[0], projectDigest: 'bad' }] },
       ]) {
         report.run.merge = bad;
         expect(validate(report)).toBe(false);

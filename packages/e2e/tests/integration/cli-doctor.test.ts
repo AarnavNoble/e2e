@@ -29,6 +29,7 @@ const checked = defineEngine({
   name: 'checked',
   version: '1.0.0',
   platform: 'fake',
+  appIdentity: () => 'checked',
   start: async () => ({
     launch: async () => ({
       observe: async () => ({ root: { ref: { id: 'root', revision: '' }, role: 'root' }, viewport: { width: 1, height: 1 } }),

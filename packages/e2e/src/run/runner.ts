@@ -52,18 +52,17 @@ import { SessionStore } from './sessions.ts';
 import { outputLayout } from './output.ts';
 import type { RunnerOutput } from './process-output.ts';
 import { refuseBun } from './public-ownership.ts';
-import { processSecrets, redactProviderKeys, registerProviderKeys, registerStaticSecrets, staticOutputLedger } from '@e2e-dev/core/lib/run/secrecy';
+import { processSecrets, redactProviderKeys, registerProviderKeys, staticOutputLedger } from '@e2e-dev/core/lib/run/secrecy';
 import { warnOfNodeDebug } from './node-debug.ts';
 import { nextRerunDir, pruneArtifacts } from './result-paths.ts';
 import { failedSkipIds, recordSinceLastRun, type SinceLastRun } from './since-last-run.ts';
 import { carryForward, fileDurationKey, lastFailedIds, readLastRun, readWithReruns, reportArtifactPaths, rerunPairKey, retainCollectedHistory, type RerunCollection } from './last-run.ts';
 import { loadTimings, writeTimings } from './timings.ts';
 import { childProcessSpawner } from './worker/handle.ts';
-import { copyServiceValues, NO_SERVICES, servicesToStart, startServices, targetServiceViews, visibleServiceNames, type RunServices } from './services.ts';
+import { copyServiceValues, NO_SERVICES, servicesToStart, startServices, targetServiceViews, type RunServices } from './services.ts';
 import { setSecretRegistry } from '@e2e-dev/core/lib/secrets';
 import type { RecordingMode } from '../types/project.ts';
 import type { BuiltinReporter, E2EConfig, Reporter } from '../run-types.ts';
-import { isAppFingerprint } from '@e2e-dev/core/lib/engine/results';
 import { checkAgentTools, modelLabel } from '@e2e-dev/core/lib/config/agent';
 import { boundedInt, describeValue, positiveInt, timerMs } from '@e2e-dev/core/lib/config/validate';
 import { detectGit, redactGit, type GitInfo } from '../internal/git-info.ts';
@@ -412,7 +411,6 @@ export async function listSelection(options: ListOptions, notice: (message: stri
   const loadConfig = async (): Promise<ResolvedRunConfig> => {
     const cli = runOptions.output === undefined ? {} : { output: runOptions.output };
     const loaded = await loadRunConfig(runOptions, cwd, { env, cli, outputMode: 'inspect' });
-    registerStaticSecrets(loaded.allSecrets);
     return loaded;
   };
   const config = await (processOutput === undefined ? loadConfig() : processOutput.withholdDuring(loadConfig));
@@ -460,7 +458,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   const results: ResultRecord[] = [];
   const serialGroups: SerialGroupRecord[] = [];
   let services: RunServices = NO_SERVICES;
-  const appFingerprints = new Map<string, string>();
   let sessionStore: SessionStore | undefined;
   const engines = new EngineResources();
   const allocations = new Map<string, TargetAllocation>();
@@ -494,7 +491,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     const config = await loadRunConfig(options, cwd, { env, cli: runCli }, graph);
     gitPending = detectGit(config.projectRoot, env);
     reserveStdoutFor(config.reporters);
-    registerStaticSecrets(config.allSecrets);
     return config;
   };
   const loaded = await debug
@@ -582,7 +578,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   const buildRunReport = (exitCode: RunExitCode): Report1Document => {
     const document = buildReport({
       runId,
-      appFingerprints,
       config: loaded.config,
       git,
       ci,
@@ -954,16 +949,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     }
 
     const targetViews = targetServiceViews(config, starting, services);
-    for (const { name, engine, needs } of activeTargets) {
-      if (!engine.reportAppFingerprint) continue;
-      const values = copyServiceValues(targetViews.get(name)!);
-      if (visibleServiceNames(config.services, needs).some((service) => values[service] === undefined)) continue;
-      const fingerprint = engine.reportAppFingerprint({ projectRoot: config.projectRoot, services: values });
-      if (!isAppFingerprint(fingerprint)) {
-        throw new ConfigurationError('INVALID_CONFIG', `engine "${engine.name}" reportAppFingerprint() must return a lowercase SHA-256 hex digest`);
-      }
-      appFingerprints.set(name, fingerprint);
-    }
     const agents = options.tests?.agents === undefined ? config.agents : new Map([...config.agents, ...options.tests.agents]);
     for (const view of new Set(activeTargets.map((target) => targetViews.get(target.name)!))) {
       checkAgentTools(agents, copyServiceValues(view));

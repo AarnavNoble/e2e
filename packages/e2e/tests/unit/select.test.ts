@@ -46,6 +46,7 @@ const WEB_ENGINE = defineEngine({
   name: 'toy',
   version: '1.0.0',
   platform: 'web',
+  appIdentity: () => 'toy',
   start: startWith({ storage: { get: async () => ({ data: new Blob() }), set: async () => undefined } }),
 });
 

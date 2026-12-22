@@ -19,7 +19,7 @@ describe('observation', () => {
     await openHandle(h);
     const first = await h.handle.observe!({}, operation());
     expect(first.viewport).toEqual({ width: 390, height: 844 });
-    expect(first.location).toBe('com.apple.Preferences / General');
+    expect(first.location).toBe('app / General');
     expect(first.root).toMatchObject({ ref: { id: 'root' }, role: 'screen', rect: { x: 0, y: 0, width: 390, height: 844 } });
     expect(first.root.children).toHaveLength(1);
     expect(first.root.children![0]!.role).toBe('application');
@@ -41,49 +41,32 @@ describe('observation', () => {
     expect(interactive.fake.lastArgs('capture.snapshot')).toEqual({ interactiveOnly: true });
   });
 
-  it('names the pinned app by the declared identity in the location, and any other app by its own id', async () => {
-    const h = harness({ bundleId: 'Settings' });
-    await openHandle(h, { identity: 'settings:app' });
-    expect((await h.handle.observe!({}, operation())).location).toBe('settings app / General');
+  it.each(['com.example.app', 'com.example.app.pr123'])('locates a screen of the app under test on `app` when its bundle id is %s, and any other app on its own id', async (bundleId) => {
+    const h = harness({ bundleId });
+    h.fake.respond('apps.open', () => ({ session: 's', appName: 'Example', appBundleId: bundleId, identifiers: {} }));
+    h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appName: 'Example', appBundleId: bundleId }));
+    await openHandle(h);
+    expect((await h.handle.observe!({}, operation())).location).toBe('app / General');
 
-    h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appName: 'Safari', appBundleId: 'com.apple.mobilesafari' }));
-    expect((await h.handle.observe!({}, operation())).location).toBe('com.apple.mobilesafari / General');
-
-    h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appName: 'Store build', appBundleId: 'settings app' }));
-    expect((await h.handle.observe!({}, operation())).location).toBe('settings app (another app) / General');
+    h.fake.respond('capture.snapshot', () => SETTINGS_SNAPSHOT);
+    expect((await h.handle.observe!({}, operation())).location).toBe('com.apple.Preferences / General');
   });
 
-  it('names the foreground app by its own id when the target declares no identity', async () => {
-    const byBundleId = harness();
-    await openHandle(byBundleId);
-    expect((await byBundleId.handle.observe!({}, operation())).location).toBe('com.apple.Preferences / General');
-
-    const byAppPath = harness({ appPath: './build/App.app' }, false);
-    byAppPath.fake.respond('apps.install', () => ({ app: './build/App.app', appPath: '/project/build/App.app', platform: 'ios', bundleId: 'com.example.app', identifiers: {} }));
-    byAppPath.fake.respond('apps.open', () => ({ session: 's', appName: 'Example', appBundleId: 'com.example.app', identifiers: {} }));
-    byAppPath.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appName: 'Example', appBundleId: 'com.example.app' }));
-    await byAppPath.start();
-    await byAppPath.open();
-    await byAppPath.surface.installApp(undefined, {}, new AbortController().signal);
-    await byAppPath.handle.openApp!(undefined, operation());
-    expect((await byAppPath.handle.observe!({}, operation())).location).toBe('com.example.app / General');
-  });
-
-  it('names an installed build by the declared identity in the location', async () => {
+  it('locates a screen of the build installed from app.appPath on `app`', async () => {
     const h = harness({ appPath: './build/App.app' }, false);
     h.fake.respond('apps.install', () => ({ app: './build/App.app', appPath: '/project/build/App.app', platform: 'ios', bundleId: 'com.example.app', identifiers: {} }));
     h.fake.respond('apps.open', () => ({ session: 's', appName: 'Example', appBundleId: 'com.example.app', identifiers: {} }));
     h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appName: 'Example', appBundleId: 'com.example.app' }));
-    await h.start({ identity: 'example' });
+    await h.start();
     await h.open();
     await h.surface.installApp(undefined, {}, new AbortController().signal);
     await h.handle.openApp!(undefined, operation());
-    expect((await h.handle.observe!({}, operation())).location).toBe('example / General');
+    expect((await h.handle.observe!({}, operation())).location).toBe('app / General');
   });
 
-  it('keeps the declared identity on the pinned build when another build takes over its display name', async () => {
+  it('keeps `app` on the build under test when another build takes over its display name', async () => {
     const h = harness({ bundleId: 'Example' });
-    await openHandle(h, { identity: 'stable' });
+    await openHandle(h);
     h.fake.respond('apps.open', () => ({ appName: 'Example', appBundleId: 'com.example.pr' }));
     await h.handle.openApp!(undefined, operation());
     h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appName: 'Other', appBundleId: 'Example' }));
@@ -95,7 +78,7 @@ describe('observation', () => {
     h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appName: 'Example', appBundleId: 'com.example.store' }));
     expect((await h.handle.observe!({}, operation())).location).toBe('com.example.store / General');
     h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appName: 'Example', appBundleId: 'com.example.pr' }));
-    expect((await h.handle.observe!({}, operation())).location).toBe('stable / General');
+    expect((await h.handle.observe!({}, operation())).location).toBe('app / General');
   });
 
   it('retries sparse snapshots and flags trees agent-device cut or left sparse as truncated', async () => {
@@ -1127,7 +1110,7 @@ describe('the trace', () => {
     expect(h.fake.calls.filter((call) => call.method === 'capture.snapshot')).toHaveLength(snapshots + 1);
     expect(screens()).toHaveLength(1);
     expect(named(screens()[0]!.root, 'Back').role).toBe('button');
-    expect(screens()[0]!.location).toContain('com.apple.Preferences');
+    expect(screens()[0]!.location).toBe('app / General');
 
     const untraced = harness();
     await openHandle(untraced);

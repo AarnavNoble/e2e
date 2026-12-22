@@ -156,7 +156,7 @@ ASCII अक्षर, अंक, अंडरस्कोर, डॉट, या
 | `bundleId` | `mobile()`, `desktop()` | लॉन्च करने वाला इंस्टॉल्ड ऐप। |
 | `appPath` | `mobile()`, `desktop()`, `electron()` | मोबाइल बिल्ड, डेस्कटॉप पर macOS `.app` या Windows `.exe`, या Electron ऐप डायरेक्टरी या एंट्री फ़ाइल। [कॉन्फ़िग](/reference/config#apppath) देखें। |
 | `linkBase` | `mobile()` | वह बेस जिससे `screen.navigate(path)` पाथ जोड़कर लिंक के रूप में खोलता है। [कॉन्फ़िग](/reference/config#linkbase) देखें। |
-| `identity` | सभी | रिकॉर्डिंग के लिए ऐप का नाम। डिफ़ॉल्ट: HTTP(S) `url` के लिए उसका ऑरिजिन और बेस पाथ; `file:` `url` के लिए फ़ाइल का URL; बिना `url` के `bundleId`, वरना `appPath`। [कॉन्फ़िग](/reference/config#identity) देखें। |
+| `identity` | सभी | रिकॉर्डिंग के लिए ऐप का नाम। डिफ़ॉल्ट: HTTP(S) `url` के लिए उसका ऑरिजिन और बेस पाथ; `file:` `url` के लिए फ़ाइल का URL; बिना `url` के `bundleId`, वरना `appPath`। [कॉन्फ़िग](/reference/config#appidentity) देखें। |
 | [`environment`](/reference/config#environment) | सभी | एनवायरनमेंट के हिसाब से रिकॉर्डिंग और सेशन अलग रखता है। `'test'`, `'staging'`, या `'production'` स्वीकार करता है। लोकल होस्ट, फ़ाइल URL, या बिना URL के डिफ़ॉल्ट `'test'` होता है, और बाकी मामलों में `'production'`। |
 | `launchArguments` | `mobile()`, `desktop()`, `electron()` | वे आर्ग्युमेंट जिनके साथ ऐप लॉन्च होता है। Electron स्ट्रिंग की लिस्ट लेता है। [कॉन्फ़िग](/reference/config#launcharguments) देखें। |
 | `permissions` | `web()`, `mobile()` | देने या मना करने वाली परमिशन, या `'all'`, जिससे इंजन जितनी परमिशन दे सकता है वे सब मिल जाती हैं। [कॉन्फ़िग](/reference/config#permissions) देखें। |

@@ -390,8 +390,8 @@ the app, effective engine settings, agent name, instruction, params and
 occurrence within the context.
 
 To replay a local recording on a preview host, pass the same
-[`identity` and `environment`](/reference/core#identity) to `launch()` or `prepare()`
-on both hosts, for example `{ identity: 'shop', environment: 'test' }`.
+[`appIdentity` and `environment`](/reference/core#appidentity) to `launch()` or `prepare()`
+on both hosts, for example `{ appIdentity: 'shop', environment: 'test' }`.
 Set `cache: 'read-only'` on the preview so it can't replace or delete the
 shared recording.
 

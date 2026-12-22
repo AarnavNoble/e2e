@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { createAgentDeviceClient, ensureDaemon } from 'agent-device';
-import { canonicalDigest, ConfigurationError, defineEngine, portableAppPath, raceAbort, type Engine, type EngineExtensionOf } from '@e2e-dev/core/engine';
+import { ConfigurationError, defineEngine, portableAppPath, raceAbort, type Engine, type EngineExtensionOf } from '@e2e-dev/core/engine';
 import { localHost } from './local-host.ts';
 import { obj } from './objects.ts';
 import { validateApp } from './app.ts';
@@ -34,16 +34,12 @@ const runtimes = new WeakMap<Engine, MobileRuntime>();
 
 export function buildEngine<Platform extends MobilePlatform>(runtime: MobileRuntime<Platform>): MobileEngine<Platform> {
   const { app, options: { platform } } = runtime;
-  const appPath = portableAppPath(app.appPath);
-  const appIdentity = app.bundleId ?? appPath;
   const engine = defineEngine<MobileResource, Platform, MobileExtension, MobileLaunchOptions>({
     name: 'mobile',
     version: ownVersion(),
     replayProfile: () => undefined,
     platform,
-    ...(appIdentity === undefined ? {} : { appIdentity }),
-    appFingerprint: canonicalDigest({ ...app, appPath }),
-    reportAppFingerprint: ({ projectRoot }) => canonicalDigest({ ...app, appPath: portableAppPath(app.appPath, projectRoot) }),
+    appIdentity: ({ projectRoot }) => app.bundleId === undefined ? portableAppPath(app.appPath, projectRoot) : app.bundleId,
     validateOverrides: (overrides) => { runtime.pool.launchDevice(overrides); },
     doctor: async (options) => mobileDoctor(runtime, {
       app,

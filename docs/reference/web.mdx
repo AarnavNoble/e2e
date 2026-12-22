@@ -42,7 +42,7 @@ test('orders in dark mode', async ({ screen, context }) => {
 drives it. The `app` fields are documented under
 [the app under test](/reference/config#the-app-under-test). A
 [`server()`](/reference/config#server) service starts the app, and its
-`identity` and `environment` stay on the target.
+`appIdentity` and `environment` stay on the target.
 
 ```ts
 web({ app: { url: 'http://localhost:3000' }, viewport: { width: 390, height: 844 }, locale: 'de-DE' });

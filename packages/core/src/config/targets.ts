@@ -7,24 +7,32 @@ export interface ResolvedTarget {
   readonly platform: string;
   /** The engine that drives the target, as the config declared it. */
   readonly engine: Engine;
-  readonly identity?: string;
+  /** The one the target or `launch()` sets, else the engine's. */
+  readonly appIdentity: string;
   readonly environment: 'test' | 'staging' | 'production';
   readonly unreachableHint?: string;
 }
 
 export function resolveTargetIdentity(
-  { identity, environment = 'test' }: { identity?: string | undefined; environment?: ResolvedTarget['environment'] | undefined },
+  engine: Engine,
+  projectRoot: string,
+  { appIdentity: declared, environment = 'test' }: { appIdentity?: string | undefined; environment?: ResolvedTarget['environment'] | undefined },
   name?: string,
-): Pick<ResolvedTarget, 'identity' | 'environment'> {
+): Pick<ResolvedTarget, 'appIdentity' | 'environment'> {
   const where = name === undefined ? 'launch' : `target "${name}"`;
-  if (identity !== undefined && (typeof identity !== 'string' || identity.trim() === '')) {
-    throw new ConfigurationError('INVALID_CONFIG', `${where} identity must be a non-empty string`);
+  if (declared !== undefined && (typeof declared !== 'string' || declared.trim() === '')) {
+    throw new ConfigurationError('INVALID_CONFIG', `${where} appIdentity must be a non-empty string`);
   }
   if (environment !== 'test' && environment !== 'staging' && environment !== 'production') {
     const allowed = name === undefined ? 'test, staging or production' : `one of test, staging, production, got ${describeValue(environment)}`;
     throw new ConfigurationError('INVALID_CONFIG', `${where} environment must be ${allowed}`);
   }
-  return identity === undefined ? { environment } : { identity, environment };
+  if (declared !== undefined) return { appIdentity: declared, environment };
+  const appIdentity: unknown = engine.appIdentity({ projectRoot });
+  if (typeof appIdentity !== 'string' || appIdentity.trim() === '') {
+    throw new ConfigurationError('INVALID_CONFIG', `${where} engine "${engine.name}": appIdentity() must return a non-empty string`);
+  }
+  return { appIdentity, environment };
 }
 
 export const TARGET_NAME_PATTERN = /^(?!\.+$)[A-Za-z0-9_.-]+$/;

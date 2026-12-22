@@ -1,6 +1,5 @@
 import { createRequire } from 'node:module';
 import {
-  canonicalDigest,
   defineEngine,
   EngineError,
   portableAppPath,
@@ -11,7 +10,7 @@ import {
   type LocatorActionKind,
   type PointerActionKind,
 } from '@e2e-dev/core/engine';
-import { validateDesktopApp, type DesktopApp } from './app.ts';
+import { validateDesktopApp, type NamedDesktopApp } from './app.ts';
 import type { AppOpenOptions } from '@e2e-dev/core';
 import { loadNativeDriver, type DesktopDriver } from './driver.ts';
 import type { DesktopExtension } from './fixtures.ts';
@@ -47,18 +46,14 @@ export function defineDesktop(
   resolved: ResolvedDesktopOptions,
   platform: DesktopPlatform,
   loadDriver: () => DesktopDriver,
-  app: DesktopApp,
+  app: NamedDesktopApp,
   checkHost = false,
 ): DesktopEngine<DesktopPlatform> {
-  const appPath = portableAppPath(app.appPath);
-  const appIdentity = app.bundleId ?? appPath;
   return defineEngine<undefined, DesktopPlatform, DesktopExtension>({
     name: 'desktop',
     version: ownVersion(),
     platform,
-    ...(appIdentity === undefined ? {} : { appIdentity }),
-    appFingerprint: canonicalDigest({ ...app, appPath }),
-    reportAppFingerprint: ({ projectRoot }) => canonicalDigest({ ...app, appPath: portableAppPath(app.appPath, projectRoot) }),
+    appIdentity: ({ projectRoot }) => app.bundleId === undefined ? portableAppPath(app.appPath, projectRoot) : app.bundleId,
     doctor: async (doctorOptions) =>
       checkHost && hostPlatform() === undefined
         ? [{ id: 'platform', status: 'fail' as const, message: unsupportedPlatform() }]

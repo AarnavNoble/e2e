@@ -152,7 +152,7 @@ async function bootedWorker(engine: Engine, host: Pick<TargetWorkerHost, 'fatal'
 function disposingEngine(dispose: (options: EngineDisposeOptions) => Promise<void>): Engine {
   return defineEngine({
     platform: 'ios',
-    name: 'cleanup', version: '1.0.0',
+    name: 'cleanup', version: '1.0.0', appIdentity: () => 'cleanup',
     start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: dispose }),
   });
 }

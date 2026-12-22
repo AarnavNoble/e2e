@@ -90,6 +90,7 @@ describe('model refusal', () => {
       name: 'fake',
       version: '1',
       platform: 'custom',
+      appIdentity: () => 'fake',
       start: startWith({ observe: async () => snapshot([{ ref: { id: 'root', revision: '1' }, role: 'document', text: 'page content' }]) }),
     });
     const { fixtures, steps } = await attemptFixtures(engine, { config: { agents: { default: { model: refusal.model as never } } } });

@@ -56,7 +56,7 @@ async function act(options: {
   ]));
   const engine = options.fullGrammar === true
     ? createFakeEngine().engine
-    : defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) });
+    : defineEngine({ name: 'fake', version: '1', platform: 'custom', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([]) }) });
   const executorTools = options.executorTools;
   const { fixtures, session } = await attemptFixtures(engine, {
     config: {

@@ -66,8 +66,8 @@ await using context = await launch(web({ app: { url: 'https://shop.example.com' 
 | --- | --- | --- |
 | `name` | `string` | sem nome |
 | `overrides` | objeto específico da engine | padrões da engine |
-| [`identity`](#identity) | `string` | a identidade de app da engine |
-| [`environment`](#identity) | `'test' \| 'staging' \| 'production'` | `'test'` |
+| [`identity`](#appidentity) | `string` | a identidade de app da engine |
+| [`environment`](#appidentity) | `'test' \| 'staging' \| 'production'` | `'test'` |
 | [`services`](#services) | `Record<string, object>` | - |
 | `secrets` | `SecretsConfig` | - |
 | `storage` | `Blob` | - |
@@ -147,7 +147,7 @@ próprio handler de `SIGINT` e feche cada contexto com `await using` ou em um
 | `INVALID_CONFIG` | Uma `identity` vazia, um `environment` desconhecido, `overrides` que a engine recusa, ou nenhuma entrada em `services` para o `app: { service }` de uma engine. A própria factory da engine lança `INVALID_CONFIG` para um app que ela não consegue controlar, como `web()` sem `app.url` ou `app.service`. |
 
 <a id="app" />
-<a id="identity" />
+<a id="appidentity" />
 
 ##### `identity` e `environment`
 

@@ -52,7 +52,7 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     readonly maxSessions?: number;
     readonly maxSteps?: number;
     readonly video?: RecordingMode;
-    readonly target?: Pick<Target, 'needs' | 'identity'>;
+    readonly target?: Pick<Target, 'needs' | 'appIdentity'>;
     readonly loaded?: Promise<void>;
     readonly evaluate?: (configPath: string) => void;
     readonly onSessionEnd?: (summary: McpSessionSummary) => void;
@@ -164,6 +164,15 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     const methods = fake.operations.map((operation) => operation.method);
     expect(methods.indexOf('restart')).toBeGreaterThan(-1);
     expect(methods.indexOf('restart')).toBeLessThan(methods.indexOf('observe'));
+    await device.close('done');
+  });
+
+  it("redacts a configured secret in the target's appIdentity from the opening text", async () => {
+    const fake = createFakeEngine({ device: true, app: { bundleId: 'com.example.greeter' } });
+    const device = host(() => fake, { secrets: { tenant: 'identity-tenant-1' }, target: { appIdentity: 'greeter-identity-tenant-1' } });
+    const { text } = await device.open({});
+    expect(text).toContain('App: greeter-<secret:tenant>, launched fresh.');
+    expect(text).not.toContain('identity-tenant-1');
     await device.close('done');
   });
 

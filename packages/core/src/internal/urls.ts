@@ -276,7 +276,6 @@ export function navigationLabel(input: unknown, base?: string): string {
   return trimmed.split(/[?#]/, 1)[0] ?? '';
 }
 
-/** True for loopback hosts where plain HTTP is allowed. */
 export function isLoopbackHost(hostname: string): boolean {
   const host = withoutRootDot(hostname);
   if (host === 'localhost' || host.endsWith('.localhost')) return true;

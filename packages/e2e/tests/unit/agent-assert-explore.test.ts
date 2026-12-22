@@ -9,7 +9,7 @@ import { startWith } from '../helpers/fake-engine.ts';
 runAgentStepsOnFakeTime();
 
 const ready = () =>
-  defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([{ ref: { id: 'n1', revision: '' }, role: 'text', name: 'Ready' }]) }) });
+  defineEngine({ name: 'fake', version: '1', platform: 'custom', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([{ ref: { id: 'n1', revision: '' }, role: 'text', name: 'Ready' }]) }) });
 
 it("appends the agents entry's system to the exploring assertion's rules", async () => {
   const model = installFakeLoopModel(() => [{ toolName: 'complete_step', input: { status: 'passed', summary: 'Ready is shown' } }]);
@@ -30,7 +30,7 @@ it('drops an inconclusive code an act verdict sends, so the act fails with its o
 
 it('refuses fallback pixels when a built-in exploring assertion requests semantic evidence', async () => {
   const model = installFakeLoopModel(() => [{ toolName: 'complete_step', input: { status: 'passed', summary: 'must not see pixels' } }]);
-  const pixelsOnly = defineEngine({ name: 'pixels-only', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([{ ref: { id: 'root', revision: '' } }], { treeUnavailable: true, pixels: TINY_PIXELS }) }) });
+  const pixelsOnly = defineEngine({ name: 'pixels-only', version: '1', platform: 'custom', appIdentity: () => 'pixels-only', start: startWith({ observe: async () => snapshot([{ ref: { id: 'root', revision: '' } }], { treeUnavailable: true, pixels: TINY_PIXELS }) }) });
   const { fixtures } = await attemptFixtures(pixelsOnly, { config: { agents: { default: { model } } } });
   await expect(fixtures.agent.assert('inspect the screen', { explore: true, screenshot: false })).rejects.toMatchObject({ code: 'POLICY_DENIED' });
   expect(loopCalls).toHaveLength(0);
@@ -45,6 +45,7 @@ it.each([
     name: 'fake',
     version: '1',
     platform: 'custom',
+    appIdentity: () => 'fake',
     start: startWith({ observe: async (options) =>
       snapshot(
         [{ ref: { id: 'n1', revision: '' }, role: 'text', name: 'Ready' }],

@@ -18,6 +18,7 @@ function changingScreen(rows: number, variant: () => number): Engine {
     name: 'fake',
     version: '1',
     platform: 'custom',
+    appIdentity: () => 'fake',
     start: startWith({ observe: async () =>
       snapshot(
         Array.from({ length: rows }, (_, i) => ({

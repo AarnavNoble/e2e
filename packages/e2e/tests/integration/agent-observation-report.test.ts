@@ -37,6 +37,7 @@ describe('agent observation report fields', () => {
     const engine = defineEngine({
       name: 'truncated-observation-fixture',
       version: '1',
+      appIdentity: () => 'truncated-observation-fixture',
       start: startWith({ observe: async () => truncatedSnapshot() }),
       platform: 'fixture',
     });

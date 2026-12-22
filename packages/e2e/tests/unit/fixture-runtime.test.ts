@@ -29,7 +29,7 @@ afterAll(() => rmSync(ARTIFACTS, { recursive: true, force: true }));
 const PNG = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], { type: 'image/png' });
 
 function engineOf(members: Omit<EngineSessionHandle, 'dispose'>, name = 'fake'): Engine {
-  return defineEngine({ name, version: '1', platform: 'custom', start: startWith(members) });
+  return defineEngine({ name, version: '1', platform: 'custom', appIdentity: () => name, start: startWith(members) });
 }
 
 async function runtime(engine: Engine, overrides: Partial<E2EConfig> = {}) {
@@ -645,6 +645,7 @@ describe('app steering hooks', () => {
       name: 'fake',
       version: '1',
       platform: 'custom',
+      appIdentity: () => 'fake',
       start: startWith({
         observe: async () => snapshot([]),
         ...(pinned ? { openApp: async () => { calls.push('restart'); } } : {}),

@@ -123,9 +123,8 @@ describe('a file app', () => {
     expect(outcome.results.flatMap((result) => result.attempts.flatMap((each) => each.artifacts)).filter((artifact) => artifact.kind === 'screenshot')).toEqual([]);
   });
 
-  it('reports no origin for the target', () => {
-    expect(outcome.report.run.targets).toHaveLength(1);
-    expect(outcome.report.run.targets[0]).not.toHaveProperty('baseOrigin');
+  it('reports the file relative to the project as the app', () => {
+    expect(outcome.report.run.targets.map((target) => target.appIdentity)).toEqual(['site/index.html']);
   });
 
   it('refuses a file outside the directory, however it is spelled, and a directory', () => {

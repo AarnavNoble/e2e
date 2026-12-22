@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { EngineSessionHandle, EngineRuntime, Screen } from '@e2e-dev/core/engine';
@@ -26,33 +26,37 @@ describe('electron()', () => {
     return (handle.extend!(testSteps(1_000), {} as Screen).app as ElectronApp).userDataDir;
   }
 
-  it('uses the normalized app path for identity when present', () => {
-    expect(electron({ app: { appPath: './build/../main.js' } }).appIdentity).toBe('main.js');
-    expect(electron({ executablePath: process.execPath }).appIdentity).toBeUndefined();
-  });
-
-  it('distinguishes packaged executables across shards after normalizing their paths', () => {
-    const fingerprint = electron({ executablePath: 'build/A' }).appFingerprint;
-    expect(electron({ executablePath: '.\\build\\A' }).appFingerprint).toBe(fingerprint);
-    expect(electron({ executablePath: 'build/B' }).appFingerprint).not.toBe(fingerprint);
-  });
-
-  it('reports an app or packaged executable inside the project by its project-relative path, so checkouts in different directories merge', () => {
+  it('identifies an app by its path, else its executable, relative to the project', () => {
     const first = path.resolve('/runner-a/repo');
     const second = path.resolve('/runner-b/checkout');
-    const app = (appPath: string, projectRoot: string) => electron({ app: { appPath } }).reportAppFingerprint?.({ projectRoot });
-    const fingerprint = app(path.join(first, 'build', 'main.js'), first);
-    expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);
-    expect(app(path.join(second, 'build', 'main.js'), second)).toBe(fingerprint);
-    expect(app('build/main.js', first)).toBe(fingerprint);
-    expect(app(path.resolve('/apps/a/main.js'), first)).not.toBe(app(path.resolve('/apps/b/main.js'), first));
+    const executablePath = '.\\dist\\App';
+    for (const [options, projectRoot, identity] of [
+      [{ app: { appPath: './build/../main.js' }, executablePath }, first, 'main.js'],
+      [{ app: { appPath: path.join(first, 'main.js') } }, first, 'main.js'],
+      [{ app: { appPath: path.join(second, 'main.js') } }, second, 'main.js'],
+      [{ executablePath }, first, 'dist/App'],
+      [{ executablePath: path.join(second, 'dist', 'App') }, second, 'dist/App'],
+      [{ executablePath: '/opt/App' }, first, '/opt/App'],
+    ] as const) {
+      expect(electron(options).appIdentity({ projectRoot })).toBe(identity);
+    }
+  });
 
-    const packaged = (executablePath: string, projectRoot: string) => electron({ executablePath }).reportAppFingerprint?.({ projectRoot });
-    const executable = packaged(path.join(first, 'dist', 'App'), first);
-    expect(executable).toMatch(/^[0-9a-f]{64}$/);
-    expect(packaged(path.join(second, 'dist', 'App'), second)).toBe(executable);
-    expect(packaged('dist/App', first)).toBe(executable);
-    expect(packaged(path.resolve('/apps/a/App'), first)).not.toBe(packaged(path.resolve('/apps/b/App'), first));
+  it('identifies an app the same when either path reaches the project through a symlink', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'e2e-electron-identity-'));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const project = path.join(root, 'project');
+    const linked = path.join(root, 'linked');
+    const outside = path.join(root, 'outside.js');
+    mkdirSync(project);
+    writeFileSync(outside, '');
+    symlinkSync(project, linked, 'junction');
+    const identity = (appPath: string, projectRoot: string) => electron({ app: { appPath } }).appIdentity({ projectRoot });
+    expect(identity(path.join(project, 'build', 'main.js'), linked)).toBe('build/main.js');
+    expect(identity(path.join(linked, 'build', 'main.js'), project)).toBe('build/main.js');
+    expect(identity('../outside.js', linked)).toBe('../outside.js');
+    symlinkSync(outside, path.join(project, 'main.js'));
+    expect(identity(path.join(project, 'main.js'), project)).toBe('main.js');
   });
 
   it('checks the executable without reserving resources or limiting concurrency', async () => {
@@ -138,7 +142,7 @@ describe('electron()', () => {
   it('refuses an app key it does not know, naming the nearest one', () => {
     expect(() => electron({ app: { appPth: '.' } as never })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/app has unknown key "appPth".*appPath/) }));
     expect(() => electron({ app: { appPath: '.', deviceName: 'iPhone' } as never })).toThrow(/app has unknown key "deviceName"/);
-    expect(() => electron({ app: { appPath: '.', identity: 'shop' } as never })).toThrow('app.identity belongs on the target: { engine: electron({ app }), identity }');
+    expect(() => electron({ app: { appPath: '.', identity: 'shop' } as never })).toThrow('app.identity belongs on the target: { engine: electron({ app }), appIdentity }');
   });
 
   it('opens handles that each launch an app of their own, on a user-data directory of their own', async () => {

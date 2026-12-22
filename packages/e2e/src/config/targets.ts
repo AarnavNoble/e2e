@@ -28,7 +28,7 @@ export interface ResolvedTarget extends AutomationTarget {
   readonly grepInvert: readonly RegExp[] | undefined;
 }
 
-export const TARGET_KEYS: ReadonlySet<string> = new Set(['name', 'engine', 'identity', 'environment', 'needs', 'trace', 'video', 'fullyParallel', 'failOnAppError', 'tests', 'grep', 'grepInvert']);
+export const TARGET_KEYS: ReadonlySet<string> = new Set(['name', 'engine', 'appIdentity', 'environment', 'needs', 'trace', 'video', 'fullyParallel', 'failOnAppError', 'tests', 'grep', 'grepInvert']);
 
 const SERVICES_INSTEAD =
   "Declare the process in services with server({ executable, args }) from e2e, then open it with web({ app: { service: 'frontend' } }) or list it in the target's needs";
@@ -37,7 +37,7 @@ const REMOVED_TARGET_KEYS: ReadonlyMap<string, string> = new Map([
   ['platform', 'A target gets its platform from the engine, so delete platform here or declare it on the engine'],
   [
     'app',
-    'The engine factory takes the app under test: web({ app: { url } }), mobile({ platform, app: { bundleId } }), desktop({ app: { bundleId } }). Move app.identity and app.environment onto the target itself, and app.command into services',
+    'The engine factory takes the app under test: web({ app: { url } }), mobile({ platform, app: { bundleId } }), desktop({ app: { bundleId } }). Move app.identity to appIdentity and app.environment to environment on the target itself, and app.command into services',
   ],
   ['command', SERVICES_INSTEAD],
   ['readyUrl', `${SERVICES_INSTEAD}; server() polls its own URL at its readyPath`],
@@ -48,7 +48,7 @@ function unknownTargetKey(where: string, key: string): ConfigurationError {
   if (removed !== undefined) return new ConfigurationError('INVALID_CONFIG', `${where} sets ${key}, which targets no longer accept. ${removed}`);
   return new ConfigurationError(
     'INVALID_CONFIG',
-    `${where} has unknown key "${key}"; a target is { name?, engine, identity?, environment?, needs?, trace?, video?, fullyParallel?, failOnAppError?, tests?, grep?, grepInvert? }${didYouMean(key, [...TARGET_KEYS])}`,
+    `${where} has unknown key "${key}"; a target is { name?, engine, appIdentity?, environment?, needs?, trace?, video?, fullyParallel?, failOnAppError?, tests?, grep?, grepInvert? }${didYouMean(key, [...TARGET_KEYS])}`,
   );
 }
 
@@ -62,6 +62,7 @@ function resolveNeeds(needs: unknown, service: string | undefined, where: string
 
 export function resolveTargets(
   declared: unknown,
+  projectRoot: string,
   settings: (
     target: Pick<Target, 'trace' | 'video' | 'fullyParallel' | 'failOnAppError' | 'tests' | 'grep' | 'grepInvert'>,
     where: string,
@@ -85,7 +86,7 @@ export function resolveTargets(
     if ('platform' in entry && target.engine === undefined) {
       throw new ConfigurationError(
         'INVALID_CONFIG',
-        `${where} needs an engine, and the engine sets the platform. For tests that do not drive a UI, use engine: defineEngine({ name: 'empty', version: '1.0.0', platform: ${describeValue(entry['platform'])} }) from e2e/engine`,
+        `${where} needs an engine, and the engine sets the platform. For tests that do not drive a UI, use engine: defineEngine({ name: 'empty', version: '1.0.0', platform: ${describeValue(entry['platform'])}, appIdentity: () => 'empty' }) from e2e/engine`,
       );
     }
     for (const key of Object.keys(target)) {
@@ -133,7 +134,7 @@ export function resolveTargets(
       index,
       platform,
       engine,
-      ...resolveTargetIdentity(target, name),
+      ...resolveTargetIdentity(engine, projectRoot, target, name),
       needs: resolveNeeds(target.needs, engine.service, where),
       unreachableHint: engine.service === undefined
         ? "start the app there, point the engine's app at where it runs, or serve it from a server() service so the runner starts it"
@@ -144,10 +145,10 @@ export function resolveTargets(
 }
 
 export function digestTargets(targets: readonly ResolvedTarget[], configTests: readonly string[]) {
-  return targets.map(({ name, platform, engine, identity, environment, tests, grep, grepInvert }) => obj({
+  return targets.map(({ name, platform, engine, appIdentity, environment, tests, grep, grepInvert }) => obj({
     name,
     platform,
-    identity,
+    identity: appIdentity,
     environment,
     tests: sameTests(tests, configTests) ? undefined : tests,
     grep: grep?.map(String),
@@ -156,8 +157,6 @@ export function digestTargets(targets: readonly ResolvedTarget[], configTests: r
       name: engine.name,
       version: engine.version,
       platform: engine.platform,
-      appIdentity: engine.appIdentity,
-      appFingerprint: engine.appFingerprint,
       service: engine.service,
     }),
   }));

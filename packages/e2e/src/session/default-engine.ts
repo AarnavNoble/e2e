@@ -5,8 +5,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveModuleURL } from 'exsolve';
 import type { Engine } from '@e2e-dev/core/lib/engine/index';
-import { isEngine } from '@e2e-dev/core/lib/engine/results';
+import { engineProblem, isEngine } from '@e2e-dev/core/lib/engine/results';
 import { ConfigurationError, errorMessage, isE2EError } from '@e2e-dev/core/lib/internal/errors';
+import { isRecord } from '@e2e-dev/core/lib/internal/objects';
 import { packageVersion } from '@e2e-dev/core/lib/internal/package-version';
 import { sessionHints, type SessionGateway } from '../session-tools/surface.ts';
 
@@ -40,10 +41,9 @@ export function userEnginesDir(): string {
 
 export async function loadEngine(ref: FactoryRef, lookup: EngineLookup): Promise<Engine> {
   const engine = await callFactory(ref, lookup, 'engine');
-  if (!isEngine(engine)) {
-    throw new ConfigurationError('INVALID_CONFIG', `${describe(ref)} did not return an engine; it must return an Engine with name, version, and platform`);
-  }
-  return engine;
+  if (isEngine(engine)) return engine;
+  const problem = isRecord(engine) ? engineProblem(engine) : 'it must return an Engine with name, version, platform, and appIdentity';
+  throw new ConfigurationError('INVALID_CONFIG', `${describe(ref)} did not return an engine; ${problem}`);
 }
 
 async function callFactory(ref: FactoryRef, lookup: EngineLookup, role: 'engine' | 'option'): Promise<unknown> {

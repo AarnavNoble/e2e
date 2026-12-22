@@ -36,7 +36,7 @@ interface SessionOptions {
   steps?(own: Required<Pick<StepRecorderOptions, 'redact' | 'redactCut' | 'signal'>>): StepRecorder;
   output(options: SessionOutputOptions): SessionOutput;
   readonly models?: ModelAdapters;
-  createCache?(session: TargetSession): ClientEnvironment['cache'];
+  createCache?(): ClientEnvironment['cache'];
   readonly agentContext?: string | undefined;
   onSessionOpen?(): void;
   readonly cancelsOnClose?: {
@@ -141,7 +141,7 @@ export async function launchSession(
   let environment: ClientEnvironment;
   let acquired: Client;
   try {
-    const cache = options.createCache?.(opened);
+    const cache = options.createCache?.();
     environment = {
       config, target, session: opened, steps, runId, attemptId, attempt, artifacts,
       priorSteps: () => steps.completed(), agent: options.agent, budget, agentContext: options.agentContext,

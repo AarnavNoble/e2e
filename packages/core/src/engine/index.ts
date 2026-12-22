@@ -9,8 +9,7 @@ export type { ContextBase, WindowScreens } from '../types/context.ts';
 export type { TextMatch } from '../types.ts';
 export { callAborted, CallBudget, raceAbort, translateCallFailure, waitDeadline, type CallFailureTranslation } from './timing.ts';
 export { Deadline, pollCondition, sleep, withTimeout, withinCleanupBudget, type PollConditionOptions } from '../internal/time.ts';
-export { isLoopbackHost, navigationLabel, normalizeBaseUrl, resolveNavigationUrl, sameSite, siteOf, urlMatches, type NormalizedBaseUrl } from '../internal/urls.ts';
-export { canonicalDigest } from '../internal/ids.ts';
+export { navigationLabel, normalizeBaseUrl, resolveNavigationUrl, sameSite, siteOf, urlMatches, type NormalizedBaseUrl } from '../internal/urls.ts';
 export { portableAppPath } from '../internal/paths.ts';
 export { customLocator, scopeScreen, type CustomLocatorOptions } from './extend.ts';
 import type { ActionOptions, AgentTool, App, Keyboard, LogLevel, LogLocation, Screen, ScreenScope, ScreenshotScale, WindowScreen } from '../types.ts';
@@ -111,12 +110,14 @@ export interface EngineDefinition<Resource, Platform extends string, Options ext
    * are scoped by it; the harness attaches no meaning to any value.
    */
   readonly platform: Platform;
-  /** Stable, non-secret app identifier for config, storage and replay when the target omits identity. */
-  readonly appIdentity?: string;
-  /** Lowercase SHA-256 of non-secret app settings for worker and shard checks. Use `canonicalDigest` and omit credentials such as passwords. */
-  readonly appFingerprint?: string;
-  /** Report-only SHA-256 when the app depends on the checkout or a resolved service. The configuration digest still uses appFingerprint. */
-  reportAppFingerprint?(options: Pick<EngineStartOptions<unknown>, 'projectRoot' | 'services'>): string;
+  /**
+   * Names the app when the target or `launch()` sets no `appIdentity`: a
+   * stable, non-empty name without credentials, a query, or a fragment.
+   * Replay recordings, saved sessions, storage, and shard merges key on it.
+   * Return the same value in every process and checkout, such as a bundle
+   * ID or `portableAppPath(appPath, projectRoot)`.
+   */
+  appIdentity(options: { readonly projectRoot: string }): string;
   /** Runner service whose value this engine needs at start. */
   readonly service?: string;
   /** Returns credential spellings to redact from output, read when the config loads or `launch()` starts. These never become fillable secrets. */
@@ -162,7 +163,7 @@ type WindowOperations<X> = X extends { readonly [engineSurfaceTypes]?: { context
 
 interface HandleOperations<Extension extends EngineExtension> extends EngineDisposable {
   /**
-   * Navigation and route base, also the fallback storage and replay identity.
+   * Navigation and route base.
    * Use HTTPS, HTTP on loopback, or a local file URL naming one file.
    * A bare host implies HTTPS (HTTP on loopback). No userinfo, query,
    * fragment or port zero. Core always disables automated pixels for files.
@@ -375,8 +376,6 @@ export interface EngineProvisionResult<Resource> extends Partial<EngineDisposabl
 
 /** Handed to `start` once per runtime. */
 export interface EngineStartOptions<Resource> {
-  /** The identity the target or standalone launch declared, if any. */
-  readonly identity?: string | undefined;
   /** Values of the runner services available to this target. */
   readonly services?: Readonly<Record<string, unknown>> | undefined;
   /** Only for a dedicated runtime. Shared runtimes keep the factory defaults. */

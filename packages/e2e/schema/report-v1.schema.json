@@ -674,14 +674,12 @@
     "target": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "index", "platform", "environment", "engine"],
+      "required": ["id", "index", "platform", "appIdentity", "environment", "engine"],
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "index": { "type": "integer", "minimum": 0 },
         "platform": { "type": "string", "minLength": 1 },
         "appIdentity": { "type": "string", "minLength": 1 },
-        "appFingerprint": { "$ref": "#/$defs/sha256" },
-        "baseOrigin": { "type": "string", "format": "uri" },
         "environment": { "enum": ["test", "staging", "production"] },
         "engine": {
           "type": "object",
@@ -773,10 +771,10 @@
         "project": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["id", "configDigest"],
+          "required": ["id", "digest"],
           "properties": {
             "id": { "type": "string", "minLength": 1, "maxLength": 256 },
-            "configDigest": { "$ref": "#/$defs/sha256" }
+            "digest": { "$ref": "#/$defs/sha256" }
           }
         },
         "environment": {
@@ -831,13 +829,13 @@
       "description": "One source shard combined into a merged report, in ascending shard index order.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["index", "id", "status", "exitCode", "configDigest"],
+      "required": ["index", "id", "status", "exitCode", "projectDigest"],
       "properties": {
         "index": { "type": "integer", "minimum": 1 },
         "id": { "$ref": "#/$defs/uuidV7" },
         "status": { "enum": ["passed", "failed", "blocked", "error", "interrupted"] },
         "exitCode": { "enum": [0, 1, 2, 3, 4, 130] },
-        "configDigest": { "$ref": "#/$defs/sha256" },
+        "projectDigest": { "$ref": "#/$defs/sha256" },
         "ci": { "$ref": "#/$defs/ci" },
         "changes": { "$ref": "#/$defs/changes" },
         "filters": { "type": "array", "items": { "$ref": "#/$defs/filter" } },

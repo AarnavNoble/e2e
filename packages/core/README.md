@@ -143,7 +143,7 @@ rest to `prepare(engine, options)`.
 | --- | --- | --- |
 | `name` | unnamed | Separates replay recordings by flow |
 | `overrides` | engine defaults | Per-client settings. Web accepts `viewport`, `locale`, `timezoneId` and local `dedicatedProcess`. Local mobile targets accept `device` |
-| `identity` | the engine's app identity, or the handle's base URL | Stable identity that keys replay recordings and storage, for an engine with no URL or an origin that changes per deploy |
+| `appIdentity` | the engine's name for the app | Names the app under test. Core reuses recordings and storage only for the same app. Set it when the app's URL changes per deploy |
 | `environment` | `'test'` | `test`, `staging`, or `production`; keeps recordings and storage of one environment apart from another's |
 | `services` | - | Values of the services an engine's app names, like `{ frontend: { url } }` for `web({ app: { service: 'frontend' } })`. Required when the engine names one |
 | `secrets` | - | Values by name, read with `secrets.get(name)` and redacted from errors and the agent |

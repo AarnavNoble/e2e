@@ -117,19 +117,20 @@ export function runDuration(run: ReportRun): number {
  * those filters left out are the run before's too. `lastRun` may itself be a
  * fold, which is how the runner chains reruns: its rows then hold every
  * attempt so far, and they win over the rows the rerun carries. A target
- * the rerun has no app fingerprint for, as when it left the target out and
- * never started its services, keeps the run before's, so the rows it carries
- * for that target still merge with other shards. An
+ * the rerun made no attempt on, as when it left the target out, keeps the
+ * run before's `appIdentity`, so a later rerun still sees that its app
+ * changed. An
  * `e2e explore` run before leaves the rerun as it is. So does one that ran a
  * target against another app than the rerun did, except that the rerun drops
  * the rows it carried from that run, so a later rerun cannot fold them in.
  */
 export function foldLastRun(current: Report, lastRun: Report): Report {
   if (lastRun.run.project.id !== current.run.project.id || lastRun.run.explore !== undefined) return current;
-  const lastFingerprints = new Map(lastRun.run.targets.map((target) => [target.id, target.appFingerprint]));
+  const lastIdentities = new Map(lastRun.run.targets.map((target) => [target.id, target.appIdentity]));
+  const attempted = new Set([...current.run.results, ...current.run.serialGroups].filter((unit) => unit.attempts.length > 0).map((unit) => unit.targetId));
   const changedApp = current.run.targets.some((target) => {
-    const before = lastFingerprints.get(target.id);
-    return before !== undefined && target.appFingerprint !== undefined && before !== target.appFingerprint;
+    const before = lastIdentities.get(target.id);
+    return attempted.has(target.id) && before !== undefined && before !== target.appIdentity;
   });
   if (changedApp) {
     const { carried: _otherApp, ...run } = current.run;
@@ -213,10 +214,7 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
   const summary = summarizeResults(results, serialGroups);
   const status = foldedRunStatus(current.run, results, serialGroups, errors.length > 0, summary.failed > 0, [...carriedById.values()]);
   const { shard: _rerunShard, merge: _rerunMerge, systemLoad: _rerunSystemLoad, ...currentRun } = current.run;
-  const targets = current.run.targets.map((target) => {
-    const appFingerprint = lastFingerprints.get(target.id);
-    return target.appFingerprint === undefined && appFingerprint !== undefined ? { ...target, appFingerprint } : target;
-  });
+  const targets = current.run.targets.map((target) => ({ ...target, appIdentity: lastIdentities.get(target.id) ?? target.appIdentity }));
   const loads = [current.run.systemLoad, lastRun.run.systemLoad];
   const systemLoad = loads.find((load) => load?.warning !== undefined) ?? current.run.systemLoad ?? lastRun.run.systemLoad;
   return {

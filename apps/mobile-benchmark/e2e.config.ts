@@ -33,12 +33,12 @@ export default {
     {
       name: 'ios-simulator',
       engine: ios,
-      identity: `${APP_ID}-ios`,
+      appIdentity: `${APP_ID}-ios`,
     },
     {
       name: 'android-emulator',
       engine: android,
-      identity: `${APP_ID}-android`,
+      appIdentity: `${APP_ID}-android`,
     },
   ],
   workers: Math.max(1, iosDevices?.length ?? 1),

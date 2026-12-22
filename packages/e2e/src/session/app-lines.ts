@@ -16,9 +16,8 @@ export function appLines(
   if (base !== undefined) {
     const served = target.engine.service === undefined ? '' : ` (served by service "${target.engine.service}")`;
     lines.push(`App: ${base.href}${served}.`);
-  } else if (openedApp || (ranTest && target.engine.appIdentity !== undefined)) {
-    const pinned = target.engine.appIdentity ?? `the app engine ${target.engine.name} launches`;
-    lines.push(ranTest ? `App: ${pinned}.` : `App: ${pinned}${howOpened(opened)}`);
+  } else if (openedApp || (ranTest && session.app.hasOpen)) {
+    lines.push(ranTest ? `App: ${target.appIdentity}.` : `App: ${target.appIdentity}${howOpened(opened)}`);
   }
 
   const services = configured.filter((service) => client.services[service.name] !== undefined).map((service) => service.name);

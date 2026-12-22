@@ -28,6 +28,7 @@ async function runNavigate(options: RunNavigateOptions) {
     name: 'fake',
     version: '1',
     platform: options.pinned ? 'ios' : 'web',
+    appIdentity: () => 'fake',
     start: startWith({
       ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
       observe: async () => snapshot([]),

@@ -1,6 +1,5 @@
 import { createRequire } from 'node:module';
 import {
-  canonicalDigest,
   ConfigurationError,
   defineEngine,
   EngineError,
@@ -35,24 +34,19 @@ export interface ElectronEngine extends Engine<undefined, 'electron', ElectronEx
  */
 export function electron(options: ElectronOptions): ElectronEngine {
   const resolved = resolveOptions(options);
-  const app = validateApp(options?.app, resolved.executablePath);
-  const appIdentity = portableAppPath(app.appPath);
+  const app = validateApp(options?.app);
+  const program = app.appPath ?? resolved.executablePath;
+  if (program === undefined) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      "electron() needs app.appPath, the Electron app's directory or main script, such as app: { appPath: '.' }; or name a packaged app with electron({ executablePath })",
+    );
+  }
   return defineEngine<undefined, 'electron', ElectronExtension>({
     name: 'electron',
     version: ownVersion(),
     platform: 'electron',
-    ...(appIdentity === undefined ? {} : { appIdentity }),
-    appFingerprint: canonicalDigest({
-      ...app, appPath: appIdentity,
-      ...(appIdentity === undefined ? { executablePath: portableAppPath(resolved.executablePath) } : {}),
-    }),
-    reportAppFingerprint({ projectRoot }) {
-      const appPath = portableAppPath(app.appPath, projectRoot);
-      return canonicalDigest({
-        ...app, appPath,
-        ...(appPath === undefined ? { executablePath: portableAppPath(resolved.executablePath, projectRoot) } : {}),
-      });
-    },
+    appIdentity: ({ projectRoot }) => portableAppPath(program, projectRoot),
     replayProfile: () => (resolved.touchscreen ? { touchscreen: true } : undefined),
     doctor({ projectRoot }) {
       const executable = describeExecutable(projectRoot, resolved.executablePath, process.env);
@@ -154,24 +148,19 @@ const REFUSED_APP_KEYS: Readonly<Record<string, string>> = {
   permissions: 'app.permissions is declared, which an electron() target cannot set',
 };
 
-function validateApp(app: ElectronAppOptions = {}, executablePath: string | undefined): ElectronAppOptions {
+function validateApp(app: ElectronAppOptions = {}): ElectronAppOptions {
   if (typeof app !== 'object' || app === null || Array.isArray(app)) throw new ConfigurationError('INVALID_CONFIG', 'electron() app must be an object');
   const refused = Object.keys(REFUSED_APP_KEYS).find((key) => Reflect.get(app, key) !== undefined);
   if (refused !== undefined) throw new ConfigurationError('INVALID_CONFIG', REFUSED_APP_KEYS[refused]!);
-  const targetKey = ['identity', 'environment'].find((key) => Object.hasOwn(app, key));
-  if (targetKey !== undefined) {
-    throw new ConfigurationError('INVALID_CONFIG', `app.${targetKey} belongs on the target: { engine: electron({ app }), ${targetKey} }`);
+  for (const [appKey, targetKey] of Object.entries({ identity: 'appIdentity', appIdentity: 'appIdentity', environment: 'environment' })) {
+    if (Object.hasOwn(app, appKey)) {
+      throw new ConfigurationError('INVALID_CONFIG', `app.${appKey} belongs on the target: { engine: electron({ app }), ${targetKey} }`);
+    }
   }
   rejectUnknownKeys('app', app, ['appPath', 'launchArguments']);
   const { appPath, launchArguments } = app;
   if (appPath !== undefined && (typeof appPath !== 'string' || appPath.trim() === '')) throw new ConfigurationError('INVALID_CONFIG', 'app.appPath must be a path, the app\'s directory or main script');
   const args = launchArguments === undefined ? undefined : checkLaunchArguments(launchArguments);
-  if (appPath === undefined && executablePath === undefined) {
-    throw new ConfigurationError(
-      'INVALID_CONFIG',
-      "electron() needs app.appPath, the Electron app's directory or main script, such as app: { appPath: '.' }; or name a packaged app with electron({ executablePath })",
-    );
-  }
   return { appPath, launchArguments: args };
 }
 

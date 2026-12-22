@@ -267,7 +267,7 @@ await expect(screen.getByText('About').first()).toBeVisible();
 - End each test with an assertion. In `read-write` mode, e2e saves a step only
   after a check passes.
 - For a website deployed to preview URLs, set
-  the target's [`identity`](/reference/config#identity) so recordings replay
+  the target's [`appIdentity`](/reference/config#appidentity) so recordings replay
   across deploys.
 - On a device, a step replays only on the screen it was recorded on, named by
   the app and its [screen title](/reference/mobile#replay-cache-on-a-device).

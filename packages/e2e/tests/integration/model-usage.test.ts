@@ -24,7 +24,7 @@ describe('reported model usage', () => {
     try {
       const outcome = await runExisting(project, { appUrl: 'http://127.0.0.1:4599', config: {
         targets: [{ name: 'fake', engine: defineEngine({ platform: 'custom',
-          name: 'fake', version: '1', start: startWith({ observe: async () => snapshot([]) }),
+          name: 'fake', version: '1', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([]) }),
         }) }], agents: { default: { model } }, cache: 'off',
       } });
       expect(outcome.status).toBe('passed');
@@ -50,7 +50,7 @@ describe('reported model usage', () => {
     try {
       const outcome = await runExisting(project, { appUrl: 'http://127.0.0.1:4599', config: {
         targets: [{ name: 'fake', engine: defineEngine({ platform: 'custom',
-          name: 'fake', version: '1', start: startWith({ observe: async () => snapshot([]) }),
+          name: 'fake', version: '1', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([]) }),
         }) }], agents: { default: { model } }, cache: 'off',
       } });
       expect(outcome.status).toBe('passed');

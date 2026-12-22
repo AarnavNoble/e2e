@@ -105,16 +105,16 @@ describe('foldLastRun status', () => {
   });
 });
 
-describe('foldLastRun app fingerprints', () => {
-  const app = 'a'.repeat(64);
-  const preview = 'b'.repeat(64);
+describe('foldLastRun app identities', () => {
+  const app = 'https://shop.test/';
+  const preview = 'https://preview.shop.test/';
 
-  function run(id: string, status: 'passed' | 'failed', appFingerprint: string | undefined) {
+  function run(id: string, status: 'passed' | 'failed', appIdentity: string) {
     return reportDocument({
       id,
       status,
       exitCode: status === 'passed' ? 0 : 1,
-      targets: [reportTarget(appFingerprint === undefined ? {} : { appFingerprint })],
+      targets: [reportTarget({ appIdentity })],
       results: [reportResult({ status, attempts: [reportAttempt({ status })] })],
     });
   }
@@ -122,13 +122,36 @@ describe('foldLastRun app fingerprints', () => {
   it('folds a rerun of the same app', () => {
     const folded = foldLastRun(run('rerun', 'passed', app), run('first', 'failed', app));
     expect(folded.run.results.map((result) => result.status)).toEqual(['flaky']);
-    expect(folded.run.targets[0]?.appFingerprint).toBe(app);
   });
 
-  it('keeps the earlier fingerprint when the rerun has none for the target', () => {
-    const folded = foldLastRun(run('rerun', 'passed', undefined), run('first', 'failed', app));
-    expect(folded.run.results.map((result) => result.status)).toEqual(['flaky']);
-    expect(folded.run.targets[0]?.appFingerprint).toBe(app);
+  it('keeps the history and app of a target the rerun left out, until a rerun runs its new app', () => {
+    const target = (id: string, appIdentity: string) => reportTarget({ id, appIdentity });
+    const row = (targetId: string, status: 'passed' | 'failed') =>
+      reportResult({ id: targetId, testId: targetId, targetId, status, attempts: [reportAttempt({ id: `${targetId}-${status}`, status })] });
+    const leftOut = (targetId: string) =>
+      reportResult({ id: targetId, testId: targetId, targetId, selected: false, status: 'skipped', skip: { cause: 'filtered', reason: 'not selected' }, attempts: [] });
+    const first = reportDocument({
+      id: 'first',
+      status: 'failed',
+      exitCode: 1,
+      targets: [target('web', app), target('admin', app)],
+      results: [row('web', 'failed'), row('admin', 'failed')],
+    });
+    const targets = [target('web', app), target('admin', preview)];
+    const second = foldLastRun(
+      reportDocument({
+        id: 'second',
+        targets,
+        results: [row('web', 'passed'), leftOut('admin')],
+        carried: { results: [row('admin', 'failed')], serialGroups: [], errors: [] },
+      }),
+      first,
+    );
+    expect(second.run.results.map((result) => [result.targetId, result.status])).toEqual([['web', 'flaky'], ['admin', 'failed']]);
+    expect(second.run.targets.map((entry) => entry.appIdentity)).toEqual([app, app]);
+
+    const third = reportDocument({ id: 'third', targets, results: [leftOut('web'), row('admin', 'passed')] });
+    expect(foldLastRun(third, second)).toEqual(third);
   });
 
   it('leaves a rerun against another app unfolded', () => {
@@ -140,18 +163,18 @@ describe('foldLastRun app fingerprints', () => {
     const row = (id: string, status: 'passed' | 'failed') =>
       reportResult({ id, testId: id, titlePath: ['suite', id], status, attempts: [reportAttempt({ id: `${id}-${status}`, status })] });
     const failed = { status: 'failed', exitCode: 1 } as const;
-    const first = reportDocument({ id: 'first', ...failed, targets: [reportTarget({ appFingerprint: app })], results: [row('x', 'failed'), row('y', 'failed')] });
+    const first = reportDocument({ id: 'first', ...failed, targets: [reportTarget({ appIdentity: app })], results: [row('x', 'failed'), row('y', 'failed')] });
     const second = foldLastRun(
       reportDocument({
         id: 'second',
-        targets: [reportTarget({ appFingerprint: preview })],
+        targets: [reportTarget({ appIdentity: preview })],
         results: [row('x', 'passed')],
         carried: { results: [row('y', 'failed')], serialGroups: [], errors: [] },
       }),
       first,
     );
     const third = foldLastRun(
-      reportDocument({ id: 'third', targets: [reportTarget({ appFingerprint: preview })], results: [row('y', 'passed')] }),
+      reportDocument({ id: 'third', targets: [reportTarget({ appIdentity: preview })], results: [row('y', 'passed')] }),
       second,
     );
     const y = third.run.results.find((result) => result.id === 'y');

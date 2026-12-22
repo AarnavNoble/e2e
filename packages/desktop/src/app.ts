@@ -8,7 +8,9 @@ export interface DesktopApp {
   readonly launchArguments?: ResolvedLaunchArguments;
 }
 
-export function validateDesktopApp(app: DesktopAppOptions, platform: DesktopPlatform): DesktopApp {
+export type NamedDesktopApp = DesktopApp & ({ readonly bundleId: string } | { readonly bundleId?: undefined; readonly appPath: string });
+
+export function validateDesktopApp(app: DesktopAppOptions, platform: DesktopPlatform): NamedDesktopApp {
   if (typeof app !== 'object' || app === null || Array.isArray(app)) throw new ConfigurationError('INVALID_CONFIG', 'desktop() needs app.bundleId or app.appPath');
   if ('url' in app && app.url !== undefined) {
     throw new ConfigurationError('INVALID_CONFIG', 'app.url is declared, but a desktop() target drives an installed app; name it with app.bundleId or app.appPath');
@@ -19,20 +21,15 @@ export function validateDesktopApp(app: DesktopAppOptions, platform: DesktopPlat
   if ('permissions' in app && app.permissions !== undefined) {
     throw new ConfigurationError('INVALID_CONFIG', 'app.permissions is declared, which a desktop() target cannot set');
   }
-  const targetKey = ['identity', 'environment'].find((key) => Object.hasOwn(app, key));
-  if (targetKey !== undefined) {
-    throw new ConfigurationError('INVALID_CONFIG', `app.${targetKey} belongs on the target: { engine: desktop({ app }), ${targetKey} }`);
+  for (const [appKey, targetKey] of Object.entries({ identity: 'appIdentity', appIdentity: 'appIdentity', environment: 'environment' })) {
+    if (Object.hasOwn(app, appKey)) {
+      throw new ConfigurationError('INVALID_CONFIG', `app.${appKey} belongs on the target: { engine: desktop({ app }), ${targetKey} }`);
+    }
   }
   rejectUnknownKeys('app', app, ['bundleId', 'appPath', 'launchArguments']);
   const bundleId = nonEmpty(app.bundleId, 'app.bundleId');
   const appPath = nonEmpty(app.appPath, 'app.appPath');
   const launchArguments = checkLaunchArguments('app.launchArguments', app.launchArguments);
-  if (bundleId === undefined && appPath === undefined) {
-    throw new ConfigurationError(
-      'INVALID_CONFIG',
-      "a desktop() target needs app.bundleId or app.appPath: it launches an installed app, such as app: { bundleId: 'com.example.app' } or app: { appPath: 'build/Example.app' }",
-    );
-  }
   if (appPath !== undefined && !/\.app[/\\]?$/.test(appPath) && !/\.exe$/i.test(appPath)) {
     throw new ConfigurationError('INVALID_CONFIG', `app.appPath must name a macOS .app bundle or a Windows .exe, got ${JSON.stringify(appPath)}`);
   }
@@ -42,11 +39,15 @@ export function validateDesktopApp(app: DesktopAppOptions, platform: DesktopPlat
       "app.launchArguments is an object, which only a macOS app reads, as user defaults; a Windows desktop() target takes a list of command-line arguments, such as ['--profile', 'test']",
     );
   }
-  return {
-    ...(bundleId === undefined ? {} : { bundleId }),
-    ...(appPath === undefined ? {} : { appPath }),
-    ...(launchArguments === undefined ? {} : { launchArguments }),
-  };
+  const settings = launchArguments === undefined ? {} : { launchArguments };
+  if (bundleId !== undefined) return { bundleId, ...(appPath === undefined ? {} : { appPath }), ...settings };
+  if (appPath === undefined) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      "a desktop() target needs app.bundleId or app.appPath: it launches an installed app, such as app: { bundleId: 'com.example.app' } or app: { appPath: 'build/Example.app' }",
+    );
+  }
+  return { appPath, ...settings };
 }
 
 function nonEmpty(value: unknown, label: string): string | undefined {

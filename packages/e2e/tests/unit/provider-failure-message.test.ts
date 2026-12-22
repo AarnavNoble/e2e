@@ -28,7 +28,7 @@ async function thrownBy(model: ReturnType<typeof rejectingModel>): Promise<unkno
 }
 
 const runtime = (config: Partial<E2EConfig>) =>
-  attemptFixtures(defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) }), { config, budgetMs: 600_000 });
+  attemptFixtures(defineEngine({ name: 'fake', version: '1', platform: 'custom', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([]) }) }), { config, budgetMs: 600_000 });
 
 describe('providerFailureMessage', () => {
   afterEach(() => {

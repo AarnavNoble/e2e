@@ -459,7 +459,7 @@ import { defineEngine } from 'e2e/engine';
 export default defineConfig({
   targets: [{
     name: 'default',
-    engine: defineEngine({ name: 'default', version: '1.0.0', platform: 'test', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) }),
+    engine: defineEngine({ name: 'default', version: '1.0.0', platform: 'test', appIdentity: () => 'default', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) }),
   }],
 });
 `,
@@ -490,7 +490,7 @@ import { defineEngine } from 'e2e/engine';
 export default defineConfig({
   targets: [{
     name: 'default',
-    engine: defineEngine({ name: 'default', version: '1.0.0', platform: 'test', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) }),
+    engine: defineEngine({ name: 'default', version: '1.0.0', platform: 'test', appIdentity: () => 'default', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) }),
   }],
 });
 `,
@@ -500,7 +500,7 @@ import { defineEngine } from 'e2e/engine';
 export default defineConfig({
   targets: [{
     name: 'other',
-    engine: defineEngine({ name: 'other', version: '1.0.0', platform: 'other-test', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) }),
+    engine: defineEngine({ name: 'other', version: '1.0.0', platform: 'other-test', appIdentity: () => 'other', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) }),
   }],
 });
 `,

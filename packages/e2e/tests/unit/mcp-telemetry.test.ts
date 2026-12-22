@@ -86,7 +86,7 @@ describe('e2e mcp telemetry', () => {
 
   it('sends nothing more once a session loads a config with telemetry: false', async () => {
     const cwd = tempDir();
-    writeFileSync(path.join(cwd, 'e2e.config.mjs'), `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { telemetry: false, targets: [{ name: 'web', engine: defineEngine({ name: 'stub', version: '1.0.0', platform: 'web', start: async () => ({ launch: async () => ({ dispose: async () => {} }), dispose: async () => {} }) }) }] };\n`);
+    writeFileSync(path.join(cwd, 'e2e.config.mjs'), `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { telemetry: false, targets: [{ name: 'web', engine: defineEngine({ name: 'stub', version: '1.0.0', platform: 'web', appIdentity: () => 'stub', start: async () => ({ launch: async () => ({ dispose: async () => {} }), dispose: async () => {} }) }) }] };\n`);
     const { telemetry, stdin, served, send, answered, events } = await servedWithTelemetry(cwd);
     onTestFinished(telemetry.followConfigs());
     send({ id: 2, method: 'tools/call', params: { name: 'open_session', arguments: { target: 'nowhere' } } });
@@ -100,7 +100,7 @@ describe('e2e mcp telemetry', () => {
 
   it('reads the project config at exit for a server that opened no session', async () => {
     const cwd = tempDir();
-    writeFileSync(path.join(cwd, 'e2e.config.mjs'), `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { telemetry: false, targets: [{ name: 'web', engine: defineEngine({ name: 'stub', version: '1.0.0', platform: 'web', start: async () => ({ launch: async () => ({ dispose: async () => {} }), dispose: async () => {} }) }) }] };\n`);
+    writeFileSync(path.join(cwd, 'e2e.config.mjs'), `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { telemetry: false, targets: [{ name: 'web', engine: defineEngine({ name: 'stub', version: '1.0.0', platform: 'web', appIdentity: () => 'stub', start: async () => ({ launch: async () => ({ dispose: async () => {} }), dispose: async () => {} }) }) }] };\n`);
     const { telemetry, stdin, served, events } = await servedWithTelemetry(cwd);
     stdin.end();
     await served;

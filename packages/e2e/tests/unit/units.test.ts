@@ -27,6 +27,7 @@ const target: ResolvedTarget = {
   index: 0,
   platform: 'web',
   engine: stubEngine('web'),
+  appIdentity: 'stub',
   environment: 'test',
   needs: [],
   trace: { mode: 'off', source: 'default' },

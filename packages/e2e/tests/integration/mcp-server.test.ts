@@ -44,6 +44,7 @@ export default {
 const KIOSK = `import { createFakeEngine } from '../../helpers/fake-engine.ts';
 
 export const kiosk = createFakeEngine({
+  navigateOnly: true,
   platform: 'kiosk',
   app: {},
   tree: { ref: { id: 'root', revision: '' }, role: 'root', children: [

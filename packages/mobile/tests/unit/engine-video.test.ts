@@ -41,7 +41,7 @@ describe('reference lifetime and cancellation', () => {
     await openHandle(h);
     const before = h.fake.methods().filter((method) => method === 'capture.snapshot').length;
     const snapshot = await h.handle.observe!({}, operation());
-    expect(snapshot.location).toBe('com.apple.Preferences / General');
+    expect(snapshot.location).toBe('app / General');
     expect(h.fake.methods().filter((method) => method === 'capture.snapshot')).toHaveLength(before + 1);
   });
 

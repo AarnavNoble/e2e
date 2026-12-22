@@ -640,7 +640,7 @@ targets: [
 | [`bundleId`](#bundleid) | `string` | - |
 | [`appPath`](#apppath) | `string` | - |
 | [`linkBase`](#linkbase) | `string` | - |
-| [`identity`](#identity) | `string` | ऐप से निकाला गया |
+| [`identity`](#appidentity) | `string` | ऐप से निकाला गया |
 | [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` या `'production'` |
 | [`launchArguments`](#launcharguments) | `string[] \| Record<string, LaunchArgumentValue>` | - |
 | [`permissions`](#permissions) | `Record<string, AppPermissionState \| undefined> \| 'all'` | - |
@@ -999,7 +999,7 @@ app: {
   है जिस पर कमांड बाइंड होती है। वही पता लिखें जिस पर कमांड बाइंड होगी।
 - पोर्ट `0` माँगने वाले हर टारगेट को अपना अलग पोर्ट और अपना अलग प्रोसेस मिलता है। फ़िक्स
   पोर्ट पर एक ही कमांड डिक्लेयर करने वाले दो टारगेट एक प्रोसेस शेयर करते हैं।
-- डिफ़ॉल्ट [`identity`](#identity) डिक्लेयर किए गए `:0` से निकलता है।
+- डिफ़ॉल्ट [`identity`](#appidentity) डिक्लेयर किए गए `:0` से निकलता है।
 - टेस्ट एलोकेट किया गया URL [`app.baseUrl`](/reference/web#baseurl) से पढ़ते हैं।
 
 </Fold>

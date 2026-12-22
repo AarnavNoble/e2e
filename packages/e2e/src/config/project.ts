@@ -178,7 +178,10 @@ export function resolveProjectConfig(input: ProjectConfig, options: ConfigOption
   const fullyParallel = optionalBoolean(raw.fullyParallel, 'fullyParallel');
   const tests = normalizeTests(raw.tests, options.projectRoot);
   const failOnAppError = optionalBoolean(raw.failOnAppError, 'failOnAppError');
-  const targets = resolveTargets(raw.targets, (target, where) => {
+  const { credentials, secrets, allSecrets } = resolveSecrets(raw, env);
+  registerEngineRedactions(configEngines(raw), allSecrets);
+  registerStaticSecrets(allSecrets);
+  const targets = resolveTargets(raw.targets, options.projectRoot, (target, where) => {
     const own = optionalBoolean(target.fullyParallel, `${where} fullyParallel`);
     return {
       trace: targetRecording(recordings.trace, target.trace, `${where} trace`, 'trace'),
@@ -218,13 +221,11 @@ export function resolveProjectConfig(input: ProjectConfig, options: ConfigOption
   const artifactStore = resolveArtifactStore(raw);
 
   const projectId = resolveProjectId(raw.projectId, options.projectRoot);
-  const { credentials, secrets, allSecrets } = resolveSecrets(raw, env);
   const { agents, agentNames, agent } = resolveAgents(raw.agents, cli.agents);
   const limits = runLimits(agents.values());
   const { cache, source: cacheSource } = resolveCacheConfig(raw.cache, ci, options.projectRoot, cli, env);
   const output = options.runnerOutput ?? resolveOutputDir(raw.output, cli.output, options.projectRoot);
 
-  registerEngineRedactions(targets.map((target) => target.engine), allSecrets);
   const resolved: ResolvedConfig = {
     projectId,
     projectRoot: options.projectRoot,

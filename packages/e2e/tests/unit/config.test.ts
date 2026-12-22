@@ -37,10 +37,10 @@ function resolve(raw: Partial<E2EConfig>, env: NodeJS.ProcessEnv = BASE_ENV) {
 }
 
 function fakeEngine() {
-  return defineEngine({ name: 'fake', version: '1.0.0', platform: 'web', start: startWith({ observe: async () => snapshot([]) }) });
+  return defineEngine({ name: 'fake', version: '1.0.0', platform: 'web', appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([]) }) });
 }
 
-type TargetFields = Pick<Target, 'identity' | 'environment' | 'needs'>;
+type TargetFields = Pick<Target, 'appIdentity' | 'environment' | 'needs'>;
 
 function declaredTarget(fields: TargetFields = {}): Target {
   return { ...WEB, engine: fakeEngine(), ...fields };
@@ -97,7 +97,6 @@ describe('resolveConfig', () => {
     expect(config.cache.dir).toBe(path.join(ROOT, '.e2e', 'cache'));
     expect(config.targets[0]!.trace).toEqual({ mode: 'retain-on-failure', source: 'default' });
     expect(config.targets[0]!.video).toEqual({ mode: 'off', source: 'default' });
-    expect(config.targets[0]).not.toHaveProperty('identity');
     expect(config.targets[0]).toMatchObject({ environment: 'test', needs: [] });
     expect(config.reporters.map((reporter) => reporter.name)).toEqual(['list']);
 
@@ -355,13 +354,10 @@ describe('resolveConfig', () => {
     expect(() => resolve({ specVersion: 1 } as never)).toThrow(/specVersion was removed/);
   });
 
-  it('defaults environment to test whatever the app, takes one of the three, and keeps a declared identity', () => {
+  it('defaults environment to test whatever the app, and takes one of the three', () => {
     expect(resolveTarget().environment).toBe('test');
     expect(resolveTarget({ environment: 'production' }).environment).toBe('production');
     expect(() => resolveTarget({ environment: 'prod' as never })).toThrow(/^target "web" environment must be one of test, staging, production, got "prod"$/);
-    expect(resolveTarget({ identity: 'checkout-app' }).identity).toBe('checkout-app');
-    expect(resolveTarget()).not.toHaveProperty('identity');
-    expect(() => resolveTarget({ identity: '  ' })).toThrow(/^target "web" identity must be a non-empty string$/);
   });
 
   it('validates target names, defaulted names, engine shape, and removed target platform', () => {
@@ -373,7 +369,7 @@ describe('resolveConfig', () => {
     ]);
     expect(resolve({ targets: [{ name: 'phone', engine: ios }] }).targets[0]).toMatchObject({ name: 'phone', platform: 'ios' });
 
-    const plain = { name: 'plain', version: '1', platform: 'web' };
+    const plain = { name: 'plain', version: '1', platform: 'web', appIdentity: () => 'plain' };
     expect(resolve({ targets: [{ ...WEB, engine: plain }] }).targets[0]?.engine).toBe(plain);
 
     expect(() => resolve({ targets: [{ name: 'bad name', engine: stubEngine('web') }] })).toThrow(
@@ -410,7 +406,7 @@ describe('resolveConfig', () => {
       'target "web" engine "x": platform must be a non-empty string',
     );
     expect(() => resolve({ targets: [{ name: 'default', platform: 'custom' }] } as never)).toThrow(
-      `target "default" needs an engine, and the engine sets the platform. For tests that do not drive a UI, use engine: defineEngine({ name: 'empty', version: '1.0.0', platform: "custom" }) from e2e/engine`,
+      `target "default" needs an engine, and the engine sets the platform. For tests that do not drive a UI, use engine: defineEngine({ name: 'empty', version: '1.0.0', platform: "custom", appIdentity: () => 'empty' }) from e2e/engine`,
     );
     expect(() => resolve({ targets: [{ name: 'phone', platform: 'ios', engine: ios }] } as never)).toThrow(
       'target "phone" sets platform, which targets no longer accept. A target gets its platform from the engine, so delete platform here or declare it on the engine',
@@ -918,11 +914,11 @@ describe('resolveConfig', () => {
       const declare = (fields: TargetFields, options: ServerFixture = { executable: 'x' }) =>
         resolve({ targets: [declaredTarget(fields)], services: { app: server({ port: 3000, ...options }) } }).configDigest;
       expect(declare({}, { executable: 'x', autoStart: false })).not.toBe(declare({}));
-      expect(declare({ identity: 'a' })).not.toBe(declare({ identity: 'b' }));
+      expect(declare({ appIdentity: 'a' })).not.toBe(declare({ appIdentity: 'b' }));
       expect(declare({ environment: 'staging' })).not.toBe(declare({}));
 
       const driving = (platform: string) =>
-        defineEngine({ name: 'fake', version: '1.0.0', platform, start: startWith({ observe: async () => snapshot([]) }) });
+        defineEngine({ name: 'fake', version: '1.0.0', platform, appIdentity: () => 'fake', start: startWith({ observe: async () => snapshot([]) }) });
       const platformDigest = (platform: string) => resolve({ targets: [{ name: 'app', engine: driving(platform) }] }).configDigest;
       expect(platformDigest('web')).toBe(platformDigest('web'));
       expect(platformDigest('web')).not.toBe(platformDigest('ios'));

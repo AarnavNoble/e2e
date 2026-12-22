@@ -13,6 +13,7 @@ async function heldOpen() {
     name: 'held',
     version: '1.0.0',
     platform: 'fake',
+    appIdentity: () => 'held',
     async start() {
       return {
         async launch(_options: EngineLaunchOptions): Promise<EngineSessionHandle> {

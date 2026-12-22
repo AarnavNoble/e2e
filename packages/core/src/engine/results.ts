@@ -3,11 +3,7 @@ import { EngineError, KNOWN_LOCATOR_ACTION_KINDS, POINTER_ACTION_KINDS } from '.
 import type { Engine, EngineExtension, EngineSessionHandle, EngineStepFactory, EngineStorageData } from './index.ts';
 import type { ViewportIntersection } from './surface.ts';
 
-const ENGINE_FUNCTIONS = ['reportAppFingerprint', 'redactions', 'validateOverrides', 'doctor', 'replayProfile', 'provision', 'start'] as const;
-
-export function isAppFingerprint(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-}
+const ENGINE_FUNCTIONS = ['redactions', 'validateOverrides', 'doctor', 'replayProfile', 'provision', 'start'] as const;
 
 export function engineProblem(value: object): string | undefined {
   const candidate = value as Record<string, unknown>;
@@ -21,14 +17,9 @@ export function engineProblem(value: object): string | undefined {
     const field = candidate[key];
     if (typeof field !== 'string' || field.trim() === '') return `${prefix}: ${key} must be a non-empty string`;
   }
-  for (const key of ['appIdentity', 'service'] as const) {
-    const field = candidate[key];
-    if (field !== undefined && (typeof field !== 'string' || field.trim() === '')) return `${prefix}: ${key} must be a non-empty string`;
-  }
-  const fingerprint = candidate['appFingerprint'];
-  if (fingerprint !== undefined && !isAppFingerprint(fingerprint)) {
-    return `${prefix}: appFingerprint must be a lowercase SHA-256 hex digest`;
-  }
+  if (typeof candidate['appIdentity'] !== 'function') return `${prefix}: appIdentity must be a function that returns the app's default identity`;
+  const service = candidate['service'];
+  if (service !== undefined && (typeof service !== 'string' || service.trim() === '')) return `${prefix}: service must be a non-empty string`;
   for (const key of ENGINE_FUNCTIONS) {
     if (candidate[key] !== undefined && typeof candidate[key] !== 'function') return `${prefix}: ${key} must be a function`;
   }
