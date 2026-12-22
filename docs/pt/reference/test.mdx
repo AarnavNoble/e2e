@@ -458,11 +458,11 @@ test.only('pays', async ({ screen }) => {
 });
 ```
 
-Os outros testes são informados como `filtered`. Os argumentos de arquivo e
-`--selection` limitam quais testes podem ser focados. Na CI, um teste focado
-dentro desse conjunto faz a execução falhar com `ONLY_IN_CI`. Para focar todos
-os testes de um grupo, use
-[`describe.only`](#describe-only).
+Os outros testes são informados como `filtered`. Os argumentos de arquivo,
+`--selection` e o `tests`, o `grep` e o `grepInvert` dos alvos selecionados
+limitam quais testes podem ser focados. Na CI, um teste focado dentro desse
+conjunto faz a execução falhar com `ONLY_IN_CI`. Para focar todos os testes de
+um grupo, use [`describe.only`](#describe-only).
 
 #### `test.setup`
 
@@ -874,7 +874,9 @@ describe('legacy checkout', { fail: 'old payment form' }, () => {});
 #### `only`
 
 Foca o teste localmente, ou todos os testes de um grupo; veja
-[`describe.only`](#describe-only). A CI rejeita essa opção com `ONLY_IN_CI`.
+[`describe.only`](#describe-only). A CI rejeita essa opção com `ONLY_IN_CI`
+em um teste que o `tests` e o `grep` de um alvo selecionado incluem; veja
+[`targets`](/reference/config#targets).
 
 ```ts
 test('pays', { only: true }, async ({ screen }) => {});

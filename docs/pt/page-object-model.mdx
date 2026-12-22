@@ -85,8 +85,10 @@ base, `browser` ou `device` é `undefined`, então você recebe um `TypeError`
 ao chamar um dos métodos dela.
 
 Para rodar os testes que usam um page object de `browser` só na web, defina
-`platforms: ['web']` neles. Os testes sem essa opção rodam em todos os
-alvos.
+`platforms: ['web']` neles, ou mantenha-os em arquivos que só o
+[`tests`](/reference/config#targets) do alvo web seleciona. Os testes sem
+nenhum dos dois rodam em todos os alvos, a menos que o `grep` ou o
+`grepInvert` de um alvo os deixe de fora.
 
 ## Onde entram os objetivos do agente
 

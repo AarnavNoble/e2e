@@ -156,12 +156,17 @@ confirmados são reproduzidos sem chamadas ao modelo:
    dentro desse controle na tela. Um arrasto que espera uma das pontas é
    interrompido se aparecer nesse meio-tempo um controle com o nome da outra
    ponta, ou se esse controle sair da tela enquanto o ponto gravado precisa
-   escolher entre os dois. Enquanto espera um controle que encontrou por test
-   ID, o replay nunca passa a usar um controle de mesmo nome sem esse ID. Um
-   arrasto cujo ponto de soltura é ambíguo é interrompido mesmo enquanto uma
-   origem que já está na tela ainda carrega (oculta, sem caixa ou fora da
-   área visível); com uma origem que ainda não está na tela, o arrasto
-   continua esperando.
+   escolher entre os dois. Depois que o replay encontra um controle por
+   test ID, ele mantém esse ID enquanto espera ou tenta a ação novamente. Um
+   substituto de mesmo nome sem esse ID não pode ocupar o lugar do controle.
+   Ao tentar a ação novamente, o replay também verifica o papel, o nome, o
+   placeholder e a finalidade de entrada observados no controle, incluindo
+   detalhes ausentes da gravação. Se o controle tinha um test ID e havia
+   controles de mesmo nome na tela, a nova tentativa da ação também precisa
+   desse test ID. Um arrasto com um ponto de soltura ambíguo é interrompido
+   mesmo enquanto uma origem que já está na tela ainda carrega (oculta, sem
+   caixa ou fora da área visível). Com uma origem que ainda não está na tela,
+   o arrasto continua esperando.
 3. **Verificar o estado final** (a rota final e os controles que apareceram,
    sumiram ou mudaram de estado).
 4. **Terminar sem nenhuma chamada ao modelo**, ou passar para o agente ao vivo
@@ -198,8 +203,9 @@ gravações funcionam entre URLs de preview que compartilham uma `identity` e um
   rótulo que apareceu na mesma tela (como `3 records imported`) ainda precisa
   corresponder no replay.
 - Controles sem nome são identificados pela posição dentro da linha, do item
-  de lista ou do grupo com nome que os contém. Se um test ID muda, o e2e passa
-  a usar o papel e o nome quando essa correspondência não é ambígua.
+  de lista ou do grupo com nome que os contém. Se um test ID mudou antes de o
+  replay encontrar o controle, o e2e ainda pode identificar o controle pelo
+  papel e pelo nome quando essa correspondência não é ambígua.
 </Accordion>
 
 ## Por que um passo não foi reproduzido

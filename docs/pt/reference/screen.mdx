@@ -99,6 +99,11 @@ não corresponde nem a `expanded: true` nem a `expanded: false`, embora
 passe nesse nó. Um estado `checked`, `disabled`, `selected` ou `pressed`
 ausente conta como `false` (na engine web, o Playwright rejeita `checked`,
 `selected` ou `pressed` em papéis que não os suportam).
+Na web e no Electron, os filtros de papel usam o estado do elemento
+correspondente. Por exemplo, um ícone dentro de um botão desabilitado
+corresponde a `getByRole('img', { disabled: false })`. Chamar `isDisabled()`
+nesse localizador lê o botão e retorna `true`.
+
 Para conteúdo visível dentro de um item de lista ou de um status sem rótulo,
 filtre por texto, por exemplo `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`.
 
@@ -1574,8 +1579,9 @@ campo, e `screenshot` mascara o campo.
 
 Na web, `inputValue`, `isEnabled`, `isDisabled` e `isChecked`, assim como os
 matchers de `expect` correspondentes, leem um `<label>` como o controle que ele
-rotula e um elemento dentro de um botão como esse botão, como fazem as ações e
-o Playwright. O rótulo de um campo seguro não tem valor para leitura.
+rotula e um elemento dentro de um botão como esse botão. Um widget com valor
+próprio, como um medidor dentro de um radio, mantém esse valor. O rótulo de um
+campo seguro não tem valor para leitura.
 
 <Fold>
 

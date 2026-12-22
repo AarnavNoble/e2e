@@ -139,9 +139,11 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16', app: { bund
   senhas fora dele. Quando esse digest diferir entre shards de um mesmo app,
   como um app servido em uma porta livre, adicione `reportAppFingerprint` para
   a [mesclagem de shards](/reference/cli#e2e-merge-reports).
-- Um handle cujo `observe` nunca retém uma tela pode definir
-  `mayWithhold: false` para pular as verificações extras em torno das leituras
-  automáticas de localizadores.
+- Quando a engine precisar esconder uma tela, lance `ConfigurationError` com
+  `POLICY_DENIED` em `observe` e em `artifacts.screenshot`. Lance também em
+  `locate` quando `call.origin` for `'agent'`. Para testes, você pode lançar
+  em `locate` ou deixar que os localizadores do próprio teste leiam a tela.
+  Não emita um evento `snapshot` para essa tela.
 
 ## Capabilities
 

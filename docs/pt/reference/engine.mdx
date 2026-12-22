@@ -232,7 +232,7 @@ diferentes, como um segundo dispositivo sem câmera. Toda operação recebe um
 
 | Membro | Tipo |
 | --- | --- |
-| [`baseUrl`, `allowPixels`, `mayWithhold`](#app) | `string`, `boolean`, `boolean` |
+| [`baseUrl`](#app) | `string` |
 | [`observe`](#observation) | método |
 | `locate` | método |
 | [`perform`, `actions`](#actions) | método, `EngineActions` |
@@ -252,8 +252,6 @@ diferentes, como um segundo dispositivo sem câmera. Toda operação recebe um
 ```ts
 export interface EngineSessionHandle<Extension extends EngineExtension = EngineExtension> extends EngineDisposable {
   readonly baseUrl?: string;
-  readonly allowPixels?: boolean;
-  readonly mayWithhold?: boolean;
   observe?(options: EngineObserveOptions, call: EngineCall): Promise<EngineSnapshot>;
   locate?(expression: LocatorExpression, call: EngineCall): Promise<readonly SemanticNode[]>;
   perform?(ref: NodeRef, action: LocatorAction, call: EngineCall): Promise<void>;
@@ -291,9 +289,8 @@ harness fecha o handle): `perform` sem `actions` com pelo menos um tipo,
 `performAt` sem `pointerActions` com pelo menos um tipo (ou qualquer um dos
 grupos sem o método dele), `keyboard` sem `type` e `press`, `screens` sem
 `list`, `focus` e `close`, `storage` sem `get` e `set`, `artifacts` sem
-`screenshot`, `startVideo` sem `stopVideo`, um `logs`, `errors`,
-`allowPixels` ou `mayWithhold` que não é um booleano, ou um `baseUrl` que não
-é uma string não vazia.
+`screenshot`, `startVideo` sem `stopVideo`, um `logs` ou `errors` que não é
+um booleano, ou um `baseUrl` que não é uma string não vazia.
 
 #### `EngineCall`
 
@@ -315,7 +312,7 @@ export function isTimeoutReason(reason: unknown): boolean;
 | --- | --- |
 | `signal` | Aborta quando o orçamento da chamada acaba, e quando a tentativa, ou o hook que roda a chamada, é cancelado. Quando o tempo limite estoura, o `reason` dele é um `OPERATION_TIMEOUT`, um `EngineError` que `isTimeoutReason` reconhece vindo de qualquer cópia do contrato. Distinga os dois casos, e mesmo assim lance `ACTION_MAY_HAVE_COMMITTED` quando a entrada já foi despachada. |
 | `timeoutMs` | O orçamento que resta quando a chamada começa, como uma dica para APIs que recebem um tempo limite em milissegundos. O último locate ou a última leitura de uma chamada que espera pode receber mais do que o prazo dela deixa: tanto quanto o mais lento que ela já viu. Sempre finito, no máximo 2147483647 ms. |
-| `origin` | `'test'` para um passo determinístico do próprio teste, `'agent'` para o agente agindo sobre uma tela que observou. Um passo determinístico verifica o resultado com `expect`, então uma engine pode agir assim que o alvo ficar parado. Um agente lê a tela logo depois de agir, então uma engine pode esperar a transição terminar primeiro. |
+| `origin` | `'test'` para um passo determinístico do próprio teste, `'agent'` para o agente agindo sobre uma tela que observou, ou testando um localizador com a ferramenta [`locate`](/reference/mcp#locate) de uma sessão. Um passo determinístico verifica o resultado com `expect`, então uma engine pode agir assim que o alvo ficar parado. Um agente lê a tela logo depois de agir, então uma engine pode esperar a transição terminar primeiro. |
 | `screenId` | A [tela](#screens) que a chamada lê ou sobre a qual age: um id que `screens.list` deu, ou `FIRST_SCREEN`. Quando omitido, a chamada vai para a tela com foco. Só um handle que declara `screens` recebe esse campo. |
 
 ```ts
@@ -1027,7 +1024,6 @@ seguro, já que uma árvore lida só em parte pode deixar um de fora:
 
 ```ts
 export interface EngineSnapshot {
-  readonly withheld?: string;
   readonly location?: string;
   readonly root: SemanticNode;
   readonly viewport: ViewportSize;
@@ -1058,7 +1054,6 @@ export interface EngineObserveOptions {
 
 | Campo | Descrição |
 | --- | --- |
-| `withheld` | Por que esta tela precisa ficar fora do uso automatizado, em uma frase. Uma observação para o agente falha com `POLICY_DENIED` e esse motivo, e o trace e as evidências de falha deixam a tela de fora. As leituras do próprio teste continuam vendo a árvore. Defina-o para uma tela que a engine alcançou fora do que o app pode mostrar, como um arquivo fora do diretório de um app `file:`. |
 | `location` | Onde a superfície está, como um endereço opaco que a plataforma entende: uma URL em uma plataforma de documentos, a tela ou activity em primeiro plano em um dispositivo, a janela da frente em um desktop. O harness mostra esse endereço ao modelo e no relatório, ancora nele o replay de traces e aplica a ele a política de origem só quando ele pode ser lido como uma URL. Omita quando a plataforma não tem noção de localização atual. |
 | `root` | A árvore sob uma raiz que a engine gerou. O id da raiz precisa ser estável para a superfície entre observações: `perform(root, swipe)` é o gesto de deslizar no viewport, e o harness endereça a raiz a partir de uma observação anterior, possivelmente uma feita antes de um `restart` ou `reset`. Então o gesto de deslizar na raiz não pode depender de um handle ativo dessa observação. Uma plataforma com vários elementos de nível superior, como as janelas de um dispositivo, envolve esses elementos em uma raiz própria. |
 | `viewport` | O tamanho do viewport na unidade lógica da plataforma: pixels CSS em um navegador, pontos no iOS e no macOS, e dp ou pixels físicos no Android. `SemanticNode.rect`, `ViewportPoint` e `Engine.performAt` usam todos essa unidade. |
@@ -1532,19 +1527,25 @@ export function kiosk(options: { host: string; app: { url: string } }): KioskEng
   qualquer URL `http:` ou `https:` e `about:blank`.
 - Com um esquema `file:`, o `baseUrl` restringe a navegação `file:` a
   arquivos dentro do diretório desse arquivo (nunca fora dele nem para um
-  diretório), mantém as observações dentro desse diretório e desliga as
-  capturas de tela nas observações automatizadas. O harness verifica só o
-  `location` do snapshot, então `observe` precisa informar a localização do
-  documento de nível superior que leu, e deixar de fora um documento filho, a
-  menos que tanto o documento lido quanto a URL que o navegador dá a ele
-  depois da leitura sejam do app. Uma URL obtida antes da leitura não decide nada.
-- Defina `allowPixels: false` em um handle cujas capturas de tela nunca podem
-  chegar a um modelo. O padrão é `true`, mas é `false` com um esquema
-  `file:` no `baseUrl`.
-- Defina `mayWithhold: false` só em um handle cujo `observe` nunca retém uma
-  tela, para pular as verificações extras em torno das leituras automáticas
-  de localizadores. O padrão é `true`, e um handle com esquema `file:` no
-  `baseUrl` sempre faz as verificações.
+  diretório). Se a própria página for para um documento local `file:` fora
+  desse diretório ou para uma listagem de diretório, uma observação para o
+  agente falha com `POLICY_DENIED`, e o trace e as evidências de falha deixam
+  a tela de fora. As leituras do próprio teste continuam vendo a árvore. Uma
+  página http(s) continua observável. Para um app de arquivo, o e2e nunca
+  envia capturas de tela a um modelo e nunca faz capturas automáticas em caso
+  de falha ou asserção. Uma captura de tela que o próprio teste faz com
+  `screen.screenshot()` continua funcionando e é mantida como artefato. O
+  harness verifica só o `location` do snapshot, então `observe` precisa
+  informar a localização do documento de nível superior que leu, e deixar de
+  fora um documento filho, a menos que tanto o documento lido quanto a URL que
+  o navegador dá a ele depois da leitura sejam do app. Uma URL obtida antes da
+  leitura não decide nada.
+- Para bloquear uma tela por uma regra própria, uma engine lança
+  `new ConfigurationError('POLICY_DENIED', reason)` em `observe` e em
+  `artifacts.screenshot`. Ela também lança em `locate` quando `call.origin` é
+  `'agent'`. Para testes, ela pode lançar em `locate` ou deixar que os
+  localizadores do próprio teste leiam a tela. Ela não emite nenhum evento
+  `snapshot` para essa tela.
 - Credenciais HTTP Basic, cabeçalhos de requisição e outros segredos que a
   engine envia cabem a ela manter fora de eventos e erros. O harness oculta
   os valores em `config.secrets`, `launch(..., { secrets })` e nas
@@ -1754,6 +1755,10 @@ descrevem uma leitura que pode ser repetida. Qualquer outro erro que alegue
 permitir nova tentativa é convertido em um `ENGINE_FAILURE` que não permite
 nova tentativa.
 
+Uma leitura de localizador cujo prazo se esgota em um `NODE_STALE` que permite
+nova tentativa falha com `node became stale (<your message>)`, então escreva a
+mensagem como aquilo que a leitura estava esperando.
+
 #### Tempos limite perto do prazo
 
 Um `OPERATION_TIMEOUT` em uma localização ou leitura que começou quando
@@ -1826,7 +1831,7 @@ funções em vez de manter uma cópia própria.
 | [`matchesText`, `toTextPattern`, `describePattern`](#text-patterns) | `boolean`, `TextPattern`, `string` |
 | [`resolveExpression`](#resolveexpression) | `SemanticNode[]` |
 | [`urlMatches`](#urlmatches) | `boolean` |
-| [`normalizeBaseUrl`, `resolveNavigationUrl`, `leftFileApp`](#resolvenavigationurl) | `NormalizedBaseUrl`, `{ url }`, `string \| undefined` |
+| [`normalizeBaseUrl`, `resolveNavigationUrl`](#resolvenavigationurl) | `NormalizedBaseUrl`, `{ url }` |
 | [`siteOf`, `sameSite`](#site-helpers) | `string`, `boolean` |
 | [`pollCondition`, `Deadline`](#pollcondition) | `Promise<void>`, `Deadline` |
 | [`validateJsonValue`](#validatejsonvalue) | `void` |
@@ -1996,21 +2001,15 @@ urlMatches('https://shop.test/cart', '/cart', 'https://shop.test/'); // true
 
 `normalizeBaseUrl` aceita HTTPS, HTTP em loopback ou um arquivo local. Lança
 `INVALID_APP_URL` para uma base inválida, incluindo uma com credenciais, uma
-query ou um fragmento. Use essa base para resolver a navegação e verificar as
-observações.
+query ou um fragmento. Use essa base para resolver a navegação.
 
 ```ts
 export function normalizeBaseUrl(raw: string): NormalizedBaseUrl;
 export function resolveNavigationUrl(input: string, base: NormalizedBaseUrl | undefined): { url: string };
-export function leftFileApp(location: string | undefined, base: NormalizedBaseUrl | undefined): string | undefined;
 ```
 
 `resolveNavigationUrl` resolve uma navegação de um teste ou do agente com base
 no [`baseUrl`](#app) do handle. As regras abaixo se aplicam à URL resolvida.
-Para uma observação, passe a URL do documento para `leftFileApp`. Essa função
-retorna um motivo para definir [`withheld`](#observation) quando um app de
-arquivo chega a um arquivo fora do diretório dele ou a uma listagem de
-diretório, e `undefined` caso contrário.
 
 ```ts
 const base = normalizeBaseUrl('https://shop.example.com');

@@ -921,7 +921,7 @@ const title = await screen.evaluate<string>('document.title');
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | `arg` ou o valor de retorno não é JSON: uma string, um número, um booleano, `null`, ou um array ou objeto simples desses valores. Uma instância de classe, como um `DOMRect` ou um elemento, não é: retorne `rect.toJSON()` ou os campos de que você precisa. Também quando o valor de retorno contém mais de 268.435.456 valores, contando um objeto que o resultado alcança mais de uma vez em cada lugar em que ele aparece. |
+| `INVALID_ARGUMENT` | `arg` ou o valor de retorno não é JSON: uma string, um número, um booleano, `null`, ou um array ou objeto simples desses valores. Um objeto simples de um iframe ou de `Object.create(null)` funciona. Para uma instância de classe ou um objeto com um protótipo personalizado, copie os campos de que você precisa para um objeto simples, ou use `rect.toJSON()` para um `DOMRect`. Também quando o valor de retorno contém mais de 268.435.456 valores, contando um objeto que o resultado alcança mais de uma vez em cada lugar em que ele aparece. |
 | `EVALUATE_FAILED` | O código avaliado lançou um erro, ou a página substituiu um objeto nativo do JavaScript, como `Map`, de que a engine precisa. O erro traz a mensagem. |
 | `ACTION_FAILED` | A avaliação atingiu o tempo limite. |
 | `ENGINE_FAILURE` | A página fechou ou o contexto foi perdido. |
@@ -979,8 +979,10 @@ await screen.keyboard.insertText('héllo');
 - `press` e `type` substituem os do
   [teclado do core](/reference/screen#keyboard) pelos do Playwright. `type`
   aceita um `delay` entre as teclas.
-- `down(key)` mantém uma tecla pressionada até que `up(key)` a solte, e um
-  `down` repetido envia um evento de repetição.
+- `down(key)` mantém uma tecla pressionada, e repetir `down` envia um evento
+  de repetição. A tecla é solta quando você chama `up(key)` ou qualquer
+  `press` que a inclua. Por exemplo, `press('KeyA+KeyB')` solta `KeyA` e
+  `KeyB` mesmo quando `KeyA` já está pressionada.
 - `insertText(text)` insere texto como um método de entrada faria: um evento
   `input` e nenhum evento de tecla.
 - Prefira `locator.press` e `locator.fill` quando existe um elemento de destino.

@@ -153,6 +153,8 @@ tests: ['tests/**/*.e2e.ts', '!tests/wip/**'], // default: 'tests/**/*.e2e.ts'
 - A descoberta pula `node_modules` e ignora links simbólicos.
 - Um diretório que começa com ponto só é incluído quando um segmento do glob
   começa com ponto.
+- O `tests` do próprio alvo substitui esta lista para esse alvo; veja
+  [targets](#targets).
 - O padrão seleciona só TypeScript. Para testes em JavaScript, defina
   `'tests/**/*.e2e.js'` ([JavaScript](#javascript)).
 
@@ -541,6 +543,42 @@ targets: [
   [`targets`](/reference/test#targets) deixa de fora o nome do alvo, é pulado
   nesse alvo. Um `test.setup` do qual um teste selecionado depende precisa poder
   rodar ali, ou a seleção falha com `COLLECTION_ERROR`.
+- O `tests` de um alvo aceita os mesmos globs que o [`tests`](#tests) de nível
+  superior e os substitui para esse alvo, como o `testMatch` e o `testIgnore`
+  de um projeto do Playwright. Um teste em um arquivo que esses globs não
+  selecionam não tem resultado nesse alvo, nem no `e2e list` nem no relatório.
+- O `grep` e o `grepInvert` de um alvo funcionam como o `grep` e o
+  `grepInvert` de um projeto do Playwright, sobre o caminho do título que
+  `--grep` lê: os títulos dos `describe` e o do próprio teste, unidos por
+  espaços. Um teste cujo título não corresponde a nenhum padrão de `grep`, ou
+  corresponde a algum de `grepInvert`, não tem resultado nesse alvo. Um grupo
+  serial roda inteiro em um alvo quando um membro que o alvo mantém roda, como
+  com `--grep`, então um `--tag` ou `--grep-invert` que deixa de fora todos os
+  membros que o alvo mantém deixa o grupo de fora. Os testes de preparação não
+  são filtrados, e `--grep` filtra ainda mais.
+- Um `test.setup` do qual um teste selecionado depende precisa estar em um
+  arquivo que o alvo desse teste seleciona, ou a seleção falha com
+  `COLLECTION_ERROR`. Quando os globs de outro alvo encontram o arquivo de
+  preparação, o erro nomeia esse arquivo.
+- Um nome de sessão pertence a um único teste de preparação em toda a
+  configuração, inclusive entre alvos com `tests` próprio. Dê à preparação de
+  cada alvo um nome de sessão próprio.
+- O `e2e run` importa os arquivos de todos os alvos, sejam quais forem os
+  alvos que `--target` seleciona, então um erro de import em qualquer um deles
+  faz a execução falhar, a menos que os posicionais indiquem outros arquivos.
+  Um `.only` em um teste que o `tests`, o `grep` ou o `grepInvert` de todos os
+  alvos selecionados deixa de fora não foca a execução nem restringe um
+  `describe.only` em volta dele, e a CI não o rejeita com `ONLY_IN_CI`. Um
+  alvo selecionado cujo próprio `tests`, `grep` ou `grepInvert` não
+  corresponde a nenhum teste comum imprime um aviso com o nome dele enquanto
+  outro alvo roda testes.
+
+```ts
+targets: [
+  { name: 'admin', engine: web({ app: { url: 'http://localhost:3001' } }), tests: ['tests/admin/**/*.e2e.ts', 'tests/setup/*.e2e.ts'] },
+  { name: 'shop', engine: web({ app: { url: 'http://localhost:3000' } }), tests: ['tests/**/*.e2e.ts', '!tests/admin/**'] },
+],
+```
 
 | Opção | Tipo | Padrão |
 | --- | --- | --- |
@@ -552,6 +590,9 @@ targets: [
 | [`trace`](#trace) | `RecordingMode` | o `trace` da configuração |
 | [`video`](#video) | `RecordingMode` | o `video` da configuração |
 | [`fullyParallel`](#fullyparallel) | `boolean` | o da configuração |
+| [`tests`](#tests) | `string \| string[]` | o `tests` da configuração |
+| `grep` | `RegExp \| RegExp[]` | - |
+| `grepInvert` | `RegExp \| RegExp[]` | - |
 | [`failOnAppError`](#failonapperror) | `boolean` | o da configuração |
 
 <Fold>
@@ -2263,7 +2304,7 @@ seja `0` ou `false`.
 | `retries` | `0` | `1` |
 | `workers` | metade dos núcleos | `1` |
 | `cache` | `read-write` | `read-only` quando não definido |
-| `test.only`, `describe.only` | permitido | `ONLY_IN_CI`, código de saída 2 |
+| `test.only`, `describe.only` | permitido | `ONLY_IN_CI`, código de saída 2, em um teste que o `tests` e o `grep` de um alvo selecionado incluem |
 | `server({ reuseExisting })` | respeitado | ignorado, com um aviso |
 
 ## Carregamento

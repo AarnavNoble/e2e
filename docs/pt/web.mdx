@@ -48,7 +48,8 @@ export default defineConfig({
 ```
 
 ```text
- ✓ service "app" ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | Opção | Finalidade |
@@ -167,7 +168,8 @@ export default {
 
 Cada teste roda em cada alvo, com um resultado separado por nome de alvo, a
 menos que a opção [`targets`](#scoping-a-test-to-one-size) do teste indique
-só alguns deles.
+só alguns deles, ou que um alvo defina os próprios
+[`tests`](/reference/config#targets), `grep` ou `grepInvert`.
 Cada nova tentativa começa no tamanho do alvo.
 
 - Rode um tamanho com `npx e2e run --target phone`. Liste os pares de teste e

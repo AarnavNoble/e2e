@@ -999,9 +999,13 @@ Ela os lê do `report.json` que esta execução sobrescreve,
   filtro deixa de fora um teste que `--max-failures` pulou, o relatório
   combinado mostra `failed` mesmo quando a reexecução esgota o orçamento de
   passos. O histórico descarta os testes que a coleta confirma terem sido
-  removidos e os alvos removidos da configuração. Filtrar com `--target`
-  mantém o histórico dos outros alvos. Uma execução sem `--last-failed`
-  remove o arquivo de histórico.
+  removidos. Ele também descarta os resultados de um teste em um alvo que não
+  o roda mais, porque o `tests`, o `grep` ou o `grepInvert` do alvo, ou o
+  `platforms` ou o `targets` do teste, mudou, porque o teste agora está
+  marcado como `skip`, `fixme` ou `todo`, ou porque a configuração removeu o
+  alvo. Desfazer a mudança não restaura esses resultados. Filtrar com
+  `--target` mantém o histórico dos outros alvos. Uma execução sem
+  `--last-failed` remove o arquivo de histórico.
 - Um teste é identificado por alvo e agente.
 - Sem relatório, é `NO_LAST_RUN`. Quando nada falhou na execução anterior, a
   flag não seleciona nada: `NO_TESTS`, a menos que haja `--pass-with-no-tests`.
@@ -1214,7 +1218,7 @@ bunx e2e run --watch tests/checkout.e2e.ts --headed
 </CodeGroup>
 
 - Um arquivo de teste salvo (um que os globs
-  [`tests`](/reference/config#top-level) da configuração selecionam) roda de
+  [`tests`](/reference/config#targets) de qualquer alvo selecionam) roda de
   novo sozinho e inteiro, no lugar dos posicionais.
 - Um arquivo de código-fonte salvo perto dos testes (um helper ou uma
   fixture: `.ts`, `.js` ou `.json` nos diretórios que os globs nomeiam, ou ao
