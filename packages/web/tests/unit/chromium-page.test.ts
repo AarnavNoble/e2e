@@ -1065,6 +1065,17 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('scrolls a whole textarea below the fold into view when it fills it', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<div style="height:1500px"></div><textarea id="ta" rows="6"></textarea><div style="height:1500px"></div>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#ta')).ref, { kind: 'fill', value: 'first\nsecond\nthird', sensitive: false }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `(() => { const box = document.querySelector('#ta').getBoundingClientRect(); return [document.querySelector('#ta').value, box.top >= 0 && box.bottom <= innerHeight]; })()`)).toEqual(['first\nsecond\nthird', true]);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('drags with HTML drag events inside a frame an ancestor scales', async () => {
     const own = await tab('/scaled-drag');
     try {
