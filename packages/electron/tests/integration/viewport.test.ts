@@ -40,6 +40,14 @@ const PAGE = `<!doctype html><style>body{margin:0}</style>
   <div style="position:absolute;left:0;top:250px;width:99.3px;height:40px;border:3px solid;transform:scale(1.13);transform-origin:0 0;overflow:hidden"><button style="position:absolute;left:100%;top:0;width:40px;height:20px;padding:0;border:0">ScaledBeyond</button></div>
   <button style="position:absolute;left:400px;top:380px;width:1px;height:20px;padding:0;border:0;transform:scaleX(.00005)">Thinnest</button>
   <form id="shadowed-form" style="position:absolute;left:0;top:360px;width:100px;height:20px"><input name="checkVisibility"></form>
+  <div style="position:absolute;left:0;top:300px;width:100px;overflow:hidden">
+    <template shadowrootmode="open">
+      <form>
+        <input type="hidden" name="getRootNode"><input type="hidden" name="assignedSlot"><input type="hidden" name="parentNode">
+        <button>Save</button><button style="position:relative;left:120px">Cancel</button>
+      </form>
+    </template>
+  </div>
   <svg style="position:absolute;left:0;top:200px" viewBox="100 100 200 200" width="200" height="200"><svg x="100" y="100" width="50" height="50" style="transform:scale(2)"><a href="#" aria-label="Viewed"><rect x="10" y="10" width="20" height="20"/></a></svg><svg x="100" y="100" width="50" height="50" transform="translate(-50,0) scale(2)"><a href="#" aria-label="ViewedMoved"><rect x="10" y="10" width="20" height="20"/></a></svg></svg>
   <div style="position:absolute;left:200px;top:260px;width:160px;height:40px;transform:rotate(45deg);overflow-x:clip;overflow-y:visible"><button style="position:relative;left:60px;top:-70px;width:20px;height:20px">Leaning</button></div>
   <div style="position:absolute;left:100px;top:100px;width:100px;height:40px;transform:skewY(20deg);overflow-x:clip;overflow-y:visible"><button style="position:relative;left:150px;width:40px;height:20px;padding:0;border:0">SkewedOut</button></div>
@@ -111,6 +119,11 @@ describe('toBeInViewport on Electron', () => {
     await expectOutOfView(session.screen.locator('#in-details'));
     await expect(session.screen.getByRole('button', 'InHiddenTable')).toBeInViewport({ ratio: 1 });
     await expect(session.screen.locator('#shadowed-form')).toBeInViewport({ ratio: 1 });
+  });
+
+  it('clips form buttons at the shadow host even when field names shadow DOM properties', async () => {
+    await expect(session.screen.getByRole('button', 'Save')).toBeInViewport({ ratio: 1 });
+    await expectOutOfView(session.screen.getByRole('button', 'Cancel'));
   });
 
   it('clips a fixed or absolute element only by the ancestors that contain it', async () => {
