@@ -109,6 +109,8 @@ anything starts. Your plan needs App Automate.
 | `networkProfile` | none            | A named network condition profile (`'4g-lte-advanced-good'`). Not with `customNetwork`. |
 | `customNetwork`  | none            | A custom network shape. Not with `networkProfile`. |
 | `noResignApp`    | `false`         | iOS only: keep the uploaded app's signature instead of BrowserStack's re-signing, which strips entitlements such as push notifications. |
+| `local`          | `false`         | Route device traffic through a running `BrowserStackLocal` tunnel on the runner. |
+| `localIdentifier`| none            | Named tunnel identifier (`BrowserStackLocal --local-identifier <id>`). Requires `local: true`. |
 
 Device features are set when the session starts and hold for the whole
 session. Unknown options and invalid option types fail config load with
@@ -141,8 +143,9 @@ the same video. Runs that overlap and share a fixed `build` and
   the session on the dashboard by its `build` and `sessionName`.
 - Device settings (permissions, location, network, appearance), system
   alerts, recording and device logs through agent-device, and port reverse
-  are not available. Read logs on the BrowserStack dashboard, and use
-  BrowserStack Local to reach a server on your network.
+  are not available. Read logs on the BrowserStack dashboard, and start
+  `BrowserStackLocal` on the runner with `local: true` (and `localIdentifier`
+  for a named tunnel) to reach a server on your network.
 - On Android, `press('Backspace')` and `screen.keyboard.press('Backspace')`
   fail with `UNSUPPORTED_CAPABILITY`: these devices take text through
   WebDriver, and agent-device sends no delete key there. Use `clear()` or

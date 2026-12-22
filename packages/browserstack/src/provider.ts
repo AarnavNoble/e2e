@@ -3,6 +3,7 @@ import type { DeviceLease, DeviceProvider, DeviceRequest, ProviderRecordContext,
 import { agentDeviceLeases, agentDevicePlugin, type LeaseSelectors } from '@e2e-dev/mobile/lease';
 import { ConfigurationError, rejectUnknownKeys } from 'e2e/engine';
 import { browserstackCredentials, type BrowserStackCredentials } from './credentials.ts';
+import { startLocalProxy, type LocalProxy } from './local-proxy.ts';
 import { browserstackApiEndpoint, findSession, uploadAppFromUrl, type SessionRef } from './sessions.ts';
 
 const PROVIDER = 'browserstack';
@@ -34,6 +35,8 @@ const OPTIONS: Readonly<Record<keyof BrowserStackOptions, OptionSpec>> = {
   networkProfile: { kind: 'string', leaseKey: 'providerNetworkProfile' },
   customNetwork: { kind: 'string', leaseKey: 'providerCustomNetwork' },
   noResignApp: { kind: 'boolean', leaseKey: 'providerNoResignApp' },
+  local: { kind: 'boolean' },
+  localIdentifier: { kind: 'string' },
 };
 
 /** What `browserstack()` takes: the device, its OS version, and the app BrowserStack installs on it. */
@@ -83,6 +86,16 @@ export interface BrowserStackOptions {
    * re-sign it, which strips entitlements such as push notifications.
    */
   readonly noResignApp?: boolean | undefined;
+  /**
+   * Route traffic from the leased device through a BrowserStack Local tunnel
+   * already running on the runner (`BrowserStackLocal`).
+   */
+  readonly local?: boolean | undefined;
+  /**
+   * Named BrowserStack Local tunnel to route through
+   * (`BrowserStackLocal --local-identifier <id>`). Requires `local: true`.
+   */
+  readonly localIdentifier?: string | undefined;
 }
 
 /**
@@ -112,9 +125,14 @@ export function browserstack(options: BrowserStackOptions): DeviceProvider {
   if (options.networkProfile !== undefined && options.customNetwork !== undefined) {
     throw new ConfigurationError('INVALID_CONFIG', 'browserstack: set `networkProfile` or `customNetwork`, not both');
   }
+  if (options.localIdentifier !== undefined && options.local !== true) {
+    throw new ConfigurationError('INVALID_CONFIG', 'browserstack: `localIdentifier` requires `local: true`');
+  }
   const noResignApp = options.noResignApp === true;
-  const { device, osVersion, app, project, build, sessionName } = options;
+  const local = options.local === true;
+  const { device, osVersion, app, project, build, sessionName, localIdentifier } = options;
   const leases = agentDeviceLeases({ provider: PROVIDER, label: 'BrowserStack' });
+  const proxies = new Map<string, LocalProxy>();
   let uploaded: { key: string; id: Promise<string> } | undefined;
 
   function providerApp(request: DeviceRequest, credentials: BrowserStackCredentials): Promise<string> {
@@ -152,14 +170,34 @@ export function browserstack(options: BrowserStackOptions): DeviceProvider {
         providerSessionName: slotSessionName(sessionName, request),
         ...deviceFeatures,
       } satisfies LeaseSelectors;
-      return leases.acquire(request, {
-        env: { BROWSERSTACK_USERNAME: credentials.username, BROWSERSTACK_ACCESS_KEY: credentials.accessKey },
-        selectors,
-        summary: `${device}, ${request.platform} ${osVersion}; session ${selectors.providerSessionName} reserved`,
-        prepareHome: (home) => plugin.prepareHome(home),
-      });
+      const proxy = local ? await startLocalProxy({ env: request.env, localIdentifier }) : undefined;
+      try {
+        const lease = await leases.acquire(request, {
+          env: {
+            BROWSERSTACK_USERNAME: credentials.username,
+            BROWSERSTACK_ACCESS_KEY: credentials.accessKey,
+            ...(proxy === undefined ? {} : { BROWSERSTACK_WEBDRIVER_ENDPOINT: proxy.url }),
+          },
+          selectors,
+          summary: `${device}, ${request.platform} ${osVersion}; session ${selectors.providerSessionName} reserved`,
+          prepareHome: (home) => plugin.prepareHome(home),
+        });
+        if (proxy !== undefined) proxies.set(lease.id, proxy);
+        return lease;
+      } catch (error) {
+        await proxy?.close();
+        throw error;
+      }
     },
-    release: (lease, context) => leases.release(lease, context),
+    async release(lease, context) {
+      const proxy = proxies.get(lease.id);
+      proxies.delete(lease.id);
+      try {
+        await leases.release(lease, context);
+      } finally {
+        await proxy?.close();
+      }
+    },
     async record(lease: DeviceLease, context: ProviderRecordContext): Promise<ProviderRecording> {
       const calledAt = new Date().toISOString();
       const session = sessionRef(lease);
