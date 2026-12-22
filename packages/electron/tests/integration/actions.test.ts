@@ -7,6 +7,21 @@ import { dataUrl, launchApp, oneWindow, REFUSAL_WAIT, tempFolder } from './app.t
 const NOTE = { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('note') };
 
 describe('a tap', () => {
+  it('taps buttons inside forms with fields named after DOM members', async () => {
+    const names = ['getRootNode', 'hasAttribute', 'matches', 'parentElement', 'assignedSlot'];
+    const forms = names.map((name) => `<form>
+      <input type="hidden" name="${name}">
+      <button type="button" onclick="document.querySelector('output').textContent = this.textContent">${name}</button>
+    </form>`);
+    await using context = await launchApp(oneWindow(`${forms.join('')}<output></output>`));
+    await context.app.open();
+
+    for (const name of names) {
+      await context.screen.getByRole('button', name).tap();
+      await expect(context.screen.getByRole('status')).toHaveText(name);
+    }
+  });
+
   it('taps a button far down a page in a zoomed window', async () => {
     const page = '<body style="margin:0"><div style="height:30000px"></div><button style="height:12px" onclick="document.querySelector(\'output\').textContent = \'Tapped\'">Far</button><output></output></body>';
     await using context = await launchApp(`app.whenReady().then(() => new BrowserWindow({ show: false, width: 800, height: 600, webPreferences: { zoomFactor: 1.5 } }).loadURL(${JSON.stringify(dataUrl(page))}));`);

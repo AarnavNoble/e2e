@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { nodeOp } from '../../src/in-page/node-ops.ts';
 
-class FakeElement extends EventTarget {
-  constructor(readonly isConnected: boolean) {
+class FakeNode extends EventTarget {
+  constructor(private readonly connected: boolean) {
     super();
   }
+
+  get isConnected(): boolean {
+    return this.connected;
+  }
 }
+
+class FakeElement extends FakeNode {}
 
 class FakeInput extends FakeElement {
   readonly type = 'file';
@@ -20,7 +26,7 @@ class FakeDataTransfer {
 
 const NOTE = [{ name: 'note.txt', mimeType: 'text/plain', base64: btoa('note') }];
 
-const run: (node: FakeInput, name: 'setFiles' | 'clearFiles', args: readonly unknown[]) => void = new Function('Element', 'HTMLInputElement', 'DataTransfer', `return (${nodeOp.toString()})`)(FakeElement, FakeInput, FakeDataTransfer);
+const run: (node: FakeInput, name: 'setFiles' | 'clearFiles', args: readonly unknown[]) => void = new Function('Node', 'Element', 'HTMLInputElement', 'DataTransfer', `return (${nodeOp.toString()})`)(FakeNode, FakeElement, FakeInput, FakeDataTransfer);
 
 describe('setFiles', () => {
   it('refuses a named input when it is no longer in the document, gives it no files, and fires no change event', () => {
