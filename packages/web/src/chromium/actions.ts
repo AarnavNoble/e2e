@@ -275,12 +275,12 @@ async function tap(step: Step, action: ActionOf<'tap' | 'doubleTap' | 'secondary
   const clickCount = action.kind === 'doubleTap' ? 2 : taps;
   const { modifiers } = action;
   if (step.touchscreen && action.kind !== 'secondaryTap' && action.pointer !== 'mouse') return touchTapNode(step, clickCount, modifiers);
-  await clickNode(step, await actionableTarget(step, true), { clickCount, button: action.kind === 'secondaryTap' ? 'right' : 'left', modifiers });
+  await clickNode(step, await actionableTarget(step, true, { followFrame: true }), { clickCount, button: action.kind === 'secondaryTap' ? 'right' : 'left', modifiers });
 }
 
 async function primaryTap(step: Step, skip?: () => Promise<boolean>): Promise<void> {
   if (step.touchscreen) return touchTapNode(step, 1, undefined, skip);
-  const target = await actionableTarget(step, true);
+  const target = await actionableTarget(step, true, { followFrame: true });
   if (skip !== undefined && (await skip())) return;
   await clickNode(step, target, {}, skip);
 }
@@ -922,7 +922,7 @@ async function clickNode(step: Step, target: ActionableTarget, options: ClickOpt
         budget.check();
         await page.mouse.move(at.point.x, at.point.y, gesture(budget));
       }
-      let missed = await missedUnderPointer(step, at);
+      let missed = await missedUnderPointer(step, at, true, true);
       if (missed === undefined) {
         const guarded = await guardPress(step);
         const first = !budget.sent;
@@ -938,7 +938,7 @@ async function clickNode(step: Step, target: ActionableTarget, options: ClickOpt
         budget.withdraw();
       }
       if (step.deadline.expired()) throw notActionable(`the element cannot take the action: ${missed}`);
-      at = await actionableTarget(step, true);
+      at = await actionableTarget(step, true, { followFrame: true });
       if (skip !== undefined && (await skip())) return;
     }
   };
