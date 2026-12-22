@@ -120,6 +120,9 @@ const PAGES: Readonly<Record<string, string>> = {
     <iframe id="near" src="/rotated-clipped" style="position:absolute;left:150px;top:0;width:320px;height:280px;border:0"></iframe>
     <iframe id="far" src="OTHER_SITE/rotated-clipped" style="position:absolute;left:150px;top:300px;width:320px;height:280px;border:0"></iframe>
   </body>`,
+  '/perspective-card': `<!doctype html><body><div id="card" style="margin:180px 300px;width:380px;line-height:24px;transform:perspective(600px) rotateY(45deg) rotateZ(-10deg)" onclick="this.dataset.hit = event.target.textContent">
+    <div>Boarding pass</div><div>Seoul to Paris</div><div>Flight 52</div><div>Terminal 1</div><div>Gate 18</div><div>Seat 24A</div><div>Group 2</div><div>Boarding 09:00</div><div>Departure 09:30</div>
+  </div></body>`,
   '/upload': '<!doctype html><body><input id="u" type="file"></body>',
   '/reuse-upload': `<!doctype html><body><input id="u" type="file" multiple hidden><button id="all" onclick="const input = document.querySelector('#u'); input.click(); input.multiple = false">Import all</button></body>`,
   '/directory-upload': `<!doctype html><body><input id="d" type="file" webkitdirectory onchange="event.stopImmediatePropagation(); globalThis.imported = this.files[0].name"></body>`,
@@ -1572,6 +1575,32 @@ describe('CdpPage regressions on real Chromium', () => {
       const [button] = await nodesOn(own, frameNode(frame, role('button', 'Release')));
       await performOnNode(own, registry, button!.ref, { kind: 'tap' }, call());
       expect(await nodesOn(own, frameNode(frame, role('button', 'Clicked')))).toHaveLength(1);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('taps the middle of the drawn shape of a fully visible element under perspective, not of its box', async () => {
+    const own = await tab('/perspective-card');
+    try {
+      const [card] = await nodesOn(own, selectorNode('#card'));
+      await performOnNode(own, registry, card!.ref, { kind: 'tap' }, call());
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.querySelector("#card").dataset.hit')).toBe('Gate 18');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('checks a clipped checkbox through its label inside a rotated card', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `document.body.innerHTML = '<div style="margin:120px;transform:rotate(12deg)"><input id="terms" type="checkbox" style="clip-path:inset(50%)"><label for="terms" style="display:inline-block;padding:8px 16px">Accept terms</label></div>'`,
+      );
+      const [box] = await nodesOn(own, selectorNode('#terms'));
+      await performOnNode(own, registry, box!.ref, { kind: 'check' }, call(2_000));
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#terms').checked`)).toBe(true);
     } finally {
       await own.close();
     }

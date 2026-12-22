@@ -21,6 +21,7 @@ type ActionableProbe =
       readonly ok: true;
       readonly point: { readonly x: number; readonly y: number };
       readonly ownBox: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+      readonly turned?: { readonly width: number; readonly height: number };
     }
   | {
       readonly ok: false;
@@ -1477,7 +1478,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       modalState = undefined;
       const settledState = ops.checkEnabled(enabled);
       if (!settledState.ok) return { ok: false, reason: settledState.reason };
-      return aim(box);
+      const aimed = aim(box);
+      return aimed.ok && turned(live()) && drawingLabel(live()) === null ? { ...aimed, turned: { width: viewWidth(), height: viewHeight() } } : aimed;
     },
     aimWithin(left, top, right, bottom) {
       const box = ops.box();

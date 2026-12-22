@@ -151,16 +151,25 @@ export async function actionableTarget(
       : op(target, 'probeActionable', enabled, scroll, ...alignment);
     const probed = await beforeDeadline(target, check);
     if (probed === ENDED || target.call.signal.aborted) return reason;
+    if (!probed.ok && probed.final) throw notActionable(`the element cannot take the action: ${probed.reason}`);
     let checked: { readonly point: ViewportPoint; readonly ownBox: Box | null };
     if (probed.ok) {
       checked = probed;
+      if (probed.turned !== undefined && target.frameId === target.page.mainFrame) {
+        const aimed = await beforeDeadline(target, aimAtQuads(target, probed.turned));
+        if (aimed === ENDED || target.call.signal.aborted) return reason;
+        if (typeof aimed === 'string') {
+          covered = true;
+          return aimed;
+        }
+        if (aimed !== undefined) checked = aimed;
+      }
     } else {
-      if (probed.final) throw notActionable(`the element cannot take the action: ${probed.reason}`);
       covered = probed.covered === true;
       if (probed.turned === undefined) return probed.reason;
       const aimed = await beforeDeadline(target, aimAtQuads(target, probed.turned));
       if (aimed === ENDED || target.call.signal.aborted) return reason;
-      if (aimed === undefined) return probed.reason;
+      if (typeof aimed !== 'object') return probed.reason;
       covered = false;
       checked = aimed;
     }
@@ -239,12 +248,13 @@ async function aimInPageView(target: NodeTarget, local: ViewportPoint, placed: V
   return shown.hit ? { local: aimed.point, ownBox: aimed.ownBox, placed: shown } : undefined;
 }
 
-async function aimAtQuads(target: NodeTarget, view: { readonly width: number; readonly height: number }): Promise<{ readonly point: ViewportPoint; readonly ownBox: Box | null } | undefined> {
+async function aimAtQuads(target: NodeTarget, view: { readonly width: number; readonly height: number }): Promise<{ readonly point: ViewportPoint; readonly ownBox: Box | null } | string | undefined> {
   for (const quad of await target.page.contentQuads(target.frameId, target.registryId)) {
     const shown = clipToView(quad, view);
     if (polygonArea(shown) <= 0.99) continue;
     const point = hundredths({ x: shown.reduce((sum, { x }) => sum + x, 0) / shown.length, y: shown.reduce((sum, { y }) => sum + y, 0) / shown.length });
-    if (!(await op(target, 'hitTest', point.x, point.y)).ok) return undefined;
+    const hit = await op(target, 'hitTest', point.x, point.y);
+    if (!hit.ok) return hit.reason;
     return { point, ownBox: await op(target, 'box') };
   }
   return undefined;
