@@ -69,6 +69,13 @@ describe('context.clearCookies', () => {
     expect(await remaining()).toEqual(expected);
   });
 
+  it('clears a nameless cookie a filter matches along with the named ones', async () => {
+    await browser.setCookies([{ name: '', value: 'legacy-session', domain: '127.0.0.1', path: '/', httpOnly: true }]);
+    expect(await remaining()).toContain('=legacy-session');
+    await browser.clearCookies({ name: /^(?:|session)$/ });
+    expect(await remaining()).toEqual(['language=en', 'session-id=x']);
+  });
+
   it('clears every cookie without options and keeps page storage', async () => {
     await page.evaluate(() => {
       localStorage.setItem('preference', 'kept');

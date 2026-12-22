@@ -88,8 +88,8 @@ export async function clearCookies(root: Session, browserContextId: string | und
   if (selected.length === 0) return;
   await root.send('Storage.setCookies', {
     ...context,
-    cookies: selected.map(({ name, domain, path, secure, httpOnly, partitionKey }) => ({
-      name, domain, path, secure, httpOnly, value: '', expires: 1, ...(partitionKey === undefined ? {} : { partitionKey }),
+    cookies: selected.map(({ name, value, domain, path, secure, httpOnly, partitionKey }) => ({
+      name, value, domain, path, secure, httpOnly, expires: 1, ...(partitionKey === undefined ? {} : { partitionKey }),
     })),
   });
 }
