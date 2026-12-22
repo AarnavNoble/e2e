@@ -380,9 +380,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const tag = tagOf(el).toLowerCase();
     switch (tag) {
       case 'a':
+      case 'area':
         return hasAttribute.call(el, 'href') ? 'link' : null;
       case 'button':
         return 'button';
+      case 'datalist':
+        return 'listbox';
       case 'select':
         return hasAttribute.call(el, 'multiple') || (el as HTMLSelectElement).size > 1 ? 'listbox' : 'combobox';
       case 'textarea':
@@ -471,16 +474,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         return el === ownerDocOf(el).documentElement ? 'document' : null;
       case 'address':
         return null;
-      case 'area':
-        return hasAttribute.call(el, 'href') ? 'link' : null;
       case 'blockquote':
         return 'blockquote';
       case 'caption':
         return 'caption';
       case 'code':
         return 'code';
-      case 'datalist':
-        return 'listbox';
       case 'dd':
         return 'definition';
       case 'del':

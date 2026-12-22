@@ -767,6 +767,19 @@ describe('HTML-AAM implicit roles in Chromium role queries', () => {
     expect(await locateIds('button', 'Hidden Shown')).toEqual([]);
   });
 
+  it('reads an image-map area link and a datalist by their implicit roles on the located node, which toHaveRole compares', async () => {
+    const tab = await testPage(handle);
+    await tab.setContent(`
+      <img usemap="#plan" alt="Floor plan" width="20" height="10" src="${PIXEL}">
+      <map name="plan"><area shape="rect" coords="0,0,10,10" href="#room" alt="Room 1" data-testid="area"></map>
+      <input list="cities" aria-label="City"><datalist id="cities" data-testid="datalist"><option value="Paris"></option></datalist>
+    `);
+    const roleOf = async (value: string) =>
+      (await handle.locate({ kind: 'query', query: { kind: 'testId', value: { kind: 'string', value, exact: true } } }, op))[0]?.role;
+    expect(await roleOf('area')).toBe('link');
+    expect(await roleOf('datalist')).toBe('listbox');
+  });
+
   it('resolves reflected ariaLabelledByElements in role queries and raw role= selectors', async () => {
     const tab = await testPage(handle);
     await tab.setContent(`

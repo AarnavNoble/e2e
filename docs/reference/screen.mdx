@@ -130,7 +130,9 @@ The web engine derives the roles from HTML the way HTML-AAM does:
 - `<fieldset>` and `<details>` are `group`.
 - `<input type="number">` is `spinbutton`. `<input type="file">` is `button`.
 - `<select size="3">` is a `listbox`, like a `multiple` one. An
-  `<input list>` naming a `<datalist>` is a `combobox`.
+  `<input list>` naming a `<datalist>` is a `combobox`, and the `<datalist>`
+  is a `listbox`.
+- An image-map `<area href>` is a `link`.
 - A `<td>` of a `role="grid"` table is a `gridcell`.
 - `<thead>` and `<tbody>` are `rowgroup`.
 - `<th scope="row">` is `rowheader`. A scope-less `<th>` beside a data cell
