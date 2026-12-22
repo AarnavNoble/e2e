@@ -975,7 +975,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const readOnly = (at: Element): boolean =>
         elGetAttr(at, 'aria-readonly')?.toLowerCase() === 'true' &&
         readSemanticsFunction(at, { testIdAttribute: '', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' } }).states.readonly === true;
-      if (field?.readOnly === true || (field === undefined && (readOnly(element) || readOnly(editingHost(element))))) return { ok: false, reason: 'it is read-only' };
+      if (field?.readOnly === true || (field === undefined && readOnly(element))) return { ok: false, reason: 'it is read-only' };
       if (!visible(element)) return { ok: false, reason: 'it is not visible' };
       if (field === undefined && !isEditableEl(element)) return { ok: false, reason: 'Element is not an <input>, <textarea> or [contenteditable] element', final: true };
       return { ok: true };

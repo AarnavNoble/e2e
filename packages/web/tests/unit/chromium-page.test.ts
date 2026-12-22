@@ -2805,21 +2805,23 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('fills an editing host whose aria-readonly has no role to apply to, and refuses a read-only textbox or grid cell', async () => {
+  it('fills an editing host whose aria-readonly has no role to apply to and a writable cell in a read-only grid, and refuses a read-only textbox or grid cell', async () => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(
         own.mainFrame,
-        `document.body.innerHTML = '<div id="note" contenteditable="true" aria-readonly="true">Existing</div><div id="box" role="textbox" contenteditable="true" aria-readonly="true">Locked</div><table role="grid"><tr><td id="cell" contenteditable="true" aria-readonly="true">Fixed</td></tr></table>'`,
+        `document.body.innerHTML = '<div id="note" contenteditable="true" aria-readonly="true">Existing</div><div id="box" role="textbox" contenteditable="true" aria-readonly="true">Locked</div><table role="grid"><tr><td id="cell" contenteditable="true" aria-readonly="true">Fixed</td></tr></table><div role="grid" contenteditable="true" aria-readonly="true"><div role="row"><div role="gridcell" id="open" aria-readonly="false">Draft</div></div></div>'`,
       );
-      await performOnNode(own, registry, (await onlyNode(own, '#note')).ref, { kind: 'fill', value: 'Revised', sensitive: false }, call());
+      for (const selector of ['#note', '#open']) {
+        await performOnNode(own, registry, (await onlyNode(own, selector)).ref, { kind: 'fill', value: 'Revised', sensitive: false }, call());
+      }
       for (const selector of ['#box', '#cell']) {
         await expect(performOnNode(own, registry, (await onlyNode(own, selector)).ref, { kind: 'fill', value: 'Revised', sensitive: false }, call(300))).rejects.toMatchObject({
           code: 'NOT_ACTIONABLE',
           message: expect.stringContaining('read-only'),
         });
       }
-      expect(await own.evaluateMainWorld(own.mainFrame, `['#note', '#box', '#cell'].map((selector) => document.querySelector(selector).textContent)`)).toEqual(['Revised', 'Locked', 'Fixed']);
+      expect(await own.evaluateMainWorld(own.mainFrame, `['#note', '#open', '#box', '#cell'].map((selector) => document.querySelector(selector).textContent)`)).toEqual(['Revised', 'Revised', 'Locked', 'Fixed']);
     } finally {
       await own.close();
     }
