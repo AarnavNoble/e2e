@@ -617,6 +617,9 @@ replaces all tabs with one at `app.url` in the same browser context.
 routes, dialog handlers, and init scripts. `screen.navigate()` or
 `app.open()` then reopens the same `screen`. See [`app`](/reference/app).
 
+After a local Chromium crash, `app.open()` or `screen.navigate()` launches a
+fresh browser with empty cookies and browser storage.
+
 ```ts
 await app.open();
 await app.close();
