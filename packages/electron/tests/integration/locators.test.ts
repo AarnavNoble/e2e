@@ -120,7 +120,7 @@ describe('locators', () => {
     await expect(screen.locator('head > title')).toHaveText('Invoices');
     await expect(screen.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#123456');
     await expect(screen.getByTestId('amount')).toHaveCount(1);
-    await expect(screen.locator('#fallback')).toHaveAccessibleName('Redraw');
+    await expect(screen.locator('#fallback')).toHaveCount(1);
     await expect(screen.getByText('Invoices')).toHaveCount(0);
   });
 

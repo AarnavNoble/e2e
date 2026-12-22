@@ -145,6 +145,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     emptyState: boolean;
     widgetValue: boolean;
     contentNames: boolean;
+    hiddenNames: boolean;
   } =
     options.mode.kind === 'tree'
       ? {
@@ -160,6 +161,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           emptyState: false,
           widgetValue: false,
           contentNames: true,
+          hiddenNames: true,
         }
       : {
           attributes: null,
@@ -174,6 +176,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           emptyState: true,
           widgetValue: true,
           contentNames: false,
+          hiddenNames: false,
         };
 
   const memoized = <T,>(compute: (el: Element) => T): ((el: Element) => T) => {
@@ -1657,7 +1660,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const isOutOfAriaTree = memoizedUp((el) => parentOrHostOf(el), (el: Element): boolean => {
     const parent = parentElOf(el);
-    if (parent !== null && shadowRootOf(parent) !== null && assignedSlotOf(el) === null) return true;
+    if (parent !== null && shadowRootOf(parent) !== null && slotOf(el) === null) return true;
     const style = styleOf(el);
     if (style === undefined || style.display === 'none' || (getAttr(el, 'aria-hidden') ?? '').toLowerCase() === 'true') return true;
     const above = parentOrHostOf(el);
@@ -2233,7 +2236,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const content = secure ? '' : projectedText(el, style);
     const text = projection.textLimit === null ? content : content.slice(0, projection.textLimit);
 
-    let name = reportedName(el, accessibleName(el));
+    const accname = accessibleName(el);
+    let name = reportedName(el, accname !== null && !projection.hiddenNames && isHiddenForAria(el) ? '' : accname);
     if (projection.nameLimit !== null && name !== null) name = name.slice(0, projection.nameLimit);
     const labels = labelsOf(el);
     const isDocumentRoot = projection.documentRoot && tag === 'html';

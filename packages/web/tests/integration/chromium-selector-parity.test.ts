@@ -293,6 +293,17 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=button[name="Open Snap"]', ['fig-owns-btn']);
   });
 
+  it('reads a located element hidden from the accessibility tree with the empty name Playwright reads', async () => {
+    await setBoth(`
+      <header aria-hidden="true"><button data-testid="menu" aria-label="Open menu">=</button></header>
+      <div hidden><button data-testid="later" aria-label="Archive">A</button></div>
+    `);
+    const nameOf = async (value: string) =>
+      (await handle.locate({ kind: 'query', query: { kind: 'testId', value: { kind: 'string', value, exact: true } } }, op)).map((node) => node.name ?? '');
+    expect(await nameOf('menu')).toEqual(['']);
+    expect(await nameOf('later')).toEqual(['']);
+  });
+
   it('reads a located status, alert, or list item by its accessible name, which its text does not give, though the tree shows the text', async () => {
     await setBoth(`
       <output data-testid="saved">Changes saved.</output>

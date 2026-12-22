@@ -64,7 +64,7 @@ describe('an exact label query composed as a has filter', () => {
   });
 
   it('keeps the exact predicate: one row for the exact label, two for the substring, as standalone', async () => {
-    expect((await locate(byLabel('Name', true))).map((node) => node.name)).toEqual(['Name', 'Name']);
+    expect((await locate(byLabel('Name', true))).map((node) => node.name)).toEqual(['Name', '']);
     expect(await testIds(rowsWith(byLabel('Name', true)))).toEqual(['row-name', 'row-name-hidden']);
     expect(await testIds(rowsWith(byLabel('Name', false)))).toEqual(['row-last-name', 'row-name', 'row-name-hidden']);
     expect(await testIds(rowsWith(byLabel('Last Name', true)))).toEqual(['row-last-name']);

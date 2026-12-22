@@ -375,8 +375,8 @@ describe('the tree walk through hidden content', () => {
 describe('a read of content the page skips', () => {
   it('lays out content-visibility: auto rows and closed details bodies once, not once for each element read', async () => {
     const rows = Array.from({ length: 60 }, (_, index) => `
-      <div style="content-visibility:auto;contain-intrinsic-size:auto 40px"><button>Act ${String(index)}</button></div>
-      <details><summary>More ${String(index)}</summary><p>Body <button>Inner ${String(index)}</button></p></details>
+      <div style="content-visibility:auto;contain-intrinsic-size:auto 40px"><button data-testid="act-${String(index)}">Act ${String(index)}</button></div>
+      <details><summary>More ${String(index)}</summary><p>Body <button data-testid="inner-${String(index)}">Inner ${String(index)}</button></p></details>
     `).join('');
     await page.setContent(`<div style="height:3000px"></div>${rows}`);
     const cdp = await page.context().newCDPSession(page);
@@ -391,8 +391,8 @@ describe('a read of content the page skips', () => {
     const after = await layouts();
     await cdp.detach();
     const buttons = nodes.filter((node) => node.role === 'button');
-    expect(buttons.map((node) => [node.name, node.states.hidden])).toContainEqual(['Act 59', false]);
-    expect(buttons.map((node) => [node.name, node.states.hidden])).toContainEqual(['Inner 59', true]);
+    expect(buttons.map((node) => [node.testId, node.states.hidden])).toContainEqual(['act-59', false]);
+    expect(buttons.map((node) => [node.testId, node.states.hidden])).toContainEqual(['inner-59', true]);
     expect(after - before).toBeLessThan(10);
   });
 
