@@ -126,6 +126,8 @@ const PAGES: Readonly<Record<string, string>> = {
     document.body.append(document.adoptNode(parsed.getElementById('host')));
   </script></body></html>`,
   '/disables-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.disabled = true">Save</button><script>globalThis.taps = 0;</script></body>`,
+  '/flees-pointer': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.style.marginLeft = this.style.marginLeft === '' ? '300px' : ''">Save</button><button onclick="globalThis.taps += 1">Other</button><script>globalThis.taps = 0;</script></body>`,
+  '/checks-on-hover': `<!doctype html><body><input id="box" type="checkbox" aria-label="Agree" onpointerenter="this.checked = true; this.style.marginLeft = '300px'"></body>`,
   '/tracks-pointer': `<!doctype html><body><div id="board" style="width:300px;height:200px">Board</div><script>
     let last = null;
     board.addEventListener('mousemove', (event) => { last = [event.offsetX, event.offsetY]; });
@@ -847,13 +849,23 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('presses nothing on a button that disables itself as the pointer enters', async () => {
-    const own = await tab('/disables-on-hover');
+  it.each(['/disables-on-hover', '/flees-pointer'])('presses nothing on a button that keeps refusing the pointer as it enters (%s)', async (route) => {
+    const own = await tab(route);
     try {
       const [button] = await nodesOn(own, role('button', 'Save'));
-      await expect(performOnNode(own, registry, button!.ref, { kind: 'tap' }, call())).rejects.toMatchObject({ code: 'NODE_STALE' });
+      await expect(performOnNode(own, registry, button!.ref, { kind: 'tap' }, call(1_000))).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
       expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps')).toBe(0);
       expect(own.mouse.pressed()).toEqual([]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('leaves a checkbox checked that the app checked as it moved away from the pointer', async () => {
+    const own = await tab('/checks-on-hover');
+    try {
+      await performOnNode(own, registry, (await onlyNode(own, '#box')).ref, { kind: 'check' }, call(2_000));
+      expect(await own.evaluateMainWorld<boolean>(own.mainFrame, 'document.querySelector("#box").checked')).toBe(true);
     } finally {
       await own.close();
     }
@@ -922,16 +934,16 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('presses nothing on the row a re-sort moved under a pointer that rests on the point', async () => {
+  it('presses the row a re-sort moved away from a pointer that rests on the point, not the row moved under it', async () => {
     const own = await tab('/resorts');
     const hits = (): Promise<string[]> => own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.hits');
     try {
       await performOnNode(own, registry, (await onlyNode(own, 'button >> nth=0')).ref, { kind: 'tap' }, call());
       const [arsenal] = await nodesOn(own, role('button', 'Bet Arsenal'));
       await own.evaluateMainWorld(own.mainFrame, 'globalThis.armed = true');
-      await expect(performOnNode(own, registry, arsenal!.ref, { kind: 'tap' }, call())).rejects.toMatchObject({ code: 'NODE_STALE' });
+      await performOnNode(own, registry, arsenal!.ref, { kind: 'tap' }, call());
       expect(await own.evaluateMainWorld<boolean>(own.mainFrame, 'globalThis.armed')).toBe(false);
-      expect(await hits()).toEqual(['Bet Arsenal']);
+      expect(await hits()).toEqual(['Bet Arsenal', 'Bet Arsenal']);
     } finally {
       await own.close();
     }

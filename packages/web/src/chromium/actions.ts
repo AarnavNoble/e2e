@@ -29,7 +29,7 @@ import {
   type ViewportPoint,
   withTimeout,
 } from '@e2e-dev/core/engine';
-import { actionableTarget, beforeDeadline, confirmUnderPointer, ENDED, op, requireEditableFocus, RETRY_ALIGNS, toPage, waitFrames, waitReady, whole, type ActionableTarget, type Box, type NodeTarget } from './actionability.ts';
+import { actionableTarget, beforeDeadline, confirmUnderPointer, ENDED, missedUnderPointer, op, requireEditableFocus, RETRY_ALIGNS, toPage, waitFrames, waitReady, whole, type ActionableTarget, type Box, type NodeTarget } from './actionability.ts';
 import type { Session } from './cdp/connection.ts';
 import type { MouseButton } from './cdp/input.ts';
 import { classifyCdpActionError, classifyCdpInputError, isDisconnectedError, isPreMutationDetached, isStaleProtocolError, lostFocus, notActionable, stale } from './errors.ts';
@@ -279,7 +279,7 @@ async function primaryTap(step: Step, skip?: () => Promise<boolean>): Promise<vo
   if (step.touchscreen) return touchTapNode(step, 1, undefined, skip);
   const target = await actionableTarget(step, true);
   if (skip !== undefined && (await skip())) return;
-  await clickNode(step, target, {});
+  await clickNode(step, target, {}, skip);
 }
 
 async function focus(step: Step): Promise<void> {
@@ -887,17 +887,23 @@ async function click(page: CdpPage, budget: CallBudget, at: ViewportPoint, optio
   ));
 }
 
-async function clickNode(step: Step, target: ActionableTarget, options: ClickOptions): Promise<void> {
+async function clickNode(step: Step, target: ActionableTarget, options: ClickOptions, skip?: () => Promise<boolean>): Promise<void> {
   const { page, budget } = step;
-  const { point } = target;
   const { modifiers } = options;
   const run = async (): Promise<void> => {
-    if (!page.mouse.isAt(point.x, point.y)) {
-      budget.check();
-      await page.mouse.move(point.x, point.y, gesture(budget));
+    let at = target;
+    for (;;) {
+      if (!page.mouse.isAt(at.point.x, at.point.y)) {
+        budget.check();
+        await page.mouse.move(at.point.x, at.point.y, gesture(budget));
+      }
+      const missed = await missedUnderPointer(step, at);
+      if (missed === undefined) break;
+      if (step.deadline.expired()) throw notActionable(`the element cannot take the action: ${missed}`);
+      at = await actionableTarget(step, true);
+      if (skip !== undefined && (await skip())) return;
     }
-    await confirmUnderPointer(step, target);
-    await click(page, budget, point, { ...options, modifiers: [] });
+    await click(page, budget, at.point, { ...options, modifiers: [] });
   };
   if (modifiers === undefined) return run();
   await page.keyboard.withModifiers(modifiers, gesture(budget), run, true);

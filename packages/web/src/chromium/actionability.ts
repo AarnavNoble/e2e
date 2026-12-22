@@ -256,18 +256,22 @@ function polygonArea(polygon: readonly ViewportPoint[]): number {
 }
 
 export async function confirmUnderPointer(target: NodeTarget, found: ActionableTarget, enabled = true): Promise<void> {
+  const missed = await missedUnderPointer(target, found, enabled);
+  if (missed !== undefined) throw stale(missed);
+}
+
+export async function missedUnderPointer(target: NodeTarget, found: ActionableTarget, enabled = true): Promise<string | undefined> {
   if (target.frameId === target.page.mainFrame) {
     const pressable = await target.page.checkPressable(target.frameId, target.registryId, found.point.x, found.point.y, enabled);
-    if (!pressable.ok) throw stale(`the element moved, was covered, or stopped taking the action as the pointer reached it: ${pressable.reason}`);
-    return;
+    return pressable.ok ? undefined : `the element moved, was covered, or stopped taking the action as the pointer reached it: ${pressable.reason}`;
   }
   const placed = await toPage(target.page, target.frameId, found.local);
   const now = whole(placed.point);
-  if (!placed.hit || now.x !== found.point.x || now.y !== found.point.y) throw stale('the frame the element is in moved or was covered as the pointer reached it');
+  if (!placed.hit || now.x !== found.point.x || now.y !== found.point.y) return 'the frame the element is in moved or was covered as the pointer reached it';
   const localX = found.local.x + (found.point.x - placed.point.x);
   const localY = found.local.y + (found.point.y - placed.point.y);
   const pressable = await target.page.checkPressable(target.frameId, target.registryId, localX, localY, enabled);
-  if (!pressable.ok) throw stale(`the element moved, was covered, or stopped taking the action as the pointer reached it: ${pressable.reason}`);
+  return pressable.ok ? undefined : `the element moved, was covered, or stopped taking the action as the pointer reached it: ${pressable.reason}`;
 }
 
 const FOCUSED = `function () {
