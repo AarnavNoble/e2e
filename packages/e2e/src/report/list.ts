@@ -31,7 +31,6 @@ import {
   formatClock,
   formatTime,
   modelsText,
-  noticeLine,
   notSavedCount,
   padTitle,
   rule,
@@ -70,6 +69,7 @@ const F_RIGHT = '→';
 const BADGE_PADDING = '      ';
 const TEST_INDENT = '   ';
 const STEP_INDENT = '     ';
+const SETUP_TITLE_WIDTH = 7;
 const BADGE_COLORS = ['bgYellowBright', 'bgCyanBright', 'bgGreenBright', 'bgMagentaBright'] as const;
 
 const ERROR_GLANCE_INDENT = 7;
@@ -285,7 +285,10 @@ export class ListReporter {
   private readonly live: boolean;
   private stepping = false;
   private waiting: RunEventOf<'paused'> | undefined;
-  private readonly printPause = pauseLinePrinter((line) => this.print(line));
+  private readonly printPause = pauseLinePrinter((line) => {
+    this.beginTestSection();
+    this.print(line);
+  });
   private readonly failures: Failure[] = [];
   private readonly skippedFailures: Failure[] = [];
   private readonly leftOut: { readonly testId: string; readonly skip: SkipInfo | undefined }[] = [];
@@ -297,6 +300,7 @@ export class ListReporter {
   private interrupted = false;
   private readonly inFlight = new Map<string, { readonly step: SetupStep; readonly verb: string; readonly subject: string; readonly startedMs: number; narrated: boolean }>();
   private startupMs = 0;
+  private section: 'idle' | 'setup' | 'tests' = 'idle';
   private readonly runUsage = emptyUsage();
   private readonly runModels: ModelTally = new Map();
   private readonly runCache = emptyCacheTally();
@@ -331,10 +335,7 @@ export class ListReporter {
         this.collected(event);
         break;
       case 'notice':
-        for (const running of this.inFlight.values()) {
-          if (narrates(event.source, running.step)) running.narrated = true;
-        }
-        this.print(`${this.pc.dim('ℹ')} ${bounded(noticeLine(event))}`);
+        this.notice(event);
         break;
       case 'setup':
         this.setupStep(event);
@@ -410,7 +411,17 @@ export class ListReporter {
     this.window.redraw();
   }
 
+  private recordSetupOutput(): void {
+    if (this.section === 'idle') this.section = 'setup';
+  }
+
+  private beginTestSection(): void {
+    if (this.section === 'setup') this.print('');
+    this.section = 'tests';
+  }
+
   private testOutput(event: Extract<RunEventOf<'output'>, { target: string }>): void {
+    if (event.text !== '') this.beginTestSection();
     if (this.progress?.show !== undefined) {
       this.progress.show(event.stream, event.text);
       return;
@@ -539,7 +550,7 @@ export class ListReporter {
 
   private setupStep(event: RunEventOf<'setup'>): void {
     const { pc } = this;
-    const { verb, subject, done } = setupWording(event.step);
+    const { rowSubject, verb, subject, done } = setupWording(event.step);
     const key = JSON.stringify(event.step.kind === 'service' ? { kind: event.step.kind, label: event.step.label } : event.step);
     if (event.state === 'started') {
       this.inFlight.set(key, { step: event.step, verb, subject, startedMs: Date.now(), narrated: false });
@@ -550,15 +561,35 @@ export class ListReporter {
     this.inFlight.delete(key);
     const process = event.step.kind === 'service';
     if (process) this.startupMs += event.durationMs;
-    if (!process && !narrated) {
+    if (!process && !narrated && event.outcome === undefined) {
       this.window.redraw();
       return;
     }
+    const heading = setupHeading(event.step.kind, pc.dim);
+    this.recordSetupOutput();
     if (event.outcome !== undefined) {
-      this.print(` ${pc.yellow(F_CROSS)} ${subject} ${pc.yellow(`${STATUS_WORD[event.outcome]} ${formatTime(event.durationMs)}`)}`);
+      this.print(`${heading}${pc.yellow(F_CROSS)} ${rowSubject}  ${pc.yellow(`${STATUS_WORD[event.outcome]} ${formatTime(event.durationMs)}`)}`);
       return;
     }
-    this.print(` ${pc.green(F_CHECK)} ${subject} ${pc.dim(`${done} ${formatTime(event.durationMs)}`)}`);
+    this.print(`${heading}${rowSubject}  ${pc.dim(`${done} ${formatTime(event.durationMs)}`)}`);
+  }
+
+  private notice(event: RunEventOf<'notice'>): void {
+    const { pc } = this;
+    const { source, level } = event;
+    for (const running of this.inFlight.values()) {
+      if (narrates(source, running.step)) running.narrated = true;
+    }
+    const name = source.kind === 'service' || source.kind === 'filter' ? source.name : undefined;
+    const subject = name === undefined ? '' : `${bounded(name)}  `;
+    const message = bounded(event.message);
+    this.recordSetupOutput();
+    if (level === 'warning') {
+      this.print(`${setupHeading('warn', pc.yellow)}${subject}${pc.yellow(message)}`);
+      return;
+    }
+    const label = source.kind === 'worker' || source.kind === 'run' ? 'info' : source.kind;
+    this.print(`${setupHeading(label, pc.dim)}${subject}${name === undefined ? message : pc.dim(message)}`);
   }
 
   private runInterrupted(event: RunEventOf<'run-interrupted'>): void {
@@ -584,6 +615,7 @@ export class ListReporter {
     const key = pairKey(event.testId, event.agent, event.target, event.repeat);
     const group = this.group(event.file, event.target);
     const title = this.titledAs(event.title, event.agent, event.repeat);
+    if (this.progress !== undefined && this.painted && this.section === 'idle') this.section = 'tests';
     this.progress?.started?.(this.named(group, title));
     this.pairs.set(key, {
       group,
@@ -661,6 +693,7 @@ export class ListReporter {
         if (this.live || !printsAtEnd(kind)) {
           this.window.redraw();
         } else if (this.explore === undefined && this.progress === undefined) {
+          this.beginTestSection();
           const context = [running.title, ...step.groups.map((title) => fitLabel(title)), ''].map((name) => this.pc.dim(name)).join(this.separator);
           this.print(`${TEST_INDENT}${stepLine(this.pc, step, { context })}`);
         }
@@ -708,6 +741,7 @@ export class ListReporter {
     const title = this.titledAs(result.test.titlePath.join(' > '), result.agent, result.repeat);
     const declared = projectSource(this.projectRoot, result.test.source, result.test.file);
     const declaredLine = declared?.file === result.test.file ? declared.line : undefined;
+    if (this.progress !== undefined && !this.painted) this.beginTestSection();
     const row = this.progress?.finished(result.status, this.named(group, title));
     if (row !== undefined && !this.painted) this.print(row);
     if (cleanupErrors.length > 0) {
@@ -797,6 +831,7 @@ export class ListReporter {
     ];
     if (durationMs > 0) parts.push(pc.dim(formatTime(durationMs)));
     if (ai !== undefined) parts.push(pc.dim(ai));
+    this.beginTestSection();
     this.print(parts.join(' '));
     const verbose =
       counts.failed > 0 ||
@@ -812,6 +847,7 @@ export class ListReporter {
   }
 
   private printTestRows(line: TestLine, context = ''): void {
+    this.beginTestSection();
     for (const rendered of this.testLine(line, context)) this.print(rendered);
     for (const step of line.steps) this.print(`${STEP_INDENT}${stepLine(this.pc, step, { depth: step.groups.length })}`);
     for (const replay of line.replays) this.print(`${STEP_INDENT}${replayLine(this.pc, replay)}`);
@@ -951,7 +987,10 @@ export class ListReporter {
   }
 
   private renderWindow(room: number): readonly string[] {
-    if (this.progress !== undefined) return this.progress.rows?.() ?? [];
+    if (this.progress !== undefined) {
+      const rows = this.progress.rows?.() ?? [];
+      return rows.length > 0 && this.section === 'setup' ? ['', ...rows] : rows;
+    }
     const running = [...this.pairs.values()].filter((test) => test.executing);
     if (this.explore !== undefined) {
       const events = running[0] === undefined ? undefined : currentStep(running[0])?.events;
@@ -979,6 +1018,7 @@ export class ListReporter {
     if (progress.phase === 'started') {
       this.explore = new ExploreView(this.pc, progress);
       if (!this.live && this.progress === undefined) {
+        this.beginTestSection();
         this.print(this.explore.header(this.exploreBadge(), 'Exploring'));
       }
       this.window.redraw();
@@ -1040,6 +1080,7 @@ export class ListReporter {
   private recordFailure(failure: Failure): void {
     this.failures.push(failure);
     if (this.progress?.failureTiming !== 'immediate') return;
+    this.section = 'tests';
     this.print('');
     this.printFailure(failure, undefined);
     this.print('');
@@ -1189,19 +1230,24 @@ function narrates(source: NoticeSource, step: SetupStep): boolean {
   }
 }
 
-function setupWording(step: SetupStep): { verb: string; subject: string; done: string } {
+function setupHeading(label: string, style: (text: string) => string): string {
+  return ` ${style(`${label.padEnd(SETUP_TITLE_WIDTH)} `)}`;
+}
+
+function setupWording(step: SetupStep): { rowSubject: string; verb: string; subject: string; done: string } {
   switch (step.kind) {
     case 'collect':
-      return { verb: 'collecting', subject: 'tests', done: 'collected' };
+      return { rowSubject: 'tests', verb: 'collecting', subject: 'tests', done: 'collected' };
     case 'filter':
-      return { verb: 'running', subject: `filter "${bounded(step.name)}"`, done: 'done' };
+      return { rowSubject: bounded(step.name), verb: 'running', subject: `filter "${bounded(step.name)}"`, done: 'done' };
     case 'prepare':
       return {
+        rowSubject: `${bounded(step.engine)} for ${bounded(step.target)}`,
         verb: 'preparing',
         subject: `${bounded(step.engine)} engine for target "${bounded(step.target)}"`,
         done: 'prepared',
       };
     case 'service':
-      return { verb: 'starting', subject: bounded(step.label), done: 'ready' };
+      return { rowSubject: bounded(step.name), verb: 'starting', subject: bounded(step.label), done: 'ready' };
   }
 }

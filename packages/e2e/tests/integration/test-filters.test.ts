@@ -746,7 +746,7 @@ describe('interrupting a filter that ignores its signal', () => {
       expect(stdout).toContain(`diff line 19999 ${'x'.repeat(40)}`);
       expect(stdout).toContain('interrupted while running filter "slow"');
       expect(stdout.trimEnd().split('\n').at(-1)).toMatch(/Report\s+\(not written\)/);
-      expect(stdout + stderr).not.toContain('warning: slow');
+      expect(stdout + stderr).not.toContain('warn    slow');
       expect(existsSync(path.join(project.dir, '.e2e', 'report.json'))).toBe(false);
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');

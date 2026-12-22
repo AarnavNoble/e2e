@@ -4700,7 +4700,7 @@ export default defineConfig({
 
     const cli = spawnSync(process.execPath, [CLI, 'run', '--target', 'local'], { cwd: project.dir, env, encoding: 'utf8', timeout: 60_000 });
     expect(cli.status).toBe(0);
-    expect(cli.stdout).toContain(`service "seed": ${expected}`);
+    expect(cli.stdout).toContain(` service seed  ${expected}\n`);
     expect(cli.stdout + cli.stderr).not.toContain('tok-svc-7731');
     expect(cli.stdout + cli.stderr).not.toContain('pw-basic-4821');
   });

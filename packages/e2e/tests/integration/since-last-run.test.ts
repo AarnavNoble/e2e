@@ -581,7 +581,7 @@ describe('--since-last-run', () => {
 
     const second = cli(project, ['run', '--since-last-run', '--reporter', 'list']);
     expect(second.exitCode).toBe(0);
-    expect(second.output).toContain('since-last-run: left out all 3 tests');
+    expect(second.output).toContain(' filter  since-last-run  left out all 3 tests');
 
     edit(project, 'src/app.ts', 'export const version = 2;\n');
     const listed = cli(project, ['list', '--since-last-run']);

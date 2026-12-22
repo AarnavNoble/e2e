@@ -2,24 +2,25 @@
  RUN  e2e v<version> /project
       run run-1 · targets: chromium
 
-ℹ Downloading missing Playwright browsers (first run): chromium...
+ prepare Downloading missing Playwright browsers (first run): chromium...
+ prepare playwright for chromium  prepared 13.20s
 ┄┄┄ frame: before the plan, no clock ┄┄┄
 
-⋮ 20 blank rows
+⋮ 19 blank rows
  Test Files  no test files
       Tests  no tests executed
 ┄┄┄
 ┄┄┄ frame: a setup step in flight ┄┄┄
 
  ❯ starting service "compose" 880ms
-⋮ 19 blank rows
+⋮ 18 blank rows
  Test Files  no test files
       Tests  no tests executed
 ┄┄┄
- ✓ service "compose" ready 900ms
+ service compose  ready 900ms
 ┄┄┄ frame: the plan ┄┄┄
 
-⋮ 17 blank rows
+⋮ 16 blank rows
  Test Files  0 passed (3)
       Tests  0 passed (4)
    Start at  10:00:00
@@ -33,7 +34,7 @@
        ↳ agent.act "pay"
          ✢ Acting
    └── refunds 940ms
-⋮ 11 blank rows
+⋮ 10 blank rows
  Test Files  0 passed (3)
       Tests  0 passed (4)
    Start at  10:00:00
@@ -48,7 +49,7 @@
          › tap button "Pay" (27ms)
          ✢ Observing
    └── refunds 1.00s
-⋮ 10 blank rows
+⋮ 9 blank rows
  Test Files  0 passed (3)
       Tests  0 passed (4)
    Start at  10:00:00
@@ -64,7 +65,7 @@
          • Thinking (1.20s) (1.1k tokens)
          ✢ Thinking
    └── refunds 1.00s
-⋮ 9 blank rows
+⋮ 8 blank rows
  Test Files  0 passed (3)
       Tests  0 passed (4)
    Start at  10:00:00
@@ -81,7 +82,7 @@
          • Thinking (9.00s) (↑6 ↓127) · The modal blocks checkout. Closing it…
          ✢ Thinking
    └── refunds 1.00s
-⋮ 8 blank rows
+⋮ 7 blank rows
  Test Files  0 passed (3)
       Tests  0 passed (4)
    Start at  10:00:00
@@ -99,7 +100,7 @@
          › tap button "Confirm" (31ms)
          ✢ Replaying
    └── refunds 1.00s
-⋮ 7 blank rows
+⋮ 6 blank rows
  Test Files  0 passed (3)
       Tests  0 passed (4)
    Start at  10:00:00
@@ -117,7 +118,7 @@
          › tap button "Confirm" (31ms)
          ✢ Thinking
    └── refunds 1.00s
-⋮ 7 blank rows
+⋮ 6 blank rows
  Test Files  0 passed (3)
       Tests  0 passed (4)
    Start at  10:00:00
@@ -131,12 +132,13 @@
        ✓ agent.act "pay" 30.00s · 2 model calls
    └── refunds 1.00s
        ↳ locator.tap "Refund"
-⋮ 11 blank rows
+⋮ 10 blank rows
  Test Files  0 passed (3)
       Tests  0 passed (4)
    Start at  10:00:00
    Duration  1.00s (startup 900ms)
 ┄┄┄
+
  ✓ |chromium| tests/checkout.e2e.ts (2 tests) 240ms
    ✓ pays 120ms
      ✓ agent.act "add to cart" 4.20s · 3 model calls
