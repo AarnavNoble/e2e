@@ -95,7 +95,7 @@ Liga o modo CI:
 - O padrão de `retries` é 1, e o de `workers` também é 1.
 - O padrão de `cache` é `read-only`.
 - Um teste focado resulta em `ONLY_IN_CI`.
-- `reuseExisting` em um comando de app é ignorado.
+- `reuseExisting` em um serviço `server()` é ignorado.
 
 ### Cache de replay
 
@@ -233,11 +233,11 @@ e encerra sessões de simulador. Veja [Expo Simulators](/integrations/eas).
 
 ## O que os processos do app herdam
 
-Um `command` de app recebe `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`,
-`SystemRoot` e `COMSPEC`, mais as variáveis que correspondem a
-`command.inheritEnv` e o que `command.env` definir.
+Um processo de [`server()`](/reference/config#server) recebe `PATH`, `HOME`,
+`TMPDIR`, `TMP`, `TEMP`, `SystemRoot` e `COMSPEC`, mais as variáveis que
+correspondem ao `inheritEnv` dele e o que o `env` dele definir.
 
 Quem lê `APP_URL` é a estrutura web genérica que o e2e cria, não o runner.
 Quando o `e2e init` consegue iniciar um app Next.js ou Vite detectado, ele
-escreve um `app.url` literal em vez disso. Se o servidor de desenvolvimento
-precisar de `APP_URL`, passe-a por `command.env`.
+escreve, em vez disso, um serviço `app` do tipo `server()`. Se o servidor de
+desenvolvimento precisar de `APP_URL`, passe-a pelo `env` do serviço.

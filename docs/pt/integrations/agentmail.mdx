@@ -43,7 +43,7 @@ Em seguida, registramos a chave de API com `registerProviderKey` para que o
 e2e a oculte dos relatórios, dos traces e da entrada do modelo:
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { registerProviderKey } from 'e2e/agent';
 import { web } from '@e2e-dev/web';
 
@@ -51,26 +51,20 @@ registerProviderKey('agentmail', process.env.AGENTMAIL_API_KEY);
 
 export default defineConfig({
   projectId: 'dev.example.signup',
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: { PORT: '{port}' },
-        },
-      },
-    },
-  ],
+  services: {
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      env: ({ port }) => ({ PORT: String(port) }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
 O nosso app continua enviando o e-mail pelo próprio provedor. Se o app lê do
 ambiente a chave desse provedor, passamos a chave para o app com
-[`inheritEnv`](/reference/config#command) em `app.command` e também a
+[`inheritEnv`](/reference/config#server) no `server()` do app e também a
 registramos com `registerProviderKey`.
 
 ## Crie uma caixa de entrada e leia o e-mail

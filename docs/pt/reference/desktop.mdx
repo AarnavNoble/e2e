@@ -30,7 +30,7 @@ import type { E2EConfig } from 'e2e';
 import { desktop } from '@e2e-dev/desktop';
 
 export default {
-  targets: [{ name: 'mac', engine: desktop(), app: { appPath: 'build/MyApp.app' } }],
+  targets: [{ name: 'mac', engine: desktop({ app: { appPath: 'build/MyApp.app' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -54,11 +54,11 @@ test('opens settings in its own window', async ({ app, context, screen }) => {
 
 ### Opções
 
-`desktop(options)` define como a engine controla o app. O próprio app é o
-`app` do alvo; veja [O app em teste](#the-app-under-test).
+`desktop(options)` recebe o app em teste em `app` e define como a engine
+controla esse app; veja [O app em teste](#the-app-under-test).
 
 ```ts
-desktop({ physicalInput: true, maxDepth: 32 });
+desktop({ app: { bundleId: 'com.example.app' }, physicalInput: true, maxDepth: 32 });
 ```
 
 Todo valor opcional também aceita `undefined`, então um valor de `process.env`
@@ -80,6 +80,7 @@ definido: uma string no lugar de um booleano ou de um número é
 
 | Opção | Tipo | Padrão |
 | --- | --- | --- |
+| [`app`](#the-app-under-test) | `{ bundleId?, appPath?, launchArguments? }` | obrigatório |
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
 | [`physicalInput`](#physicalinput) | `boolean` | `false` |
 | [`settle`](#settle) | `number \| false` | `150` |
@@ -152,8 +153,7 @@ readonly attach?: boolean | undefined;
 
 ```json title="open_session"
 {
-  "engine": { "package": "@e2e-dev/desktop", "options": { "attach": true } },
-  "app": { "bundleId": "com.apple.Notes" }
+  "engine": { "package": "@e2e-dev/desktop", "options": { "attach": true, "app": { "bundleId": "com.apple.Notes" } } }
 }
 ```
 
@@ -195,16 +195,16 @@ documentos, como em qualquer tela que o agente observa. Veja
 
 #### O app em teste
 
-O app é o `app` do alvo, documentado na seção
-[O app em teste](/reference/config#the-app-under-test).
+`desktop({ app })` recebe o app, com os campos documentados na seção
+[O app em teste](/reference/config#the-app-under-test). É preciso definir
+`app.bundleId` ou `app.appPath`.
 
 ```ts title="e2e.config.ts"
 export default {
   targets: [
     {
       name: 'mac',
-      engine: desktop(),
-      app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } },
+      engine: desktop({ app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } } }),
     },
   ],
 } satisfies E2EConfig;
@@ -310,7 +310,6 @@ argumento de inicialização.
 | `keyboard` | `type` e `press` no que estiver em foco. [`screen.keyboard`](/reference/screen#keyboard) torna a janela dessa tela a key window do app primeiro. Veja [Teclas](#keys). |
 | `screens` | Cada janela é uma [tela do `context` do teste](/reference/context): `context.screens()` e `context.waitForScreen()`, e em cada tela `title`, `isClosed`, `isActive`, `activate` e `close`. O desktop não tem `newScreen` e roda só um app por teste. Para [abrir outro cliente](/reference/context#launch), indique um alvo diferente. |
 | `locate` | Toda consulta de `screen`, exceto `getByPlaceholder`. |
-| `validate` | Veja [O app em teste](#the-app-under-test). |
 | `openApp`, `closeApp` | `app.open()` inicia o app ou o traz para a frente. `app.open({ restart: true })` reinicia o app. `app.close()` encerra o app. `screen.navigate()` e `screen.back()` rejeitam com `UNSUPPORTED_CAPABILITY`. |
 | `artifacts` | Capturas de tela, com campos de senha pintados de preto. Sem vídeo: um modo de `video` definido no alvo ou em um teste faz a tentativa falhar com `UNSUPPORTED_CAPABILITY`. |
 | `storage` | Não declarado. Uma sessão de `test.setup` é recusada quando os testes são coletados, já que a engine não salva estado. |

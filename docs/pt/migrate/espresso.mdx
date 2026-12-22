@@ -12,7 +12,7 @@ export const migrationPrompt = `Migre os testes Android do Espresso deste projet
 3. Os testes do e2e rodam no Node, em TypeScript por padrão ou em JavaScript. Crie o projeto de testes em uma pasta \`e2e/\` ao lado do projeto Android.
 4. Para uma configuração nova, rode \`npx e2e init --yes --gateway <id> --engine mobile\` no projeto de testes (ou o equivalente em pnpm ou bun). Escolha o \`<id>\` entre os listados em \`e2e init --help\`, ou \`--gateway none\` para usar só localizadores. Adapte ou remova o exemplo gerado.
 5. Siga a skill do e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` ou \`node_modules/e2e/skills/e2e/SKILL.md\`). Para um provedor novo, configure-o e mostre o comando de login, se algum for necessário. Espere eu fazer login se isso for pedido.
-6. Porte a configuração de build e de instrumentação do Android para \`e2e/e2e.config.ts\`: substitua o alvo criado pelo init por um alvo Android com \`mobile({ platform: 'android' })\` e \`app: { bundleId, appPath, launchArguments, permissions }\`. Mova senhas e tokens para \`credentials\` ou \`secrets\`.
+6. Porte a configuração de build e de instrumentação do Android para \`e2e/e2e.config.ts\`: substitua o alvo criado pelo init por um alvo Android com \`mobile({ platform: 'android', app: { bundleId, appPath, launchArguments, permissions } })\`. Mova senhas e tokens para \`credentials\` ou \`secrets\`.
 7. Instale as dependências, depois rode \`npx e2e doctor\` (e2e 0.23.0 ou mais recente) e corrija o que ele apontar.
 8. Liste as classes de teste do Espresso em \`androidTest/\` e me pergunte qual mover primeiro. Sugira um fluxo de usuário de ponta a ponta que dependa de \`IdlingResource\` ou de cadeias frágeis de matchers.
 9. Confira cada chamada do Espresso nessa classe em “O que o e2e ainda não tem”. Use a entrada de “Use hoje” ou “Use em vez disso”, ou deixe os testes de caixa branca (como \`FragmentScenario\`, fakes de DI no processo ou \`espresso-intents\`) no Espresso e me diga por quê. Reescreva o teste como um arquivo \`.e2e.ts\` em \`e2e/tests/\`, começando com \`app.open()\`.
@@ -42,8 +42,8 @@ Para uma migração que se estende por várias sessões, instale a [skill `e2e`]
 
 | Espresso / Gradle | e2e |
 | --- | --- |
-| `applicationId` em `build.gradle.kts` | `app: { bundleId }` no alvo |
-| APK de debug ou de release (`app-debug.apk`) | `app: { appPath }`. Nenhum APK de `androidTest` é gerado ou instalado |
+| `applicationId` em `build.gradle.kts` | `mobile({ app: { bundleId } })` |
+| APK de debug ou de release (`app-debug.apk`) | `mobile({ app: { appPath } })`. Nenhum APK de `androidTest` é gerado ou instalado |
 | `testInstrumentationRunnerArguments` | Os valores que o app lê vão para `app.launchArguments` (um objeto que mapeia nomes de extras para valores, ou uma lista de flags do `am start`, lidos da `Intent` de inicialização). Os controles do runner são mapeados à parte: filtros para `--tag` ou `--grep`, sharding para `e2e run --shard <index>/<total>`, e `clearPackageData` para `context.storage.clear()` |
 | `GrantPermissionRule.grant(...)` | `app.permissions: { camera: 'grant' }`, ou `app.permissions: 'all'` para todas as permissões de tempo de execução que o manifesto declara |
 | `clearPackageData: true` (Test Orchestrator) | `context.storage.clear()` antes de `app.open()` no início do teste |
@@ -59,13 +59,15 @@ export default {
   targets: [
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../app/build/outputs/apk/debug/app-debug.apk',
-        launchArguments: { e2e: true },
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../app/build/outputs/apk/debug/app-debug.apk',
+          launchArguments: { e2e: true },
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -210,7 +212,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `ActivityScenario.launch(intent)` com um URI de deep link | `screen.navigate('myapp://orders/42')` |
 | `ActivityScenario.launch(intent)` com extras | `app.open({ restart: true, launchArguments: { ... } })` |
 | `scenario.recreate()` | Para testar uma mudança de configuração, gire com `context.setOrientation('landscape-left')` e volte. Mantenha no Espresso os testes que exigem recriação da activity e restauração do estado salvo. |
-| `GrantPermissionRule.grant(...)` | `app.permissions` no alvo, ou `context.setPermission('location', 'grant')` antes de `app.open()` |
+| `GrantPermissionRule.grant(...)` | `app.permissions` em `mobile()`, ou `context.setPermission('location', 'grant')` antes de `app.open()` |
 | `UiDevice.pressHome()`, `UiDevice.pressBack()` | `context.home()`, `screen.back()` |
 | `UiDevice.takeScreenshot()` | `screen.screenshot('label')`, ou `await expect(screen).toHaveScreenshot('name.png')` para [comparação visual](/visual-testing) |
 | `@Before`, `@After`, `@BeforeClass` | `beforeEach`, `afterEach`, `beforeAll` |

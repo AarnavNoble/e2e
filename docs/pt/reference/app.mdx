@@ -239,8 +239,8 @@ O que a engine do alvo adiciona a `app`:
 | `mobile()` | `install`, `uninstall`, `isInstalled` | [mobile](/reference/mobile#app) |
 | `electron()` | `userDataDir`, `evaluate`, `menu` | [Electron](/reference/electron#app) |
 
-`app.baseUrl` é o `app.url` do alvo com a porta da execução e sem barra no
-final, para requisições feitas fora do navegador:
+`app.baseUrl` é a URL resolvida do app (de `app.url` ou `app.service`) sem
+barra no final, para requisições feitas fora do navegador:
 
 ```ts
 const health = await request.get(`${app.baseUrl}/api/health`);

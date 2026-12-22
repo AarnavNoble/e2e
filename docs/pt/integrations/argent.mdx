@@ -1,12 +1,12 @@
 ---
-title: Teste apps iOS no Argent Cloud
+title: Teste apps mobile no Argent Cloud
 sidebarTitle: Argent Cloud
-description: "Rode testes e2e de apps mobile nos simuladores iOS hospedados do Argent Cloud com @e2e-dev/argent-cloud, que instala o seu app e libera cada máquina."
+description: "Rode testes e2e de apps mobile nos simuladores iOS e emuladores Android hospedados do Argent Cloud com @e2e-dev/argent-cloud, que instala o seu app e libera cada dispositivo."
 ---
 
-`@e2e-dev/argent-cloud` roda os seus testes iOS em simuladores do [Argent Cloud](https://argent.swmansion.com).
-Cada worker recebe a própria máquina em nuvem e o próprio simulador, com o seu app instalado.
-A máquina é liberada quando a execução termina.
+`@e2e-dev/argent-cloud` roda os seus testes mobile em simuladores iOS e emuladores Android do [Argent Cloud](https://argent.swmansion.com).
+Cada worker recebe o próprio dispositivo em nuvem, com o seu app instalado.
+O dispositivo é liberado quando a execução termina.
 
 ## Requisitos
 
@@ -14,7 +14,10 @@ A máquina é liberada quando a execução termina.
 - Um Mac com Apple silicon, ou Linux em x86_64 ou arm64 com glibc 2.35 ou
   mais recente, como o Ubuntu 22.04. Não é preciso ter o Xcode para rodar os
   testes. Macs com Intel não são compatíveis.
-- O seu app, com build para o simulador iOS.
+- O seu app, com build para o simulador iOS ou como um APK Android.
+- Para o Android, o `adb` do
+  [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools),
+  no `PATH` ou no Android SDK. Você não precisa de um emulador local.
 
 ## Configuração
 
@@ -46,7 +49,9 @@ A máquina é liberada quando a execução termina.
   `INVALID_CONFIG`.
   </Step>
 
-  <Step title="Faça o build do seu app para o simulador">
+  <Step title="Faça o build do seu app">
+  <Tabs>
+  <Tab title="iOS">
   Faça o build de um `.app` para o simulador iOS, por exemplo em um Mac:
 
   ```bash
@@ -56,10 +61,21 @@ A máquina é liberada quando a execução termina.
   ```
 
   O app fica em `build/Build/Products/Debug-iphonesimulator/HelloApp.app`.
+  </Tab>
+  <Tab title="Android">
+  Faça o build de um APK com o seu projeto Gradle:
+
+  ```bash
+  ./gradlew assembleDebug
+  ```
+
+  O app fica em `app/build/outputs/apk/debug/app-debug.apk`.
+  </Tab>
+  </Tabs>
   </Step>
 
   <Step title="Aponte um alvo para o Argent Cloud">
-  Defina `device: argent()` na engine mobile e aponte `appPath` para o seu build.
+  Defina `device: argent()` na engine mobile e aponte `app.appPath` para o seu build.
   Esta configuração roda o app do
   [exemplo with-swiftui](https://github.com/e2e-inc/e2e/tree/main/examples/with-swiftui).
 
@@ -71,14 +87,34 @@ import { argent } from '@e2e-dev/argent-cloud';
 export default {
   targets: [{
     name: 'ios',
-    engine: mobile({ platform: 'ios', device: argent() }),
-    app: {
-      bundleId: 'dev.e2e.examples.swiftui',
-      appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
-    },
+    engine: mobile({
+      platform: 'ios',
+      device: argent(),
+      app: {
+        bundleId: 'dev.e2e.examples.swiftui',
+        appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
+      },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
+```
+
+  No Android, defina `platform` como `'android'` e aponte `app.appPath` para o
+  seu APK:
+
+```ts
+{
+  name: 'android',
+  engine: mobile({
+    platform: 'android',
+    device: argent(),
+    app: {
+      bundleId: 'dev.e2e.examples.compose',
+      appPath: 'app/build/outputs/apk/debug/app-debug.apk',
+    },
+  }),
+}
 ```
   </Step>
 
@@ -97,8 +133,8 @@ export default {
   ```
   </CodeGroup>
 
-  A primeira execução em uma máquina baixa do GitHub o runner de iOS do
-  agent-device. As execuções seguintes começam na hora.
+  A primeira execução de iOS em uma máquina baixa do GitHub o runner de iOS
+  do agent-device. As execuções seguintes começam na hora.
   </Step>
 </Steps>
 
@@ -127,15 +163,19 @@ test('greets the name you type', async ({ app, screen }) => {
 
 | Opção | Padrão | Finalidade |
 | --- | --- | --- |
-| `device` | Um iPhone já inicializado; se não houver, o primeiro iPhone com o iOS mais recente | Simulador a reservar, pelo nome, como `'iPhone 17 Pro'`. |
-| `acquireTimeout` | `600` | Segundos de espera por uma máquina livre. |
-| `reversePorts` | nenhuma | Portas locais que o simulador alcança, como a `8081` do Metro. |
+| `device` | iOS: um iPhone já inicializado; se não houver, o primeiro iPhone com o iOS mais recente. Android: o celular padrão do Argent Cloud | No iOS, o nome de um simulador, como `'iPhone 17 Pro'`. No Android, o id de um preset, como `'pixel_tablet'`. |
+| `apiLevel` | o padrão do Argent Cloud para o dispositivo | Nível de API do Android, como `36`. Só no Android. |
+| `acquireTimeout` | `600` | Segundos de espera por um dispositivo livre. |
+| `reversePorts` | nenhuma | Portas locais que o dispositivo alcança, como a `8081` do Metro. |
 | `argentCloud` | `ARGENT_CLOUD_BIN`, depois o cliente instalado | Caminho de um executável `argent-cloud`. |
+
+Para listar os presets e os níveis de API do Android, entre com
+`npx argent-cloud login` e depois rode `npx argent-cloud configs`.
 
 ## Rode na CI
 
 - Guarde `ARGENT_CLOUD_API_KEY` como um segredo.
-- Guarde o runner em cache entre os jobs, para que cada job pule o download:
+- No iOS, guarde o runner em cache entre os jobs, para que cada job pule o download:
   - macOS: `~/Library/Caches/e2e-argent/runner-*`
   - Linux: `$XDG_CACHE_HOME/e2e-argent/runner-*`, por padrão
     `~/.cache/e2e-argent/runner-*`
@@ -187,17 +227,20 @@ O provedor se comunica com o Argent Cloud pelo `argent-cloud`, o cliente do Arge
 
 <Accordion title="Máquinas e limpeza">
 - Cada worker que roda testes recebe a própria sessão do `argent-cloud`, uma
-  máquina do Argent Cloud e o próprio daemon do agent-device no runner de
-  testes.
+  máquina ou um emulador do Argent Cloud e o próprio daemon do agent-device no
+  runner de testes.
 - O provedor usa a mesma versão do agent-device que a engine mobile e confere
-  essa versão antes de reservar uma máquina.
-- Toda máquina é liberada quando a execução termina ou é interrompida. Se o
-  processo do runner de testes cair antes, ou se a liberação não conseguir
-  fazer logout, um watchdog libera a máquina.
+  essa versão antes de reservar.
+- Os emuladores Android têm os dados apagados antes de cada reserva. O
+  provedor conecta esses emuladores ao servidor `adb` local e os desconecta na
+  liberação.
+- Todo dispositivo é liberado quando a execução termina ou é interrompida. Se
+  o processo do runner de testes cair antes, ou se a liberação não conseguir
+  fazer logout, um watchdog libera o dispositivo.
 - Quando uma reserva falha, os logs dela são mantidos no diretório `logs` do
   cache, e só você pode lê-los. Os 20 mais recentes são mantidos.
-- Deixe `DEVELOPER_DIR` sem definir, a menos que ela aponte para um Xcode
-  completo. Sem o Xcode, o provedor usa um substituto.
+- No iOS, deixe `DEVELOPER_DIR` sem definir, a menos que ela aponte para um
+  Xcode completo. Sem o Xcode, o provedor usa um substituto.
 </Accordion>
 
 ## Próximos passos

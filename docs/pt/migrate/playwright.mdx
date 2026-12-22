@@ -46,8 +46,8 @@ Uma chave do Playwright como `testDir`, `baseURL`, `use`, `webServer` ou
 
 | Playwright | e2e |
 | --- | --- |
-| `use.baseURL`, `webServer` | `app: { url, command }` no alvo, veja [Iniciar seu app](/web#starting-your-app) |
-| `webServer.reuseExistingServer` | `app.command: { reuseExisting: true }`; a CI ignora essa opção |
+| `use.baseURL`, `webServer` | `web({ app: { url } })`, ou um serviço `server()` aberto com `web({ app: { service } })`, veja [Iniciar seu app](/web#starting-your-app) |
+| `webServer.reuseExistingServer` | `server({ port, reuseExisting: true })`; a CI ignora essa opção |
 | `globalSetup`, `globalTeardown`, um array `webServer` | [Serviços](/services) para as dependências, ou um script em volta da execução |
 | `projects` | `targets`, uma instância de engine em cada |
 | `testDir`, `testMatch`, `testIgnore` | `tests`, globs a partir da raiz do projeto; um `!` no início exclui |
@@ -60,10 +60,10 @@ Uma chave do Playwright como `testDir`, `baseURL`, `use`, `webServer` ou
 | `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`, com `htmlReporter` de `@e2e-dev/html-reporter`; também `dot`, `line`, `json`, `markdown` e `ctrf`; `output`, padrão `.e2e` |
 | `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | as mesmas chaves em `web({ ... })` |
 | `use.hasTouch` | `web({ touchscreen: true })` no Chromium; Firefox e WebKit falham quando a configuração carrega. Veja [`touchscreen`](/reference/web#touchscreen) |
-| `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, headers })` e `app: { url, basicAuth }`; `basicAuth` e `headers` valem só para a origem do app, [`credentialOrigins`](/reference/web#credentialorigins) adiciona outras |
+| `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, app: { url, basicAuth, headers } })`. `app.basicAuth` e `app.headers` valem só para a origem do app, e [`app.credentialOrigins`](/reference/web#credentialorigins) adiciona outras |
 | `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`, só chromium |
 | `use.trace`, `use.video` | `trace`, `video`: um modo na configuração, em um alvo ou em um teste. `web({ screencast: { size } })` define o tamanho do vídeo |
-| `use.permissions` | `app.permissions` no alvo, veja [Conceder permissões do navegador](/web#granting-browser-permissions) |
+| `use.permissions` | `web({ app: { permissions } })`, veja [Conceder permissões do navegador](/web#granting-browser-permissions) |
 | `use.storageState` de um projeto `setup` | `test.setup` com `session.save(name)`, depois `{ session }` em um teste, veja [Autenticação](/authentication) |
 | `use.storageState: { cookies }` com valores fixos | `context.setCookies(cookies)` em uma fixture |
 
@@ -327,7 +327,7 @@ Playwright.
 | `page.on('request')`, `page.requests()`, `response.ok()` | Use [`context.trackRequests(pattern?)`](/reference/web#trackrequests) para registrar requisições correspondentes, inspecionar `tracker.requests()`, esperar depois de uma ação com `tracker.waitFor()` ou contar chamadas com `await expect.poll(() => tracker.count).toBe(n)`. Para uma única requisição futura, use `context.waitForRequest` ou `context.waitForResponse`. Para `response.ok()`, use `expect(response).toBeOK()` ou leia a propriedade `ok`. Versões mais antigas do `@e2e-dev/web` podem deixar `ok` sem valor. Os dois só passam com um status de 200 a 299, enquanto o `ok()` do Playwright também passa com o status `0` |
 | `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | Passe `status`, `headers` e `body` de `route.fetch()` para `route.fulfill()`. Para `postDataJSON()`, leia `postData` no `WebRequest`: `undefined` quando não há corpo, onde o Playwright retorna `null`; aplique `JSON.parse` para JSON e `Object.fromEntries(new URLSearchParams(postData))` para um formulário |
 | `page.addLocatorHandler()` | Feche o overlay em `beforeEach`, ou defina o cookie de consentimento do overlay com `context.setCookies` |
-| `setGeolocation()`, `grantPermissions()` | Um stub com `context.addInitScript`; `app.permissions` no alvo |
+| `setGeolocation()`, `grantPermissions()` | Um stub com `context.addInitScript`; `app.permissions` em `web()` |
 | `ignoreHTTPSErrors`, `proxy`, `channel`, `launchOptions` | Sirva o app por `http`; inicie o navegador você mesmo e conecte-se com `web({ connect })` |
 
 </Accordion>
@@ -444,13 +444,13 @@ Playwright.
 
 Uma suíte que controla um app Electron com o `_electron` do Playwright passa
 para a [engine Electron](/electron), não para a engine web: um alvo com
-`engine: electron()` e `app: { appPath: '.' }`, e `test` de
+`engine: electron({ app: { appPath: '.' } })`, e `test` de
 `@e2e-dev/electron`. `npx e2e init --yes --gateway <id> --engine electron`
 escreve essa configuração e um teste de exemplo.
 
 | Playwright | e2e |
 | --- | --- |
-| `_electron.launch({ args })` em uma fixture, `electronApp.firstWindow()` | `await app.open()` no início do teste. Os argumentos que o app lê e as flags do Chromium vão em `app.launchArguments` do alvo, os mesmos para todos os testes |
+| `_electron.launch({ args })` em uma fixture, `electronApp.firstWindow()` | `await app.open()` no início do teste. Os argumentos que o app lê e as flags do Chromium vão em `electron({ app: { launchArguments } })`, os mesmos para todos os testes |
 | `_electron.launch({ args, env })` com valores de um único teste, um diretório de dados preenchido antes da inicialização | `await app.open({ launchArguments, env })` e `app.userDataDir`, veja [argumentos por teste](/electron#launch-with-per-test-arguments). O app não herda o ambiente do runner: nomeie uma variável que ele lê, como `PLAYWRIGHT_TEST`, em `electron({ env })` |
 | `electronApp.evaluate(fn, arg)` | `app.evaluate(fn, arg)` |
 | `page.evaluate(fn, arg)` no processo de renderização, `page.reload()`, `page.url()` | `screen.evaluate(fn, arg)`, `reload()`, `url()` na tela da janela |

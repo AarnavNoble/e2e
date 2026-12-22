@@ -12,7 +12,7 @@ runners de testes.
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 await context.screen.navigate('/products/A-1001');
 console.log(await context.screen.getByTestId('sale-price').textContent());
 ```
@@ -55,8 +55,7 @@ Para ter limpeza automática e os passos, as capturas de tela e os vídeos no
 relatório, use a [fixture `launch`](/reference/context#launch) do teste.
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   timeout: 10_000,
   artifactsDir: 'artifacts',
@@ -67,7 +66,9 @@ await using context = await launch(web(), {
 | --- | --- | --- |
 | `name` | `string` | sem nome |
 | `overrides` | objeto específico da engine | padrões da engine |
-| [`app`](#app) | `AppConfig` | - |
+| [`identity`](#identity) | `string` | a identidade de app da engine |
+| [`environment`](#identity) | `'test' \| 'staging' \| 'production'` | `'test'` |
+| [`services`](#services) | `Record<string, object>` | - |
 | `secrets` | `SecretsConfig` | - |
 | `storage` | `Blob` | - |
 | `agents` | `AgentsConfig` | - |
@@ -135,7 +136,7 @@ próprio handler de `SIGINT` e feche cada contexto com `await using` ou em um
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | Uma engine ou um nome inválido, uma opção desconhecida, `overrides` inválido ou que não é JSON, `storage` ou `signal` inválido, ou `app` com `command` ou `readyUrl`. Uma inicialização em uma engine preparada também recusa configurações que pertencem a `prepare()`. |
+| `INVALID_ARGUMENT` | Uma engine ou um nome inválido, uma opção desconhecida, `overrides` inválido ou que não é JSON, ou `storage` ou `signal` inválido. Uma inicialização em uma engine preparada também recusa configurações que pertencem a `prepare()`. |
 | `POLICY_DENIED` | `overrides` contém um `Secret`. |
 | `CANCELLED` | O sinal abortou ou a engine preparada está fechada. |
 | `UNSUPPORTED_CAPABILITY` | A engine não consegue abrir outro contexto junto com os que estão abertos. |
@@ -143,26 +144,48 @@ próprio handler de `SIGINT` e feche cada contexto com `await using` ou em um
 | `SESSION_MISMATCH` | `storage` é um `Blob` que este processo leu em outra engine, outra versão de engine ou outro app. |
 | `SESSION_EXPIRED` | `storage` é um `Blob` que este processo leu e cujo armazenamento expirou. |
 | `SESSION_INVALID` | `storage` não contém nenhum armazenamento escrito pela engine. |
-| `INVALID_CONFIG` | `app.environment` é inválido ou a engine recusa o app, como `web()` sem `app.url`, `mobile()` ou `desktop()` sem `app.bundleId` ou `app.appPath`, `desktop()` com `app.url`, `app.permissions` ou um `app.appPath` que não é um `.app` do macOS ou um `.exe` do Windows, ou uma chave de `app` que a engine não aceita. |
+| `INVALID_CONFIG` | Uma `identity` vazia, um `environment` desconhecido, `overrides` que a engine recusa, ou nenhuma entrada em `services` para o `app: { service }` de uma engine. A própria factory da engine lança `INVALID_CONFIG` para um app que ela não consegue controlar, como `web()` sem `app.url` ou `app.service`. |
 
 <a id="app" />
+<a id="identity" />
 
-##### `app`
+##### `identity` e `environment`
 
-O que `screen.navigate()` abre em um navegador, ou o que é iniciado em um
-dispositivo ou em um computador.
+A factory da engine recebe o app: `web({ app: { url } })`,
+`mobile({ platform, app: { bundleId } })` ou `desktop({ app: { appPath } })`.
+Veja [web](/reference/web), [mobile](/reference/mobile) e
+[desktop](/reference/desktop) para os campos de `app` de cada engine.
 
-| Campo | Para | Significado |
-| --- | --- | --- |
-| `url` | `web()` | A URL do app. `screen.navigate(path)` resolve o caminho em relação a ela. |
-| `basicAuth` | `web()` | Credenciais HTTP Basic para a origem de `url`. Veja a [configuração](/reference/config#basicauth). |
-| `bundleId` | `mobile()`, `desktop()` | O app instalado que será iniciado. |
-| `appPath` | `mobile()`, `desktop()`, `electron()` | Um build mobile, um `.app` do macOS ou um `.exe` do Windows no desktop, ou o diretório ou arquivo de entrada de um app Electron. Veja a [configuração](/reference/config#apppath). |
-| `linkBase` | `mobile()` | A base à qual `screen.navigate(path)` junta o caminho, abrindo o resultado como link. Veja a [configuração](/reference/config#linkbase). |
-| `identity` | todos | O nome do app para gravações. Padrão: para uma `url` HTTP(S), a origem e o caminho base dela; para um valor `file:` em `url`, a URL do arquivo; sem `url`, `bundleId`, senão `appPath`. Veja a [configuração](/reference/config#identity). |
-| [`environment`](/reference/config#environment) | todos | Separa gravações e sessões por ambiente. Aceita `'test'`, `'staging'` ou `'production'`. O padrão é `'test'` para hosts locais, uma URL de arquivo ou nenhuma URL, e `'production'` nos outros casos. |
-| `launchArguments` | `mobile()`, `desktop()`, `electron()` | Os argumentos de inicialização do app. O Electron aceita uma lista de strings. Veja a [configuração](/reference/config#launcharguments). |
-| `permissions` | `web()`, `mobile()` | Permissões a conceder ou negar, ou `'all'` para conceder todas as que a engine consegue. Veja a [configuração](/reference/config#permissions). |
+`identity` nomeia o app para as gravações de replay e o armazenamento. Sem
+ela, um contexto usa como chave o app que a engine recebe: a origem e o
+caminho base de uma URL de `web()`, então uma nova URL de preview começa com
+o cache vazio; `service:<name>` para `web({ app: { service } })`; ou, para um
+app de dispositivo ou de desktop, o `bundleId` dele, senão o `appPath`
+normalizado. Defina `identity` quando essa chave muda a cada execução, como
+uma versão no nome do arquivo do build, ou quando um mesmo `bundleId` nomeia
+builds que você quer gravados em separado. Uma engine sem identidade de app e
+sem URL usa como chave só a engine e o `environment`. `environment` mantém
+separadas as gravações de `test`, `staging` e `production`, e o padrão é
+`test`.
+
+<a id="services" />
+
+##### `services`
+
+Uma engine cujo app é um serviço do runner, como
+`web({ app: { service: 'frontend' } })`, lê o valor desse serviço em
+`services` quando inicia. Fora do `e2e run`, nada inicia o serviço, então
+inicie o app você mesmo e passe o valor dele sob o mesmo nome. O `web()`
+precisa de `{ url }`.
+
+```ts
+await using context = await launch(web({ app: { service: 'frontend' } }), {
+  services: { frontend: { url: 'http://localhost:5173' } },
+});
+```
+
+O TypeScript exige a entrada que a engine nomeia, e `launch()` e `prepare()`
+lançam `INVALID_CONFIG` sem ela antes de iniciar qualquer coisa.
 
 <a id="timeout" />
 <a id="setdefaulttimeout" />
@@ -198,14 +221,13 @@ qualquer contexto que compartilha a engine. Importe o tipo de `@e2e-dev/core`.
 | `navigation` | `line` | Para onde o app foi por conta própria. |
 | `error` | `error` | Uma falha em um caminho que nenhuma chamada aguardava, como um handler de rota que lança um erro. O erro pode fazer falhar uma chamada que já está em andamento. Caso contrário, a próxima chamada nesse contexto falha antes de chegar à engine. Se o erro ainda estiver pendente no `dispose()`, o descarte falha. |
 
-Todo evento chega com os segredos ocultados, entre eles a senha de
-`app.basicAuth`. Um `error` chega como uma cópia do erro, com a mensagem e a
-stack ocultadas e sem a `cause`. O que `onEvent` lança, ou o motivo com que
-uma promise retornada por ele é rejeitada, é ignorado.
+Todo evento chega com os segredos que você passa para `launch` ocultados. Um
+`error` chega como uma cópia do erro, com a mensagem e a stack ocultadas e sem
+a `cause`. O que `onEvent` lança, ou o motivo com que uma promise retornada
+por ele é rejeitada, é ignorado.
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'http://localhost:3000' },
+await using context = await launch(web({ app: { url: 'http://localhost:3000' } }), {
   onEvent: (event) => {
     if (event.type === 'notice') console.log(event.message);
     if (event.type === 'error') console.error(event.error);
@@ -229,14 +251,14 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, { name: 'bob', overrides: { locale: 'de-DE' } });
 ```
 
 `launch(browser, client)` aceita só `name`, `storage`, `signal` e `overrides`
 (`ContextOptions`). Passe todas as outras [opções de inicialização](#launch),
-incluindo `app`, `agents` e `headed`, uma só vez para `prepare()`
+incluindo `identity`, `services`, `agents` e `headed`, uma só vez para `prepare()`
 (`PrepareOptions`).
 A primeira inicialização resolve essas configurações para todos os clientes.
 Para mudá-las, prepare outra engine.
@@ -249,6 +271,7 @@ inclusive quando uma de várias inicializações paralelas falha.
 | Lança | Quando |
 | --- | --- |
 | `INVALID_ARGUMENT` | O primeiro argumento não é uma engine, ou as configurações incluem uma opção de cliente ou desconhecida. |
+| `INVALID_CONFIG` | O `app: { service }` da engine não tem entrada em `services`. |
 | `AggregateError` | `dispose()` encontra falhas de limpeza, incluindo as deixadas por uma inicialização que falhou. |
 
 <a id="secret" />
@@ -256,7 +279,7 @@ inclusive quando uma de várias inicializações paralelas falha.
 #### `secrets`
 
 `secrets.get(name)` retorna a referência de um segredo passado para `launch`,
-para `fill`, `app.basicAuth` ou os parâmetros de um agente. Um passo que
+para `fill` ou os parâmetros de um agente. Um passo que
 recebe um nome que `launch` não recebeu lança `SECRET_UNAVAILABLE`.
 
 ```ts
@@ -270,7 +293,7 @@ await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ### Contexto
 
 `launch()` retorna um `Context<Engine>`. O TypeScript infere a engine, então
-`launch(web())` oferece `context.cookies()` e `launch(mobile(...))` oferece
+`launch(web({ app }))` oferece `context.cookies()` e `launch(mobile(...))` oferece
 `context.setLocale()`. Importe `Context` de `@e2e-dev/core` para uma função
 auxiliar que funcione com qualquer engine, ou use `Context<WebEngine>` para uma
 que precise de métodos do navegador.
@@ -315,9 +338,8 @@ embutido consegue reproduzir gravações sem modelo. Chamadas ao vivo sem modelo
 lançam `MODEL_UNAVAILABLE`.
 
 ```ts
-await using cart = await launch(web(), {
+await using cart = await launch(web({ app: { url } }), {
   name: 'add-to-cart',
-  app: { url },
   agents: { shopper: { model } },
   cache: 'read-write',
 });
@@ -368,7 +390,7 @@ provedor mobile sem `storage`, lança `UNSUPPORTED_CAPABILITY` em `get` e `set`.
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app, storage });
+await using next = await launch(web({ app }), { storage });
 ```
 
 <a id="dispose" />

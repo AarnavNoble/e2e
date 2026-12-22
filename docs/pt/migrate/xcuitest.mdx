@@ -41,10 +41,10 @@ Para uma migração que se estende por várias sessões, instale a [skill `e2e`]
 | XCUITest / Xcode | e2e |
 | --- | --- |
 | Target do UI Testing Bundle (`*UITests.swift`) | Pasta `e2e/` com `tests/**/*.e2e.ts` |
-| `PRODUCT_BUNDLE_IDENTIFIER` | `app: { bundleId }` no alvo |
+| `PRODUCT_BUNDLE_IDENTIFIER` | `mobile({ app: { bundleId } })` |
 | Produto de build `.app` no DerivedData | `app: { appPath }`, instalado com `xcrun simctl install` ou `app.install()` |
 | `-destination 'platform=iOS Simulator,name=iPhone 17'` | `mobile({ platform: 'ios', device: 'iPhone 17' })` |
-| `app.launchArguments` | `app.launchArguments` no alvo: uma lista de strings para `ProcessInfo.processInfo.arguments`, ou um objeto para argumentos de `UserDefaults` |
+| `app.launchArguments` | `app.launchArguments` em `mobile()`: uma lista de strings para `ProcessInfo.processInfo.arguments`, ou um objeto para argumentos de `UserDefaults` |
 | Execução paralela do Test Plan (clones do simulador) | `workers` com um conjunto `device: ['iPhone 17', 'iPhone 17 Pro']` |
 | Repetições do Test Plan (nova tentativa em caso de falha) | `retries` em `e2e.config.ts`, ou `{ retries }` em um teste |
 | Pre-actions e post-actions de Test do scheme | [Serviços](/services), ou rode scripts de preparação antes de `e2e run` |
@@ -57,13 +57,16 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
-        launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
-        permissions: { camera: 'grant', location: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
+          launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
+          permissions: { camera: 'grant', location: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,

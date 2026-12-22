@@ -61,8 +61,7 @@ export default {
   targets: [
     {
       name: 'lightpanda',
-      engine: web({ browser: lightpanda() }),
-      app: { url: 'http://localhost:3000' },
+      engine: web({ browser: lightpanda(), app: { url: 'http://localhost:3000' } }),
     },
   ],
 } satisfies E2EConfig;
@@ -88,7 +87,10 @@ Um Lightpanda que já está rodando, como a imagem Docker na CI, é um alvo de
 ao endpoint CDP do Lightpanda e deixa o servidor rodando.
 
 ```ts title="e2e.config.ts"
-web({ connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' } })
+web({
+  connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' },
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 ```bash
@@ -123,7 +125,10 @@ no servidor. Uma lista substitui esse padrão, então mantenha `stylesheet`
 nela, e `[]` não busca nenhum:
 
 ```ts
-web({ browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }) })
+web({
+  browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }),
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 Estilos inline, blocos `<style>` e o atributo `hidden` já decidem a

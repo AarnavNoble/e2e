@@ -24,7 +24,7 @@ import type { E2EConfig } from 'e2e';
 import { electron } from '@e2e-dev/electron';
 
 export default {
-  targets: [{ name: 'electron', engine: electron(), app: { appPath: '.' } }],
+  targets: [{ name: 'electron', engine: electron({ app: { appPath: '.' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -48,8 +48,8 @@ test('opens settings in its own window', async ({ app, context, screen }) => {
 
 ### Opções
 
-`electron(options)` define como a engine inicia o Electron e lê as janelas
-dele. O próprio app é o `app` do alvo; veja
+`electron(options)` recebe o app em teste em `app` e define como a engine
+inicia o Electron e lê as janelas dele; veja
 [O app em teste](#the-app-under-test).
 
 ```ts
@@ -74,6 +74,7 @@ converta antes um valor definido: uma string ali é `INVALID_CONFIG`.
 
 | Opção | Tipo | Padrão |
 | --- | --- | --- |
+| [`app`](#the-app-under-test) | `{ appPath?, launchArguments? }` | - |
 | [`executablePath`](#executablepath) | `string` | o `electron` do projeto |
 | [`env`](#env) | `Record<string, string>` | `{}` |
 | [`cwd`](#cwd) | `string` | a raiz do projeto |
@@ -88,7 +89,7 @@ readonly executablePath?: string | undefined;
 ```
 
 ```ts
-electron(); // default: the project's electron package
+electron({ app: { appPath: '.' } }); // default: the project's electron package
 electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
 ```
 
@@ -232,7 +233,7 @@ abertas depois leem `1` desde o primeiro script.
 
 #### O app em teste
 
-O app é o `app` do alvo, documentado na seção
+`electron({ app })` recebe o app, com os campos documentados na seção
 [O app em teste](/reference/config#the-app-under-test).
 
 ```ts title="e2e.config.ts"
@@ -240,8 +241,7 @@ export default {
   targets: [
     {
       name: 'electron',
-      engine: electron(),
-      app: { appPath: '.', launchArguments: ['--no-update-check'] },
+      engine: electron({ app: { appPath: '.', launchArguments: ['--no-update-check'] } }),
     },
   ],
 } satisfies E2EConfig;
@@ -276,9 +276,9 @@ export default {
 
 #### Argumentos de inicialização
 
-A engine inicia todo app com flags próprias, antes do `app.launchArguments`
-do alvo e do [`app.open({ launchArguments })`](#open) de um teste, e no macOS
-com uma depois deles. Um app com um parser de argumentos estrito precisa
+A engine inicia todo app com flags próprias, antes de `app.launchArguments`
+e do [`app.open({ launchArguments })`](#open) de um teste, e no macOS com uma
+depois deles. Um app com um parser de argumentos estrito precisa
 aceitar essas flags.
 
 | Flag | Por quê |
@@ -293,12 +293,12 @@ aceitar essas flags.
 | `--touch-events=enabled` | Apenas quando [`touchscreen`](#touchscreen) é `true`: ativa eventos de toque em toda janela desde o primeiro script. |
 | `-ApplePersistenceIgnoreState YES` | Só no macOS, depois dos seus argumentos: o macOS não pergunta a um app que a engine encerrou à força, em um alerta modal, se ele deve reabrir as janelas. O macOS só lê essa configuração como dois argumentos, então o `process.argv` do app termina com os dois, `-ApplePersistenceIgnoreState` e depois `YES`, que não é uma flag. Um app que abre os argumentos que sobram como arquivos ou URLs precisa ignorar os dois. |
 
-`app.launchArguments` e `app.open({ launchArguments })` não podem definir
-`--user-data-dir`, `--inspect`, `--inspect-brk`, `--inspect-brk-node`,
-`--inspect-port`, `--debug-port`, `--inspect-publish-uid`,
-`--remote-debugging-port` nem `--remote-debugging-pipe`, com `-` ou `--` (ou
-`/` no Windows) e com qualquer combinação de maiúsculas e minúsculas: essas
-flags pertencem à engine.
+Tanto `app.launchArguments` quanto `app.open({ launchArguments })` recebem uma
+lista de strings sem caracteres NUL. A engine reserva `--user-data-dir`,
+`--inspect`, `--inspect-brk`, `--inspect-brk-node`, `--inspect-port`,
+`--debug-port`, `--inspect-publish-uid`, `--remote-debugging-port` e
+`--remote-debugging-pipe`, com `-` ou `--` (ou `/` no Windows) e com qualquer
+combinação de maiúsculas e minúsculas.
 
 #### Ambiente
 
@@ -327,7 +327,6 @@ Nenhuma das duas camadas pode definir `ELECTRON_RUN_AS_NODE` nem
 | `screens` | Cada janela é uma [tela do `context` do teste](/reference/context): `context.screens()` e `context.waitForScreen()`, e em cada tela `title`, `url`, `locator`, `evaluate`, `isClosed`, `activate` e `close`. Sem `newScreen`: só o app abre uma janela. `launch({ name })` inicia um segundo processo do app com um diretório de dados do usuário próprio. |
 | `locate` | Toda consulta de `screen`, e seletores CSS por [`screen.locator()`](/reference/context#screen-locator). |
 | `measureViewportIntersection` | [`toBeInViewport`](/reference/expect#tobeinviewport). |
-| `validate` | Veja [O app em teste](#the-app-under-test). |
 | `back`, `openApp`, `closeApp`, `reset` | `app.open()` inicia o app. `app.open({ restart: true })` inicia o app do zero. `app.close()` encerra o app. O agente pode alternar entre janelas e fechar todas menos a última. |
 | `artifacts` | Capturas de tela da janela, ou, com `fullPage`, da página inteira, com os campos de senha pintados de preto, e vídeo como `video/video.webm`. Uma gravação que um teste inicia depois, na mesma tentativa, é `video/video-part<n>.webm`. |
 | `storage` | Não declarado. `test.setup` e `session:` não estão disponíveis. |
@@ -406,7 +405,7 @@ await app.open({ restart: true }); // fresh, with the target's defaults
 | `cwd` | `string` | o `cwd` da engine |
 | `timeout` | `number` | o `timeout` do teste |
 
-- `launchArguments` vêm depois do `app.launchArguments` do alvo.
+- `launchArguments` vêm depois do `app.launchArguments` da engine.
 - `env` se sobrepõe ao [`env`](#env) da engine. `cwd` substitui o
   [`cwd`](#cwd) da engine, absoluto ou relativo à raiz do projeto.
 - As substituições valem para uma inicialização. Tanto `app.open()` depois
@@ -420,7 +419,7 @@ await app.open({ restart: true }); // fresh, with the target's defaults
 | `POLICY_DENIED` | Um segredo em qualquer parte das opções. |
 | `INVALID_ARGUMENT` | As opções não são um objeto, ou nomeiam uma opção além destas cinco. |
 | `INVALID_ARGUMENT` | Opções de inicialização enquanto o app roda, sem `restart: true`. |
-| `INVALID_ARGUMENT` | `launchArguments` não é uma lista de strings, ou define uma flag que pertence à engine (veja [Argumentos de inicialização](#launch-arguments)). |
+| `INVALID_ARGUMENT` | `launchArguments` precisa ser uma lista de strings sem caracteres NUL nem flags que pertencem à engine (veja [Argumentos de inicialização](#launch-arguments)). |
 | `INVALID_ARGUMENT` | `env` não é um objeto que associa nomes de variáveis a valores string, tem um nome de variável vazio ou com `=`, ou define `ELECTRON_RUN_AS_NODE` ou `NODE_OPTIONS`, com qualquer combinação de maiúsculas e minúsculas. |
 | `INVALID_ARGUMENT` | `cwd` não é uma string não vazia, ou indica um caminho que não é um diretório. |
 

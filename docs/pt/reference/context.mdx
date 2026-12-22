@@ -335,8 +335,10 @@ test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
   [restaurar um snapshot](/reference/mobile#session-storage).
 - Um alvo diferente recebe o próprio runtime. Inclua o tempo de
   inicialização no tempo limite do teste. A abertura pula os testes de
-  preparação desse alvo e recusa um alvo com `app.command`. Inicie o servidor
-  separadamente para esse alvo.
+  preparação desse alvo. Ela recusa um alvo que precisa de um serviço com
+  `autoStart: false` que a execução não iniciou: adicione esse serviço ao
+  [`needs`](/reference/config#needs) do alvo que faz a chamada, ou tire o
+  `autoStart: false` desse serviço.
 - Passe um objeto JSON simples em `overrides` só para este cliente. A
   [web](/reference/web#per-context-options) aceita `viewport`, `locale`,
   `timezoneId` e, para um navegador local, `dedicatedProcess`. Em um
@@ -380,7 +382,7 @@ clientes no lugar.
 | `INVALID_ARGUMENT` | Um nome ausente, inválido ou reutilizado, uma opção desconhecida, `signal`, `storage`, `session` ou `overrides` inválido, ou `session` e `storage` juntos. |
 | `UNKNOWN_TARGET` | Nenhum alvo configurado tem esse nome. |
 | `INVALID_CONFIG` | O teste não listou essa sessão. |
-| `UNSUPPORTED_CAPABILITY` | A engine não consegue abrir outro cliente, o recurso já está reservado, ou um alvo diferente declara `app.command` ou recebe o pedido de restaurar uma sessão salva. Também quando [`failOnAppError`](/reference/config#failonapperror) está ativado para o teste e a engine do cliente não informa erros. |
+| `UNSUPPORTED_CAPABILITY` | A engine não consegue abrir outro cliente, o recurso já está reservado, um alvo diferente precisa de um serviço que a execução não iniciou, ou um alvo diferente recebe o pedido de restaurar uma sessão salva. Também quando [`failOnAppError`](/reference/config#failonapperror) está ativado para o teste e a engine do cliente não informa erros. |
 | `ENGINE_FAILURE` | Outro cliente ocupa temporariamente o último slot de runtime, ou uma reserva cancelada ainda está sendo liberada. O teste pode tentar novamente, se configurado. |
 | `POLICY_DENIED` | `overrides` contém um `Secret`. |
 | `CANCELLED` | O sinal abortou ou a fase do teste terminou durante a abertura. |

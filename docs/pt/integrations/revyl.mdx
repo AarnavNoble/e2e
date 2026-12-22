@@ -41,8 +41,8 @@ URL `https` que o Revyl consiga baixar.
 
 Defina `device: revyl({ app, device })` na engine mobile. O `app` é a URL
 `https` do build, e o `device` é um modelo do catálogo do Revyl. Para testar
-um build local em vez disso, deixe `app` de fora e defina o `app.appPath` do
-alvo.
+um build local em vez disso, deixe `app` de fora e defina o `app.appPath` da
+engine.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -56,8 +56,8 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: revyl({ app: 'https://builds.example.com/MyApp-simulator.zip', device: 'iPhone 17 Pro Max', osVersion: 'iOS 27.0' }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
     {
       name: 'android',
@@ -65,8 +65,8 @@ export default {
         platform: 'android',
         coordinates: 'px',
         device: revyl({ app: 'https://builds.example.com/app.apk', device: 'Pixel 7' }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
@@ -78,15 +78,14 @@ O Revyl instala o `app` ao iniciar cada dispositivo, então não defina
 `app.appPath` no alvo. Para Android, `bundleId` é o nome do pacote do app.
 
 Sem `app`, cada dispositivo começa sem nenhum app, e o provedor de dispositivos
-faz upload do `app.appPath` do alvo para o dispositivo e instala esse build
+faz upload do `app.appPath` da engine para o dispositivo e instala esse build
 nele: um `.app` de simulador iOS em zip ou um `.apk` Android. Não chame também
 `app.install()` para esse build, porque isso faz um segundo upload dele.
 
 ```ts title="e2e.config.ts"
 {
   name: 'android-local',
-  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }) }),
-  app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' },
+  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }), app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' } }),
 }
 ```
 
@@ -115,7 +114,7 @@ test('opens the cart', async ({ app, screen }) => {
 
 | Opção | Padrão | Finalidade |
 | --- | --- | --- |
-| `app` | nenhum; nesse caso, o `app.appPath` do alvo é instalado | URL `https` do build. Um caminho local é recusado, já que o Revyl não consegue ler o caminho; use `app.appPath` para um build local. |
+| `app` | nenhum; nesse caso, o `app.appPath` da engine é instalado | URL `https` do build. Um caminho local é recusado, já que o Revyl não consegue ler o caminho; use `app.appPath` para um build local. |
 | `device` | obrigatório | Modelo do dispositivo como aparece na lista do Revyl, por exemplo `iPhone 17 Pro Max` ou `Pixel 7`. |
 | `osVersion` | o padrão do Revyl para o modelo | Versão do sistema operacional como aparece na lista do Revyl, por exemplo `iOS 27.0` ou `Android 14`. |
 
@@ -215,8 +214,8 @@ export default {
       engine: web({
         browser: revylBrowsers({ app: '<Revyl Web app id>', url: 'https://staging.example.com', viewport: { width: 1280, height: 800 } }),
         viewport: null,
+        app: { url: 'https://staging.example.com' },
       }),
-      app: { url: 'https://staging.example.com' },
     },
   ],
 } satisfies E2EConfig;
@@ -286,7 +285,7 @@ await expect(screen.getByText('About').first()).toBeVisible();
 - Termine cada teste com uma asserção. No modo `read-write`, o e2e salva um
   passo somente depois que uma verificação passa.
 - Para um site publicado em URLs de preview, defina
-  [`app.identity`](/reference/config#the-app-under-test) para que as gravações
+  a [`identity`](/reference/config#identity) do alvo para que as gravações
   sejam reproduzidas entre deploys.
 - Em um dispositivo, um passo só é reproduzido na tela em que foi gravado,
   nomeada pelo app e pelo

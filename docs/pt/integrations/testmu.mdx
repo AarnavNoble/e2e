@@ -64,24 +64,24 @@ export default {
       engine: mobile({
         platform: 'android',
         device: testmu({ device: 'Galaxy S22 Ultra 5G', osVersion: '14', app: apk }),
+        app: { bundleId: 'com.lambdatest.proverbial' },
       }),
-      app: { bundleId: 'com.lambdatest.proverbial' },
     },
     {
       name: 'ios-real',
       engine: mobile({
         platform: 'ios',
         device: testmu({ device: 'iPhone 16', osVersion: '18', app: ipa, deviceType: 'real' }),
+        app: { bundleId: 'proverbial' },
       }),
-      app: { bundleId: 'proverbial' },
     },
     {
       name: 'android-real',
       engine: mobile({
         platform: 'android',
         device: testmu({ device: 'Pixel 6', osVersion: '14', app: apk, deviceType: 'real' }),
+        app: { bundleId: 'com.lambdatest.proverbial' },
       }),
-      app: { bundleId: 'com.lambdatest.proverbial' },
     },
   ],
   workers: 1,
@@ -97,7 +97,7 @@ Android. Dispositivos reais e virtuais têm catálogos separados.
 uma URL `https` ou um caminho local, resolvido em relação ao diretório do
 `e2e.config.ts` e enviado por upload. Use um `.apk` ou `.aab` no Android, um
 `.app` compactado em zip em um simulador iOS e um `.ipa` assinado em um
-dispositivo iOS real. Deixe de fora o `app.appPath` do alvo e mantenha o
+dispositivo iOS real. Deixe de fora o `app.appPath` da engine e mantenha o
 `app.bundleId` para que o teste saiba qual app iniciar.
 
 <Accordion title="Exemplo de teste">
@@ -149,8 +149,7 @@ export default {
   targets: [
     {
       name: 'testmu-web',
-      engine: web({ browser: testmuBrowsers(), viewport: null }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: testmuBrowsers(), viewport: null, app: { url: 'https://staging.example.com' } }),
     },
   ],
 } satisfies E2EConfig;

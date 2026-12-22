@@ -16,7 +16,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -38,30 +38,34 @@ test('orders in dark mode', async ({ screen, context }) => {
 
 ### Opções
 
-`web(options)` define como a engine controla o app. O próprio app (a `url`,
-o `environment`, a `identity` e o comando que o inicia) é o `app` do alvo,
-documentado na seção
-[O app em teste](/reference/config#the-app-under-test).
+`web(options)` recebe o app em teste em `app` e define como a engine o
+controla. Os campos de `app` estão documentados na seção
+[O app em teste](/reference/config#the-app-under-test). Um serviço
+[`server()`](/reference/config#server) inicia o app, e a `identity` e o
+`environment` do app continuam no alvo.
 
 ```ts
-web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
+web({ app: { url: 'http://localhost:3000' }, viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 ```
 
-- Um alvo `web()` precisa de `app.url` e recusa as chaves de dispositivo
-  (`bundleId`, `appPath`, `launchArguments`). O `app.permissions` dele aceita
-  apenas `'grant'`, para nomes que o navegador do alvo concede, ou `'all'` para
-  todos; veja [`permissions`](/reference/config#permissions).
+- `web()` precisa de `app.url`, ou de `app.service` para abrir a URL que um
+  [serviço](/reference/config#a-served-app) fornece, e aceita `app.basicAuth`,
+  `app.headers`, `app.credentialOrigins` e `app.permissions` ao lado. O
+  `app.permissions` aceita apenas `'grant'`, para nomes que o navegador
+  concede, ou `'all'` para todos. Veja
+  [`permissions`](/reference/config#permissions).
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_CONFIG` | Uma opção que `web()` não aceita (incluindo `url`, `basicAuth` ou qualquer outra chave do app), ou uma chave desconhecida dentro de `connect`. A mensagem nomeia a chave conhecida mais próxima de um provável erro de digitação (`viewprt` é `viewport`), ou lista todas as chaves. |
-| `INVALID_CONFIG` | Um provedor de navegadores, `connect`, `headers` ou `app.basicAuth` em um alvo cujo [`app.url` é um arquivo](/reference/config#a-file-as-the-app). |
-| `INVALID_CONFIG` | `headers`, `app.basicAuth`, `touchscreen: true`, `userAgent`, `locale`, `timezoneId` ou `deviceScaleFactor` em um [contexto persistente](#recovering-a-cdp-transport) (`connect.reconnectEndpoint`, ou um provedor com `scope: 'attempt'`). |
+| `INVALID_CONFIG` | Nenhum ou ambos entre `app.url` e `app.service`, uma chave desconhecida em `app` (incluindo uma chave de dispositivo como `bundleId`), uma opção que `web()` não aceita (incluindo `url`, `basicAuth`, `headers` e `credentialOrigins` fora de `app`), ou uma chave desconhecida dentro de `connect`. A mensagem nomeia a chave conhecida mais próxima de um provável erro de digitação (`viewprt` é `viewport`), ou lista todas as chaves. |
+| `INVALID_CONFIG` | Um provedor de navegadores, `connect`, `app.headers` ou `app.basicAuth` com um [`app.url` que é um arquivo](/reference/config#a-file-as-the-app). |
+| `INVALID_CONFIG` | `app.headers`, `app.basicAuth`, `touchscreen: true`, `userAgent`, `locale`, `timezoneId` ou `deviceScaleFactor` em um [contexto persistente](#recovering-a-cdp-transport) (`connect.reconnectEndpoint`, ou um provedor com `scope: 'attempt'`). |
 
 <Fold>
 
 | Opção | Tipo | Padrão |
 | --- | --- | --- |
+| [`app`](/reference/config#the-app-under-test) | `WebAppOptions` | obrigatório |
 | [`browser`](#browser) | `BrowserName \| BrowserProvider` | `'chromium'` |
 | [`chromiumSandbox`](#chromiumsandbox) | `boolean` | `true`, `false` no Linux |
 | [`dedicatedProcess`](#dedicatedprocess) | `boolean` | `false` |
@@ -69,8 +73,6 @@ web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 | [`deviceScaleFactor`](#devicescalefactor) | `number` | `1` |
 | [`screencast`](#screencast) | `WebScreencastOptions` | o tamanho do viewport |
 | [`connect`](#connect) | `WebConnectOptions` | inicia localmente |
-| [`headers`](#headers) | `Record<string, string>` | - |
-| [`credentialOrigins`](#credentialorigins) | `string[]` | - |
 | [`testIdAttribute`](#testidattribute) | `string` | `'data-testid'` |
 | [`touchscreen`](#touchscreen) | `boolean` | `false` |
 | [`userAgent`](#useragent) | `string` | padrão do navegador |
@@ -95,7 +97,7 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://example.com' };
-await using browser = prepare(web({ locale: 'en-US' }), { app });
+await using browser = prepare(web({ locale: 'en-US', app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, {
   name: 'bob',
@@ -131,7 +133,7 @@ web({ browser: 'firefox' }); // default: 'chromium'
   navegador extra pelo nome com o [comando de instalação](#installing-browsers).
 
 ```ts title="Target fragment"
-{ name: 'webkit', engine: web({ browser: 'webkit' }), app },
+{ name: 'webkit', engine: web({ app, browser: 'webkit' }) },
 ```
 
 | Lança | Quando |
@@ -271,7 +273,7 @@ web({ connect: { cdpEndpoint: async () => 'ws://127.0.0.1:9222' } });
 
 Qualquer uma das duas funções pode retornar `{ endpoint, headers }` como um
 `CdpTarget` para autenticar o handshake do CDP. Esses cabeçalhos são separados
-de `web({ headers })`, que envia cabeçalhos ao app.
+de `web({ app: { headers } })`, que envia cabeçalhos ao app.
 
 ```ts
 interface WebConnectOptions {
@@ -362,65 +364,80 @@ contexto em vez disso. `app.open({ restart: true })` continua disponível.
 
 #### `headers`
 
-Cabeçalhos adicionados a toda requisição que começa na origem do app: o esquema,
-o host e a porta de `app.url`. Uma requisição que começa em outra porta, em um
-subdomínio ou em qualquer outro host não recebe nenhum, e um handshake de
-WebSocket também não, mesmo para a origem do app. Um redirecionamento mantém os
-cabeçalhos com que a requisição começou, para qualquer origem.
+Cabeçalhos declarados em `app.headers` e adicionados a toda requisição que
+começa na origem do app: o esquema, o host e a porta de `app.url`. Uma
+requisição que começa em outra porta, em um subdomínio ou em qualquer outro host
+não recebe nenhum, e um handshake de WebSocket também não, mesmo para a origem
+do app. Um redirecionamento mantém os cabeçalhos com que a requisição começou,
+para qualquer origem.
 
 ```ts
-web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
+web({
+  app: {
+    url: 'https://preview.example.com',
+    headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
+  },
+});
 ```
 
 - Uma requisição [continuada](#route) com destino a uma origem permitida
   continua levando esses cabeçalhos.
 - Os nomes não diferenciam maiúsculas de minúsculas. Um cabeçalho configurado
   substitui o cabeçalho da própria requisição que tem o mesmo nome.
-- `headers` e [`app.basicAuth`](#basicauth) são a forma de um teste acessar um
+- `app.headers` e [`app.basicAuth`](#basicauth) são a forma de um teste acessar um
   [preview protegido](/web#protected-previews).
 - Veja [credenciais de requisição](/reference/security#request-credentials).
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_CONFIG` | Uma entrada `user-agent` ao lado de [`userAgent`](#useragent), ou uma entrada `accept-language` ao lado de [`locale`](#locale). |
+| `INVALID_CONFIG` | `headers` passado para `web()` fora de `app`, uma entrada `user-agent` ao lado de [`userAgent`](#useragent), ou uma entrada `accept-language` ao lado de [`locale`](#locale). |
 
 <Note>
-`headers` desativa o cache HTTP do navegador e bloqueia service workers.
+`app.headers` desativa o cache HTTP do navegador e bloqueia service workers.
 </Note>
 
 #### `basicAuth`
 
-Autenticação HTTP básica, declarada como o
-[`app.basicAuth`](/reference/config#basicauth) do alvo. O navegador responde a
-um desafio `401` da origem do app com essas credenciais. Um desafio de
-qualquer outra origem fica sem resposta, a menos que
-[`credentialOrigins`](#credentialorigins) liste essa origem.
+Autenticação HTTP básica, declarada como
+[`app.basicAuth`](/reference/config#basicauth). O navegador responde a um
+desafio `401` da origem do app com essas credenciais. Um desafio de qualquer
+outra origem fica sem resposta, a menos que
+[`app.credentialOrigins`](#credentialorigins) liste essa origem.
 
 ```ts
-import { secrets } from 'e2e';
-
-{
-  engine: web(),
-  app: {
-    url: 'https://staging.example.com',
-    basicAuth: { username: 'staging', password: secrets.get('staging-password') },
-  },
-}
+export default defineConfig({
+  targets: [{
+    engine: web({
+      app: {
+        url: 'https://staging.example.com',
+        basicAuth: { username: 'staging', password: process.env.STAGING_PASSWORD },
+      },
+    }),
+  }],
+});
 ```
 
-A senha e a credencial base64 do cabeçalho `Authorization` em que ela se
-transforma são ocultadas como qualquer segredo configurado. Tipe as
-credenciais com `EngineBasicAuth` de `e2e/engine`, `{ username: string; password: string
-| Secret }`; o `@e2e-dev/web` não exporta mais `WebBasicAuth`.
+`password` é `string | undefined` e precisa ser uma string simples de pelo
+menos 6 caracteres quando o alvo roda. Uma senha `undefined` ou vazia carrega
+sem erro, para que alvos não selecionados não quebrem uma execução, e falha
+com `INVALID_CONFIG` quando esse alvo inicia. `web()` oculta a senha, e o token
+base64 de `Authorization` que ela gera, da saída, dos relatórios, dos traces e
+da entrada do modelo. Uma string não vazia com menos de 6 caracteres ou uma
+referência de `secrets.get()` falha com `INVALID_CONFIG` ao carregar a
+configuração.
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_CONFIG` | `basicAuth` passado para `web()`. |
+| `INVALID_CONFIG` | `basicAuth` passado para `web()` fora de `app`, um `username` vazio ou com `:`, um `password` não vazio com menos de 6 caracteres, uma referência de `secrets.get()`, um `password` não definido ou vazio quando o alvo inicia, ou um contexto persistente. |
+
+<Note>
+No Chromium, `basicAuth` desativa o cache HTTP do navegador.
+</Note>
 
 <Note>
 O WebKit não consegue restringir uma credencial a uma origem na porta padrão
 do esquema (`https://staging.example.com`) nem com um host IPv6. Quando a
-origem do app ou uma em `credentialOrigins` é uma origem assim, o WebKit
+origem do app ou uma em `app.credentialOrigins` é uma origem assim, o WebKit
 responde a um `401` de qualquer origem, como o Playwright faz por padrão.
 </Note>
 
@@ -432,14 +449,17 @@ tela não é mascarada nas capturas de tela nem nos pixels do modelo
 
 #### `credentialOrigins`
 
-Outras origens que recebem [`headers`](#headers) e
-[`basicAuth`](#basicauth), além da origem do próprio app, como uma API em
-outro host atrás da mesma proteção.
+Outras origens, declaradas em `app.credentialOrigins`, que recebem
+[`app.headers`](#headers) e [`app.basicAuth`](#basicauth) além da origem do
+próprio app, como uma API em outro host atrás da mesma proteção.
 
 ```ts
 web({
-  headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
-  credentialOrigins: ['https://api.staging.example.com'],
+  app: {
+    url: 'https://staging.example.com',
+    headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
+    credentialOrigins: ['https://api.staging.example.com'],
+  },
 });
 ```
 
@@ -448,7 +468,7 @@ nenhuma requisição.
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_CONFIG` | Sem `headers` nem `basicAuth`, uma entrada que não é uma origem `http:` ou `https:` sem caminho, query string ou fragmento, um `*` no host, ou a porta `0`. |
+| `INVALID_CONFIG` | `credentialOrigins` passado para `web()` fora de `app`, sem `app.headers` nem `app.basicAuth`, uma entrada que não é uma origem `http:` ou `https:` sem caminho, query string ou fragmento, um `*` no host, ou a porta `0`. |
 
 #### `testIdAttribute`
 
@@ -603,6 +623,9 @@ await screen.navigate('/raffle');
   raiz do projeto, ou uma função.
 - Uma função não pode capturar variáveis do teste. Passe um `arg` JSON em vez
   disso.
+- Cada script roda dentro da própria função, como no Playwright. Uma `const`
+  de nível superior fica local ao script, e `return` encerra o script. Defina
+  uma propriedade de `window` para compartilhar um valor com a página.
 - Um script adicionado depois que a página abriu roda a partir da próxima
   navegação ou recarga.
 - `context.addInitScript` aceita as mesmas três formas, ou uma função com o
@@ -616,7 +639,7 @@ export type WebInitScript = string | { readonly path: string } | (() => unknown)
 
 ### App
 
-O `app` de um alvo web são as abas do navegador em `app.url`. `app.open()` abre
+A fixture `app` de um alvo web são as abas do navegador em `app.url`. `app.open()` abre
 a primeira aba ali. Se essa aba estiver aberta, a chamada a ativa sem navegar.
 Use `screen.navigate('/')` para ir à página inicial.
 `app.open({ restart: true })` substitui todas as abas por uma em `app.url`, no
@@ -636,8 +659,8 @@ await screen.navigate('/orders'); // the same screen, open again
 
 #### `baseUrl`
 
-`app.baseUrl` retorna o `app.url` obrigatório do alvo, com a porta da execução
-e sem barra no final. Para acessá-lo em `WebApp`, importe `test` de
+`app.baseUrl` retorna a URL resolvida do app (de `app.url` ou de `app.service`)
+sem barra no final. Para acessá-lo em `WebApp`, importe `test` de
 `@e2e-dev/web` ou use `createTest(config)`.
 
 ```ts
@@ -898,7 +921,7 @@ const title = await screen.evaluate<string>('document.title');
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | `arg` ou o valor de retorno não é JSON: uma string, um número, um booleano, `null`, ou um array ou objeto simples desses valores. Uma instância de classe, como um `DOMRect` ou um elemento, não é: retorne `rect.toJSON()` ou os campos de que você precisa. |
+| `INVALID_ARGUMENT` | `arg` ou o valor de retorno não é JSON: uma string, um número, um booleano, `null`, ou um array ou objeto simples desses valores. Uma instância de classe, como um `DOMRect` ou um elemento, não é: retorne `rect.toJSON()` ou os campos de que você precisa. Também quando o valor de retorno contém mais de 268.435.456 valores, contando um objeto que o resultado alcança mais de uma vez em cada lugar em que ele aparece. |
 | `EVALUATE_FAILED` | O código avaliado lançou um erro, ou a página substituiu um objeto nativo do JavaScript, como `Map`, de que a engine precisa. O erro traz a mensagem. |
 | `ACTION_FAILED` | A avaliação atingiu o tempo limite. |
 | `ENGINE_FAILURE` | A página fechou ou o contexto foi perdido. |
@@ -998,7 +1021,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web({ webMcp: true }), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ webMcp: true, app: { url: 'http://localhost:3000' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -1102,7 +1125,7 @@ O `context` de um alvo web traz as operações que as abas dele compartilham. Us
 - Uma aba que o app abre fica em segundo plano até que `activate` na tela
   dela a torne ativa. Veja [Abas](#tabs).
 - Toda chamada é um passo `context.<method>` registrado, como `context.route`.
-- Uma URL relativa é resolvida em relação ao `app.url` do alvo; sem ele, o
+- Uma URL relativa é resolvida em relação ao `app.url` da engine; sem ele, o
   erro é `APP_URL_REQUIRED`.
 - Em uma suíte com alvos de dispositivo, adicione `{ platforms: ['web'] }` a
   um teste que usa esses membros, para que o runner o pule nos dispositivos,
@@ -1189,9 +1212,10 @@ await context.route({ method: 'POST', url: '**/api/orders' }, async (route) => {
 `route.fetch()` retorna a resposta do upstream,
 `{ url, status, headers, body(), text(), json() }`, com os cabeçalhos configurados
 quando a origem da requisição os recebe, dentro do tempo limite de ação e sem
-decidir a rota. A busca não segue redirecionamentos. O `body()` dela vem
-decodificado, enquanto `headers` mantém o `content-encoding` e o
-`content-length` do upstream.
+decidir a rota. A busca não segue redirecionamentos. Ela envia
+`accept-encoding: gzip,deflate,br`, a menos que os cabeçalhos configurados
+definam um. O `body()` dela vem decodificado, enquanto `headers` mantém o
+`content-encoding` e o `content-length` do upstream.
 
 - O padrão é uma string ou uma `RegExp`, lida como [`waitForURL`](#waitforurl)
   lê um padrão, então uma string sem curinga é uma URL exata.
@@ -1216,8 +1240,9 @@ decodificado, enquanto `headers` mantém o `content-encoding` e o
 - O handler precisa decidir exatamente uma vez, com `fulfill`, `continue`,
   `fallback` ou `abort`.
 - `fulfill` responde à requisição. `continue` envia a requisição para a rede
-  e pula todas as outras rotas. `fallback` a repassa para a rota registrada
-  antes desta, ou para a rede quando nenhuma corresponde. `abort` a aborta.
+  e pula todas as outras rotas. `fallback` retorna na hora e, depois que o
+  handler retorna, repassa a requisição para a rota registrada antes desta,
+  ou para a rede quando nenhuma corresponde. `abort` a aborta.
 - Uma URL de `continue` passa pela mesma regra de `screen.navigate` e precisa
   manter o esquema da requisição. Os cabeçalhos de `continue` substituem todos os
   cabeçalhos da requisição, com os `headers` configurados adicionados por
@@ -1435,6 +1460,10 @@ expect(search.method).toBe('GET');
 - Retorna um [`WebRequest`](#route), o mesmo tipo de `route.request`. Os
   cabeçalhos de cookie que o navegador adiciona por conta própria só aparecem
   quando uma rota registrada com [`route`](#route) intercepta a requisição.
+- Quando uma rota chama `route.continue` com substituições, o `WebRequest`
+  retornado passa a ser a requisição que foi enviada, como o `request` de um
+  resultado de `waitForResponse`. Um predicado vê a requisição como a página
+  a enviou.
 - Um predicado roda uma vez por requisição, com um `WebRequest`. A
   correspondência por valor truthy, os predicados assíncronos concorrentes, os
   erros lançados e o rótulo `predicate` no trace funcionam do mesmo jeito que
@@ -2071,8 +2100,8 @@ export default {
       name: 'hosted',
       engine: web({
         browser: hostedBrowsers({ serviceUrl: 'https://browsers.example.com' }),
+        app: { url: 'https://staging.example.com' },
       }),
-      app: { url: 'https://staging.example.com' },
     },
   ],
   workers: 2,

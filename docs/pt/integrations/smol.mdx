@@ -43,20 +43,16 @@ bun add -d @e2e-dev/smol smolmachines
 Defina o `browser` do alvo como `smol()`:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { smol } from '@e2e-dev/smol';
 
 export default {
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost' }),
+  },
   targets: [
-    {
-      name: 'web',
-      engine: web({ browser: smol({ hostPorts: [3000] }) }),
-      app: {
-        url: 'http://localhost:3000',
-        command: { executable: 'npm', args: ['run', 'dev'] },
-      },
-    },
+    { name: 'web', engine: web({ browser: smol({ hostPorts: [3000] }), app: { service: 'app' } }) },
   ],
   workers: 4,
 } satisfies E2EConfig;
@@ -64,7 +60,8 @@ export default {
 
 Dentro da máquina, `localhost` é a própria máquina. `hostPorts` lista as
 portas do seu computador que o navegador acessa como o próprio `localhost`,
-então `app.url` continua `http://localhost:3000`.
+então a URL que o serviço `app` entrega, `http://localhost:3000`, também
+funciona lá.
 
 <Warning>
 `hostPorts` não é uma lista de permissões. A máquina consegue acessar
@@ -146,9 +143,9 @@ smol({
 })
 ```
 
-Defina `app.url` como `http://localhost:<port>` e não declare
-`app.command`. `setup` e `start` rodam em todo boot da máquina, antes de
-`prepare`.
+Defina `web({ app: { url } })` como `http://localhost:<port>`, sem um serviço
+`server()` para o app. `setup` e `start` rodam em todo boot da máquina, antes
+de `prepare`.
 
 | Campo de `app` | Significado |
 | -------------- | ----------- |

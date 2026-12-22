@@ -52,21 +52,19 @@ nós do adaptador precisam seguir as
 [regras da árvore semântica](#nodes-and-refs).
 
 ```ts title="src/index.ts" expandable
-import { ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
+import { canonicalDigest, ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
 
-export function hyperdrive(options: { device: string }) {
+export function hyperdrive(options: { device: string; app: { bundleId: string } }) {
+  const { bundleId } = options.app;
+  if (typeof bundleId !== 'string' || bundleId === '') throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive() needs app.bundleId');
   return defineEngine({
     name: 'hyperdrive',
     version: '1.0.0',
     platform: 'ios',
-    validate(app, { fileApp }) {
-      if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive cannot open a local file');
-      if (typeof app['bundleId'] !== 'string') throw new ConfigurationError('INVALID_CONFIG', 'app.bundleId is required');
-      return { appIdentity: app['bundleId'] };
-    },
-    async start({ app, signal }) {
+    appIdentity: bundleId,
+    appFingerprint: canonicalDigest(options.app),
+    async start({ signal }) {
       const device = await connectDevice(options.device, { signal });
-      const bundleId = String(app.declared['bundleId']);
       return {
         async launch({ signal, onEvent }) {
           const session = await device.createSession({ signal });
@@ -107,7 +105,7 @@ export function hyperdrive(options: { device: string }) {
 ```
 
 ```ts title="e2e.config.ts"
-targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { bundleId: 'com.example.app' } }],
+targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16', app: { bundleId: 'com.example.app' } }) }],
 ```
 
 - `version` é obrigatório. Os relatórios o informam, e uma sessão salva só é
@@ -124,10 +122,26 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
   de no handle é `INVALID_CONFIG` no carregamento da configuração.
 - `locate` responde às consultas de `screen`. O `resolveExpression` exportado
   aplica as regras padrão de consulta a uma árvore semântica.
-- O app em teste é o `app` do alvo, não uma opção da engine. `validate` o
-  verifica no carregamento da configuração, e o runner prefixa os erros dessa
-  função com o nome do alvo. `provision` e `start` o recebem como `app`, com os
-  campos que você verificou em `app.declared`.
+- A factory recebe o app em teste na opção `app` e o verifica ao ser
+  chamada, então uma configuração com um app que a engine não consegue
+  controlar falha no carregamento. O `environment` e o `needs` do alvo nunca
+  chegam à engine. Para abrir um app que um serviço `server()` roda, informe o
+  serviço em `service` e leia a `url` dele em `services`, dentro de `start`.
+  `defineEngine` mantém o nome literal, e estender
+  [`EngineService<Name, Value>`](/reference/engine#defineengine) no tipo de
+  retorno da sua factory faz um `launch()` avulso passar esse valor.
+- `appIdentity` vincula o cache de replay e as sessões salvas ao app, então
+  dois apps em um mesmo alvo nunca compartilham entradas. A `identity` do alvo
+  prevalece sobre esse valor, e o `baseUrl` do handle é o fallback. `start`
+  recebe uma `identity` declarada como `identity`.
+- `appFingerprint` é um `canonicalDigest` das configurações não secretas do
+  app: os workers recusam alvos cujas impressões digitais diferem. Deixe as
+  senhas fora dele. Quando esse digest diferir entre shards de um mesmo app,
+  como um app servido em uma porta livre, adicione `reportAppFingerprint` para
+  a [mesclagem de shards](/reference/cli#e2e-merge-reports).
+- Um handle cujo `observe` nunca retém uma tela pode definir
+  `mayWithhold: false` para pular as verificações extras em torno das leituras
+  automáticas de localizadores.
 
 ## Capabilities
 
@@ -144,9 +158,9 @@ sem câmera. Comece por estes:
 | `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | `screen.navigate()`, `screen.back()`, `app.open()`, `app.close()`, `context.storage.clear()` e os verbos `navigate`, `back` e `resize_viewport` do agente |
 | `info(call)` | Fatos sobre o dispositivo ou o navegador na página de trace, como `{ device: 'iPhone 16' }` |
 
-`validate(app, options)` fica na engine, não no handle: uma verificação do
-`app` do alvo no carregamento da configuração. Lance `INVALID_CONFIG` para um
-campo de que a plataforma precisa ou que ela não consegue controlar.
+Um handle que abre URLs declara `baseUrl`, a URL do app: o runner vincula o
+cache de replay e as sessões salvas à origem e ao caminho base dessa URL, a
+menos que o alvo defina `identity`. Veja [App](/reference/engine#app).
 
 Ações de ponteiro, `keyboard`, `screens`, `storage`, `artifacts` e `extend`
 também são membros opcionais do handle. `perform`, `locate`, `performAt`,
@@ -160,8 +174,9 @@ As ações do agente e as dos localizadores chegam a `perform` como uma
 `UNSUPPORTED_CAPABILITY`.
 
 `navigate` recebe `{ url }` como o teste ou o agente escreveu; a engine
-resolve caminhos relativos em relação a `app.base` (ou à própria base de
-links) e aplica as regras de esquema de URL da plataforma.
+resolve caminhos relativos em relação à URL do app, com
+`resolveNavigationUrl` (ou em relação à própria base de links), e aplica as
+regras de esquema de URL da plataforma.
 
 Implemente `openApp(options, call)` e `closeApp(call)` no handle para
 `app.open()` e `app.close()`. Deixe o app fechado até o teste abri-lo ou
@@ -272,11 +287,13 @@ forma segura ou lance `UNSUPPORTED_CAPABILITY`. As capturas de tela depois
 dele continuam indo para o modelo, com os
 [campos seguros mascarados](/reference/security#screenshots-after-a-secret-fill).
 
-Quando o `app` do alvo declara `basicAuth`, `launch` recebe o valor como
-`basicAuth: { username, password }`, já resolvido. O runner já registrou a
-senha e as formas em base64 de `username:password` para ocultação, então
-envie esses valores ao app como estão. O contrato não dá à engine nenhuma
-outra forma de resolver uma referência de `secrets.get()`: recuse uma
+As credenciais que a sua factory recebe, como a senha HTTP Basic de um app,
+são strings simples. Retorne esses valores no hook
+[`redactions()`](/reference/engine#engine) da engine, que o runner lê quando
+a configuração carrega. O runner os substitui na saída, nos relatórios e nas
+sessões, junto com o `config.secrets` do usuário. Mesmo assim, mantenha esses
+valores fora de eventos, erros e avisos por conta própria. O contrato não dá à
+engine nenhuma forma de resolver uma referência de `secrets.get()`: recuse uma
 referência em uma opção da engine com `isSecret` e `INVALID_CONFIG`.
 
 ## O armazenamento é uma credencial

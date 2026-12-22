@@ -45,8 +45,8 @@ Para uma migração que se estende por várias sessões, instale a [skill `e2e`]
 
 | Appium | e2e |
 | --- | --- |
-| `platformName`, `appium:automationName` | `mobile({ platform: 'ios' })` ou `'android'` |
-| `appium:deviceName`, `appium:udid` | `mobile({ device: 'iPhone 17' })`: um nome, o UDID de um simulador ou um serial `emulator-5554`. Um aparelho é identificado pelo nome |
+| `platformName`, `appium:automationName` | `platform: 'ios'` ou `'android'` em `mobile()` |
+| `appium:deviceName`, `appium:udid` | `device: 'iPhone 17'` em `mobile()`: um nome, o UDID de um simulador ou um serial `emulator-5554`. Um aparelho é identificado pelo nome |
 | `appium:app` | `app: { appPath }`. Instale o build você mesmo, veja [Aponte para o seu app](/mobile#point-at-your-app) |
 | `appium:bundleId`, `appium:appPackage` | `app: { bundleId }`, o app que `app.open()` inicia |
 | `appium:processArguments`, `appium:optionalIntentArguments` | `app.launchArguments`, uma lista de strings ou um objeto que mapeia o nome de cada argumento para o valor dele |
@@ -67,23 +67,28 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'ios/build/MyApp.app',
-        launchArguments: ['-e2e', 'YES'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'ios/build/MyApp.app',
+          launchArguments: ['-e2e', 'YES'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'android/app/build/outputs/apk/release/app-release.apk',
-        launchArguments: ['--ez', 'e2e', 'true'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'android/app/build/outputs/apk/release/app-release.apk',
+          launchArguments: ['--ez', 'e2e', 'true'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,

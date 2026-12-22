@@ -15,7 +15,7 @@ import { web } from '@e2e-dev/web';
 import { github } from '@e2e-dev/github';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   reporters: ['list', 'junit', github()],
 } satisfies E2EConfig;
 ```
@@ -394,7 +394,7 @@ const upload: Reporter = {
 };
 
 export default {
-  targets: [{ engine: web(), app: { url: 'localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'localhost:3000' } }) }],
   reporters: ['list', upload],
 } satisfies E2EConfig;
 ```
@@ -692,7 +692,7 @@ type RunEventFact =
   | { type: 'notice'; target; message }
   | { type: 'output'; target?; pair?; stream: 'stdout' | 'stderr'; text }
   | { type: 'setup'; step: SetupStep; state: 'started' }
-  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'reused' | 'failed' | 'timed-out' }
+  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'failed' | 'timed-out' }
   | { type: 'run-hold'; heldMs: number; heldSince: number | null }
   | { type: 'test-started'; testId; agent; repeat; title; file; serialId; target }
   | { type: 'step'; testId; agent; repeat; target; progress: StepProgress }
@@ -746,13 +746,11 @@ type RunEventFact =
   `issue_comment` faz checkout do branch padrão, então não tem nenhum.
 - `setup` delimita o trabalho antes de os testes começarem. O `step.kind`
   dele é `collect`, `filter` (um [filtro de testes](/filters), pelo `name`
-  dele), `prepare`, `service` ou `app`. Em um passo `app`, `url` é a URL que
-  a verificação de prontidão do passo consulta, com uma porta livre
-  preenchida e sem userinfo nem query. `outcome` é `reused` quando um comando
-  de serviço ou de app se conectou a um processo que já servia a URL desse
-  comando, `failed` quando um filtro lançou um erro ou retornou um resultado
-  inválido, e `timed-out` quando um filtro passou de 5 minutos.
-- Um `notice` nomeia em `target` o assunto da linha dele: um alvo, `app`,
+  dele), `prepare` ou `service`. Um passo `service` traz `name` e um `label`
+  igual a `service "<name>"`. O runner não emite mais o tipo `app` antigo.
+  `outcome` é `failed` quando um filtro lançou um erro ou retornou um
+  resultado inválido, e `timed-out` quando um filtro passou de 5 minutos.
+- Um `notice` nomeia em `target` o assunto da linha dele: um alvo, `service`,
   `collect`, `filter` para o progresso e o resumo de um filtro de testes, ou
   `run`.
 - `collected` vem depois que os testes são coletados e selecionados, antes

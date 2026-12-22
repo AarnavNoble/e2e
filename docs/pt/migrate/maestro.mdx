@@ -14,7 +14,7 @@ export const migrationPrompt = `Migre os fluxos do Maestro deste projeto para o 
 3. Os testes do e2e são em TypeScript. Se o projeto não tem \`package.json\`, como em um projeto nativo iOS ou Android, crie o projeto de testes em uma pasta \`e2e/\` ao lado do app.
 4. Para uma configuração nova, rode \`npx e2e init --yes --gateway <id> --engine mobile\` no projeto de testes (ou o equivalente em pnpm ou bun). Escolha o \`<id>\` entre os listados em \`e2e init --help\`, ou \`--gateway none\` para usar só localizadores. Adapte ou remova o exemplo gerado.
 5. Siga a skill do e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` ou \`node_modules/e2e/skills/e2e/SKILL.md\`). Para um provedor novo, configure-o e mostre o comando de login, se algum for necessário. Espere eu fazer login se isso for pedido.
-6. Porte o \`appId\` dos fluxos e o \`.maestro/config.yaml\` para a configuração do e2e: um alvo por plataforma com \`mobile({ platform })\`, \`app: { bundleId }\` em cada alvo e as tags como \`{ tags }\` nos testes. Mova senhas e tokens de \`env\` para \`credentials\` ou \`secrets\`.
+6. Porte o \`appId\` dos fluxos e o \`.maestro/config.yaml\` para a configuração do e2e: um alvo por plataforma com \`mobile({ platform, app: { bundleId } })\` e as tags como \`{ tags }\` nos testes. Mova senhas e tokens de \`env\` para \`credentials\` ou \`secrets\`.
 7. Instale as dependências, depois rode \`npx e2e doctor\` (e2e 0.23.0 ou mais recente) e corrija o que ele apontar.
 8. Liste os fluxos e me pergunte qual mover primeiro. Sugira um cujos passos \`optional\` e ramificações \`runFlow: { when }\` precisem de atualização com frequência.
 9. Reescreva esse fluxo como um teste \`.e2e.ts\` em \`tests/\` (o e2e roda \`tests/**/*.e2e.ts\` por padrão), com uma chamada com await por comando. Comece cada teste com \`await app.open()\`. Siga as seções “Reescreva os seletores” e “O que é diferente de propósito” do guia: o e2e exige correspondência com a string inteira, falha com várias correspondências e não concede nenhuma permissão que a configuração não nomeie. Confira “O que o e2e ainda não tem” antes de portar um fluxo: para um comando listado ali, use a alternativa de “Use hoje”, ou deixe esse fluxo no Maestro e me diga por quê.
@@ -41,7 +41,7 @@ Para uma migração que se estende por várias sessões, instale a [skill `e2e`]
 
 | Maestro | e2e |
 | --- | --- |
-| `appId` no topo de cada fluxo | `app: { bundleId: 'com.example.app' }` no alvo, o app que cada teste inicia |
+| `appId` no topo de cada fluxo | `mobile({ platform, app: { bundleId: 'com.example.app' } })`, o app que cada teste inicia |
 | um `appId` diferente por fluxo, ou um segundo no meio do fluxo | `app.open({ app: id })` no teste, ou uma configuração por app |
 | `--platform`, `--device` | `mobile({ platform: 'ios', device: 'iPhone 17' })`, um alvo por plataforma; uma lista em `device` é um pool. Para uma execução, `e2e run --target ios --device 'iPhone 17'` |
 | `.maestro/config.yaml` `flows`, `'!helper.yaml'` | `tests: ['tests/**/*.e2e.ts', '!tests/helpers/**']` |
@@ -107,8 +107,8 @@ alvos pulam esse teste. Para as assinaturas dos métodos, veja
 | `launchApp` | `app.open()` (a primeira chamada em um teste inicia o app do zero; passe `{ restart: true }` para reiniciá-lo no meio do teste) |
 | `clearState`, `launchApp: { clearState: true }` | `await context.storage.clear()`, depois `await app.open()` |
 | `launchApp: { stopApp: false }` | `app.open()` |
-| `launchApp: { arguments }` | `app.launchArguments` no alvo, com as mesmas chaves, ou uma lista de strings para um app iOS que lê `ProcessInfo.processInfo.arguments` (um objeto é escrito no formato de `UserDefaults`: `NO` para `false`, aspas em volta de `a b` ou `-1`); `app.open({ restart: true, launchArguments })` para uma única inicialização |
-| `launchApp: { permissions }`, `setPermissions` | `app.permissions` no alvo, ou `app.open({ restart: true, permissions })` para uma única inicialização; `grant`, `deny`, `reset` para `allow`, `deny`, `unset`. `context.setPermission(name, state)` antes de o app ser iniciado |
+| `launchApp: { arguments }` | `app.launchArguments` em `mobile()`, com as mesmas chaves, ou uma lista de strings para um app iOS que lê `ProcessInfo.processInfo.arguments` (um objeto é escrito no formato de `UserDefaults`: `NO` para `false`, aspas em volta de `a b` ou `-1`); `app.open({ restart: true, launchArguments })` para uma única inicialização |
+| `launchApp: { permissions }`, `setPermissions` | `app.permissions` em `mobile()`, ou `app.open({ restart: true, permissions })` para uma única inicialização; `grant`, `deny`, `reset` para `allow`, `deny`, `unset`. `context.setPermission(name, state)` antes de o app ser iniciado |
 | `permissions: { all: allow }` | `app.permissions: 'all'` |
 | `stopApp`, `killApp` | `app.close()`, uma parada forçada; `app.open({ restart: true })` para encerrar o app e iniciá-lo de novo |
 | `openLink` | `screen.navigate(url)` |

@@ -117,7 +117,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -145,7 +145,7 @@ import { web } from '@e2e-dev/web';
 import { vault } from './support/vault.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -200,7 +200,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   secrets: {
     'stripe-key': process.env.STRIPE_TEST_KEY ?? '',
     'webhook-token': process.env.WEBHOOK_TOKEN ?? '',
@@ -224,8 +224,8 @@ segredo não configurado faz o passo falhar. Como campos comuns, ao contrário d
 modelo) mostram o valor enquanto ele está visível no campo.
 `credentials.admin` e `secrets.admin` ficam em namespaces separados.
 
-Você também pode passar `secrets.get()` para o
-[`basicAuth`](/web#protected-previews) do app. Veja
+A senha do [`basicAuth`](/web#protected-previews) do app é uma string comum,
+não uma entrada de `secrets`. O `web()` a oculta por conta própria. Veja
 [Segredos em `app.basicAuth`](/reference/security#secrets-in-app-basicauth).
 
 ## Substitua um valor por execução

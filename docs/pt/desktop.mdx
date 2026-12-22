@@ -94,7 +94,7 @@ que roda no macOS e no iOS.
 
 ## Aponte para o seu app
 
-Defina o `app.appPath` do alvo como um bundle `.app` já compilado no macOS,
+Defina o `app.appPath` da engine como um bundle `.app` já compilado no macOS,
 ou como um `.exe` no Windows. Ou defina `app.bundleId` como um app instalado:
 um bundle id ou um nome no macOS, como `com.apple.calculator`, ou o nome de um
 executável no Windows, como `mspaint`, encontrado pelo App Paths do registro
@@ -116,8 +116,7 @@ export default {
   targets: [
     {
       name: 'mac',
-      engine: desktop(),
-      app: { appPath: 'build/MyApp.app' },
+      engine: desktop({ app: { appPath: 'build/MyApp.app' } }),
     },
   ],
   credentials: {
@@ -251,8 +250,8 @@ item recebe o nome e o que não funciona sem uma janela.
 | Não suportado | `getByPlaceholder`, `toBeInViewport`, `toBeEmpty`, `blur`, `longPress`, `dragTo`, `setInputFiles`, `modifiers` em toques e `selectOption({ index })` falham com uma mensagem que diz isso. |
 | Segredos | Campos de senha nunca expõem o valor e aparecem pintados de preto nas capturas de tela. Uma captura de tela que não consegue cobrir um desses campos falha em vez de ser salva. |
 
-`desktop()` aceita quatro opções: `snapshot`, `physicalInput`, `settle` e
-`maxDepth`. Veja [Opções](/reference/desktop#options).
+`desktop()` recebe o app em `app` e as opções `snapshot`, `physicalInput`,
+`settle`, `maxDepth` e `attach`. Veja [Opções](/reference/desktop#options).
 
 ## Próximos passos
 

@@ -70,7 +70,7 @@ navegar, ler a página e interagir com ela.
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 
 for (const sku of ['A-1001', 'B-2040']) {
   await context.screen.navigate(`/products/${sku}`);
@@ -88,7 +88,7 @@ No Node.js 24 ou no Bun, `await using` fecha o contexto no fim do bloco. No
 Node.js 22, chame `dispose()` em um bloco `finally`.
 
 ```ts
-const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+const context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 try {
   await context.screen.navigate('/products/A-1001');
 } finally {
@@ -112,14 +112,14 @@ contexto quando o script sai do bloco.
 const stop = new AbortController();
 process.once('SIGINT', () => stop.abort());
 process.once('SIGTERM', () => stop.abort());
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), { signal: stop.signal });
 await context.app.open();
 ```
 
 ### Compartilhe um navegador
 
-Para controlar dois usuários no mesmo navegador, passe o app compartilhado uma
-só vez para `prepare(web(), { app })`. O primeiro `launch()` inicia o Chromium.
+Para controlar dois usuários no mesmo navegador, prepare a engine uma só vez
+com `prepare(web({ app }))`. O primeiro `launch()` inicia o Chromium.
 O segundo abre um contexto de navegador separado, com armazenamento próprio.
 Você também pode definir um viewport diferente para cada usuário.
 
@@ -128,7 +128,7 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, {
   name: 'bob',
@@ -203,9 +203,10 @@ em um dispositivo.
 import { launch } from '@e2e-dev/core';
 import { mobile } from '@e2e-dev/mobile/engine';
 
-await using context = await launch(mobile({ platform: 'ios' }), {
+await using context = await launch(mobile({
+  platform: 'ios',
   app: { bundleId: 'com.example.shop', linkBase: 'https://shop.example.com' },
-});
+}));
 await context.screen.navigate('/products/A-1001');
 ```
 
@@ -231,7 +232,7 @@ com `context.app.open()` e feche-o com `context.app.close()`.
 import { launch } from '@e2e-dev/core';
 import { desktop } from '@e2e-dev/desktop/engine';
 
-await using context = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using context = await launch(desktop({ app: { appPath: 'build/MyApp.app' } }));
 await context.app.open();
 await context.screen.getByRole('textbox', 'Username').fill('ada');
 await context.screen.getByRole('button', 'Sign in').tap();
@@ -268,7 +269,7 @@ Em um navegador, você também pode reutilizar o login em um segundo contexto:
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
+await using next = await launch(web({ app: { url: 'https://shop.example.com' } }), { storage });
 ```
 
 No mobile, instale o app antes de restaurar e chame `app.open()` depois. Uma
@@ -300,8 +301,7 @@ Passe os valores secretos a `launch` e depois preencha-os pelo nome com
 ```ts
 import { launch, secrets } from '@e2e-dev/core';
 
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   secrets: { SHOP_PASSWORD: process.env.SHOP_PASSWORD! },
 });
 await context.screen.navigate('/login');
@@ -359,9 +359,8 @@ import { web } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 import { z } from 'zod';
 
-await using context = await launch(web(), {
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   name: 'best-coupon',
-  app: { url: 'https://shop.example.com' },
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   // An explicit mode records in CI too, where a defaulted one only replays.
   cache: { dir: '.shop-bot/cache', mode: 'read-write' },
@@ -403,11 +402,11 @@ reproduzi-los em execuções futuras sem nenhuma chamada ao modelo. Passe um
 o nome padrão. O cache também usa o app, as configurações efetivas da engine, o
 nome do agente, a instrução, os params e a ocorrência dentro do contexto.
 
-Para fazer o replay de uma gravação local em um host de preview, passe o mesmo
-[`identity` e `environment`](/reference/core#app) para `launch()` ou `prepare()`
-nos dois hosts, por exemplo `app: { url, identity: 'shop', environment: 'test' }`.
-Defina `cache: 'read-only'` no preview para que ele não possa substituir nem
-apagar a gravação compartilhada.
+Para fazer o replay de uma gravação local em um host de preview, passe os mesmos
+valores de [`identity` e `environment`](/reference/core#identity) para
+`launch()` ou `prepare()` nos dois hosts, por exemplo
+`{ identity: 'shop', environment: 'test' }`. Defina `cache: 'read-only'` no
+preview para que ele não possa substituir nem apagar a gravação compartilhada.
 
 As gravações são salvas quando o contexto fecha, se uma verificação que passou,
 como `locator.waitFor()`, `agent.assert()` ou `agent.waitFor()`, veio depois do
@@ -439,7 +438,6 @@ contexto novo para cada teste.
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
@@ -448,7 +446,7 @@ contexto novo para cada teste.
 
     export const test = base.extend<{ shop: Shop }, { engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'worker' }],
 
@@ -485,14 +483,13 @@ contexto novo para cada teste.
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
 
     const test = base.extend<{ engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'file' }],
     });
@@ -511,7 +508,7 @@ contexto novo para cada teste.
 
 | Regra | Por quê |
 | --- | --- |
-| Configurações compartilhadas | Defina `app`, os agentes e o cache uma só vez em `prepare()`. Cada teste pode passar os próprios `name`, `overrides`, `storage` e `signal` para `launch()`. |
+| Configurações compartilhadas | Passe a engine com o app dela e defina os agentes e o cache uma só vez em `prepare()`. Cada teste pode passar os próprios `name`, `overrides`, `storage` e `signal` para `launch()`. |
 | Sinais | `launch` não instala nenhum handler de sinal, então o tratamento de `SIGINT` e `SIGTERM` do seu runner e a desmontagem das fixtures continuam no controle. |
 | Cancelamento e tempos limite | Passe o `AbortSignal` do seu runner (como o `signal` do Vitest) para `launch()`. No Playwright Test, omita `signal` para que a desmontagem da fixture ainda tenha o próprio orçamento para tirar as capturas de tela da falha. Defina `timeout` em `prepare()` para o padrão por operação. |
 | Confirme os passos em cache | Dê a cada teste um nome de contexto estável. Siga `agent.act()` com uma verificação como `locator.waitFor()` para que `dispose()` salve a gravação. |

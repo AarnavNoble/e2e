@@ -95,7 +95,8 @@ conjunto de parâmetros e um agente. Um cache miss acontece se você:
   teste,
 - mudar o texto da instrução ou um parâmetro comum,
 - trocar para outro agente ou mudar o `context` / `agentContext` dele,
-- trocar de engine, ou mudar `projectId`, `app.identity` ou `app.environment`.
+- trocar de engine, ou mudar o `projectId` ou a `identity` ou o `environment`
+  do alvo.
 
 Trocar de modelo ou atualizar a engine **não** invalida o seu cache.
 Use `--no-cache` quando quiser testar como um modelo novo se sai.
@@ -120,9 +121,9 @@ de uma ferramenta do projeto somente leitura, veja
 [Execuções em cache](/tools#cached-runs).
 
 Para URLs de preview que mudam a cada deploy, defina um
-[`app.identity`](/reference/config#identity) estável. Para reusar gravações
-feitas em `localhost`, use a mesma identidade localmente e defina
-[`app.environment`](/reference/config#environment) como `'test'` no preview.
+[`identity`](/reference/config#identity) estável no alvo. Para reusar
+gravações feitas em `localhost`, use a mesma identidade localmente e defina
+[`environment`](/reference/config#environment) como `'test'` no preview.
 Se as duas execuções compartilham um cache, use
 [`cache: 'read-only'`](#modes) no preview para que ele não possa sobrescrever
 nem apagar as gravações locais.
@@ -182,8 +183,8 @@ rota, enquanto `?tab=notes` e `?tab=billing`, ou `/products/a` e
 `/products/b`, são tratadas como rotas diferentes.
 
 Páginas na própria origem do seu app são comparadas só pelo caminho, então as
-gravações funcionam entre URLs de preview que compartilham um `app.identity` e
-um `app.environment`.
+gravações funcionam entre URLs de preview que compartilham uma `identity` e um
+`environment`.
 </Accordion>
 
 <Accordion title="Como a verificação final confere a tela">
@@ -274,13 +275,15 @@ dela, e ali o replay passa o passo para o agente ao vivo. Uma lacuna é:
 
 Com `--strict-cache`, qualquer uma dessas lacunas falha com `REPLAY_MISSING`.
 
-Gravações feitas antes do `e2e` 0.27.0 pulam as ferramentas somente leitura e
-reproduzem qualquer texto digitado a partir delas sem chamar a ferramenta. Para
-gravar um passo de novo, apague o arquivo dele no
-[diretório do cache](/reference/config#cache), remova a entrada dele em um
-`cache.store` personalizado ou rode `e2e cache clear`. Uma versão mais antiga
-do `e2e` trata uma gravação que inclui uma chamada de ferramenta como uma
-entrada inválida (`REPLAY_STALE` com `--strict-cache`).
+O `e2e` 0.27.0 usa uma nova chave de cache, então as gravações feitas antes do
+0.27.0 dão cache miss uma vez e são gravadas de novo em uma execução
+`read-write`. Com `--strict-cache`, elas falham com `REPLAY_STALE` (ou
+`REPLAY_MISSING` quando a identidade do app mudou ou com um `cache.store`
+personalizado) até serem gravadas de novo. Para gravar um passo de novo, apague
+o arquivo dele no [diretório do cache](/reference/config#cache), remova a
+entrada dele em um `cache.store` personalizado ou rode `e2e cache clear`. Uma
+versão mais antiga do `e2e` trata uma gravação que inclui uma chamada de
+ferramenta como uma entrada inválida (`REPLAY_STALE` com `--strict-cache`).
 
 Valores passados na instrução ou em `params` são reproduzidos normalmente, e
 valores que o próprio agente compôs também. Em um campo de código de uso

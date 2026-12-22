@@ -115,9 +115,9 @@ diretório do projeto:
 </Tabs>
 
 Marque o projeto como confiável no Codex e inicie uma nova sessão em qualquer
-cliente. Se o seu alvo define um `app.command`, a sessão inicia o seu app e
-imprime a URL e a porta do app. A configuração lê o ambiente do servidor MCP,
-não o shell do seu agente.
+cliente. Se o seu app é um serviço [`server()`](/reference/config#server), a
+sessão inicia o app e imprime a URL dele. A configuração lê o ambiente do
+servidor MCP, não o shell do seu agente.
 
 Veja a seção [Configuração](/reference/mcp#setup) para o `claude mcp add`,
 outros gerenciadores de pacotes e o erro `Connection closed`. Sem um
@@ -248,10 +248,10 @@ Com o `e2e mcp` registrado (pelo plugin ou pela configuração do seu cliente),
 um agente pode usar um app nativo no seu computador sem projeto nem
 configuração do e2e, como “abra a calculadora e calcule 12 x 34”. As
 instruções do servidor MCP dizem ao agente para chamar
-`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`, ler os
-controles como texto a partir da árvore de acessibilidade e agir sobre eles
-enquanto o seu ponteiro e o seu teclado ficam livres na maioria dos apps. Isso
-roda onde a [engine desktop](/desktop) roda, e a primeira sessão diz ao
+`open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "<app>"}}}}`,
+ler os controles como texto a partir da árvore de acessibilidade e agir sobre
+eles enquanto o seu ponteiro e o seu teclado ficam livres na maioria dos apps.
+Isso roda onde a [engine desktop](/desktop) roda, e a primeira sessão diz ao
 agente para instalar a engine uma vez em `~/.e2e/engines`.
 
 Isso serve para apps feitos de controles: botões, listas, formulários e telas

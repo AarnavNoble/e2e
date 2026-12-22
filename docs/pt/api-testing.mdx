@@ -40,11 +40,11 @@ corresponder a ele.
 
 ## Onde a API roda
 
-Um caminho como `/api/users` é resolvido em relação ao `app.url` do alvo, com
-a porta que a execução escolheu quando a URL declara a porta `0`. Assim, um
-mesmo arquivo roda contra o `app.command` que a configuração inicia e contra
-um deploy de preview. Uma `/` no início parte da origem: quando `app.url` tem
-um caminho, como `/shop`, escreva ``request.get(`${app.baseUrl}/api/users`)``.
+Um caminho como `/api/users` é resolvido em relação à URL do app: o `app.url`
+da engine, ou a URL que o `app: { service }` da engine fornece. Assim, um mesmo
+arquivo roda contra o app que um serviço [`server()`](/reference/config#server)
+inicia e contra um deploy de preview. Uma `/` no início parte da origem:
+quando `app.url` tem um caminho, como `/shop`, escreva ``request.get(`${app.baseUrl}/api/users`)``.
 
 Quando a API salva o estado depois de responder, use
 [`expect.poll`](/reference/expect#polling-a-value) para ler de novo até um
@@ -124,16 +124,28 @@ testes de API sem navegador, use um alvo com uma engine que não controla nada:
 import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({
+  name: 'empty',
+  version: '1.0.0',
+  platform: 'none',
+  async start() {
+    return {
+      async launch() {
+        return { baseUrl: 'http://localhost:3000', async dispose() {} };
+      },
+      async dispose() {},
+    };
+  },
+});
 
 export default {
-  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'api', engine: empty }],
 } satisfies E2EConfig;
 ```
 
-`app.url` e [`app.command`](/reference/config#command) funcionam como em
-qualquer alvo: o e2e inicia o comando, espera pela URL e resolve os caminhos
-de `request` em relação a ela. Sem `app.url`, passe uma URL absoluta para
+O `baseUrl` do handle resolve os caminhos relativos de `request`, e um serviço
+[`server()`](/reference/config#server) pode iniciar o processo da API se você
+quiser que o e2e o gerencie. Sem `baseUrl`, passe uma URL absoluta para
 `request`.
 
 Esse alvo não tem tela, então `app.open()` e `screen` falham.

@@ -23,7 +23,7 @@ import { run } from 'e2e/runner';
 import { web } from '@e2e-dev/web';
 
 const config: E2EConfig = {
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await run({
@@ -128,7 +128,7 @@ import { gateway } from 'ai';
 
 const config: E2EConfig = {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await explore({
@@ -210,8 +210,8 @@ Cada exploração que retorna um relatório envia um evento anônimo
 #### `list`
 
 `list(options?: ListOptions)` coleta e seleciona como
-[`e2e list`](/reference/cli#e2e-list) faz, e termina aí. Nenhum processo de
-app, engine ou worker inicia, e nada é escrito, exceto os objetos do git que
+[`e2e list`](/reference/cli#e2e-list) faz, e termina aí. Nenhum serviço,
+engine ou worker inicia, e nada é escrito, exceto os objetos do git que
 `sinceLastRun` registra.
 
 ```ts

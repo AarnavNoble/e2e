@@ -19,7 +19,7 @@ import { mobile } from '@e2e-dev/mobile';
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app: { bundleId: 'com.apple.Preferences' } },
+    { name: 'iphone', engine: mobile({ platform: 'ios', app: { bundleId: 'com.apple.Preferences' } }) },
   ],
 } satisfies E2EConfig;
 ```
@@ -58,13 +58,13 @@ import { mobile } from '@e2e-dev/mobile';
 import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app: { bundleId: 'Settings' } });
+const pixel = mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app: { bundleId: 'Settings' } },
-    { name: 'pixel', engine: pixel, app: { bundleId: 'com.android.settings' } },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   workers: 1,
   agents: {
@@ -76,9 +76,8 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`mobile()` recebe `MobileOptions`: quais dispositivos a engine controla e como.
-O app em teste é o `app` do alvo, não uma opção da engine; veja
-[O app em teste](#the-app-under-test).
+`mobile()` recebe `MobileOptions`: o app em teste, e quais dispositivos a
+engine controla e como. Veja [O app em teste](#the-app-under-test).
 
 Todo valor opcional também aceita `undefined`, então valores lidos diretamente
 de `process.env` não precisam de spread condicional.
@@ -90,7 +89,7 @@ de `process.env` não precisam de spread condicional.
 | `INVALID_CONFIG` | `platform` está ausente ou não é `'ios'` nem `'android'`; a comparação diferencia maiúsculas de minúsculas. |
 | `INVALID_CONFIG` | Um valor de `snapshot` fornecido que não é `'full'` nem `'interactive'`, ou um valor de `videoTouches` fornecido que não é booleano. |
 | `INVALID_CONFIG` | Um valor de `coordinates` fornecido em `platform: 'ios'`, ou que não é `'dp'` nem `'px'` no Android. |
-| `INVALID_CONFIG` | Uma opção que `mobile()` não recebe, como `mobile({ app })` e as outras opções antigas de app. Para um provável erro de digitação, a mensagem nomeia a opção conhecida mais próxima; caso contrário, lista todas as opções. |
+| `INVALID_CONFIG` | Uma opção que `mobile()` não recebe, como `bundleId` fora de `app`. Para um provável erro de digitação, a mensagem nomeia a opção conhecida mais próxima; caso contrário, lista todas as opções. |
 | `INVALID_CONFIG` | `settle` ou `transition` não é um inteiro não negativo de milissegundos (`settle` também pode ser `false`). |
 
 <Fold>
@@ -98,6 +97,7 @@ de `process.env` não precisam de spread condicional.
 | Opção | Tipo | Padrão |
 | --- | --- | --- |
 | [`platform`](#platform) | `'ios' \| 'android'` | obrigatório |
+| [`app`](#the-app-under-test) | `MobileAppOptions` | obrigatório |
 | [`device`](#device-option) | `string \| readonly string[] \| DeviceProvider` | todo dispositivo inicializado |
 | [`session`](#session) | `string` | `'e2e'` |
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
@@ -113,7 +113,7 @@ readonly platform: MobilePlatform;
 ```
 
 ```ts
-mobile({ platform: 'android' });
+mobile({ platform: 'android', app: { bundleId: 'com.example.app' } });
 ```
 
 #### Opção `device`
@@ -123,10 +123,12 @@ readonly device?: string | readonly string[] | DeviceProvider | undefined;
 ```
 
 ```ts
-mobile({ platform: 'ios' }); // default: every booted iOS device no other agent-device session holds
-mobile({ platform: 'ios', device: 'iPhone 17' });
-mobile({ platform: 'android', device: 'emulator-5554' });
-mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] });
+const app = { bundleId: 'com.example.app' };
+
+mobile({ platform: 'ios', app }); // default: every booted iOS device no other agent-device session holds
+mobile({ platform: 'ios', app, device: 'iPhone 17' });
+mobile({ platform: 'android', app, device: 'emulator-5554' });
+mobile({ platform: 'ios', app, device: ['iPhone 17', 'iPhone 17 Pro'] });
 ```
 
 - Um nome escolhe um simulador ou emulador pelo nome, pelo UDID do simulador
@@ -399,22 +401,22 @@ dispositivos ignora essa opção.
 
 #### O app em teste
 
-O app é o `app` do alvo: `bundleId`, `appPath`, `launchArguments`,
-`permissions`, `identity` e `environment` estão documentados na seção
+`mobile({ app })` recebe o app: `bundleId`, `appPath`, `launchArguments`,
+`permissions` e `linkBase` estão documentados na seção
 [O app em teste](/reference/config#the-app-under-test).
 
 ```ts title="e2e.config.ts"
 export default {
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { appPath: './build/MyApp.app' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { appPath: './build/MyApp.app' } }) }],
 } satisfies E2EConfig;
 ```
 
-- Um alvo de dispositivo precisa de `app.bundleId` ou `app.appPath`.
+- `mobile()` precisa de `app.bundleId` ou `app.appPath`.
 - Nada inicia o app por conta própria: um teste chama antes
   [`app.open()`](#open) ou [`screen.navigate(url)`](#navigate). Até lá, uma
   leitura da tela falha com `APP_NOT_OPEN`.
 - [`screen.navigate(url)`](#navigate) abre um caminho como um link no app
-  quando o alvo declara [`app.linkBase`](/reference/config#linkbase), e um link
+  com [`app.linkBase`](/reference/config#linkbase), e um link
   web ou um deep link como está. Ele inicia o app antes quando este teste ainda
   não o iniciou.
 - `app.appPath` é o build contra o qual a suíte roda. A engine não instala
@@ -423,13 +425,16 @@ export default {
   dispositivo que reserva.
 - Sem `bundleId`, o bundle id ou pacote instalado passa a ser o app que o
   teste inicia.
-- Declare uma `identity` quando o caminho do build ou o bundle id muda a cada
-  build (uma versão no caminho, um sufixo de bundle id por branch), para que
-  as gravações sobrevivam à mudança de nome.
+- Gravações e sessões salvas usam como chave a
+  [`identity`](/reference/config#identity) do alvo, depois `bundleId`, depois
+  o `appPath` normalizado. Defina uma `identity` de alvo quando o caminho do
+  build ou o bundle id muda a cada build (uma versão no nome do arquivo, um
+  sufixo de bundle id por branch), para que as gravações sobrevivam à mudança
+  de nome. Essa identidade também nomeia o app na localização de um passo.
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_CONFIG` | Ao carregar a configuração: nenhum `app.bundleId` e nenhum `app.appPath`; um `app.url` (ainda não suportado); um link em `bundleId` (um teste abre um link com `screen.navigate`); um nome de permissão desconhecido; um argumento de inicialização da Apple como `AppleLocale`, ou um item de lista que `am start` não consegue transportar, em um objeto em um alvo Android. |
+| `INVALID_CONFIG` | Quando `mobile()` é chamado: nenhum `app.bundleId` e nenhum `app.appPath`; uma chave desconhecida em `app`, `url` incluída; um link em `bundleId` (um teste abre um link com `screen.navigate`); um nome de permissão desconhecido; um argumento de inicialização da Apple como `AppleLocale`, ou um item de lista que `am start` não consegue transportar, em um objeto em um alvo Android. |
 | `UNSUPPORTED_CAPABILITY` | `app.open()` (inclusive com `restart: true`) ou `context.storage.clear()` antes de instalar um build em um alvo sem `app.bundleId`. Em um iPhone físico, `context.storage.clear()` e as inicializações que definem permissões falham antes de verificar se o app está instalado. |
 | `TEST_SETUP_FAILED` | `app.open()` (inclusive com `restart: true`) ou `context.storage.clear()` quando o dispositivo informa que o app fixado não está instalado. Isso inclui um bundle id com pontos que não está instalado, em uma reinicialização sem permissões em um iPhone físico, e em um simulador iOS ao limpar o estado ou definir permissões. |
 | `ENGINE_FAILURE` | Em um simulador iOS, `app.open()` pode iniciar um bundle id com pontos sem verificar a instalação quando não há permissões a definir. A inicialização falha se o app não estiver instalado. |
@@ -445,12 +450,14 @@ export default {
   targets: [
     {
       name: 'pixel',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: ['--ez', 'e2e', 'true'],
-        permissions: { camera: 'grant', notifications: 'deny' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: ['--ez', 'e2e', 'true'],
+          permissions: { camera: 'grant', notifications: 'deny' },
+        },
+      }),
     },
   ],
 } satisfies E2EConfig;
@@ -558,7 +565,6 @@ próxima tentativa espera que eles terminem.
 | `performAt` | `tap`, `doubleTap`, `longPress` e `swipeTo` em coordenadas da tela (`screen.tapAt`, `screen.doubleTapAt`, `tap({ position })`, `screen.swipe({ from, to })`). No Android, os pontos ficam em dp, a menos que [`coordinates: 'px'`](#coordinates) esteja definido. Sem `hover`, `secondaryTap` ou `dragTo` em um ponto sem nó. |
 | `keyboard` | `type` e `press` no campo em foco, que são o `type` e o `press` do agente sem alvo e o fallback de `type_at` e `press_at`, e `dismiss`, o `dismiss_keyboard` do agente. |
 | `locate` | Toda consulta de `screen`. Consultas por texto e por rótulo respondem com a correspondência mais interna. No Android, uma consulta por test id, seja uma string ou uma RegExp, também corresponde a um resource id sem o prefixo `<package>:id/`, para qualquer pacote menos o `android` do framework, quando nada na tela corresponde ao id completo. `screen.locator('id=…')` é o seletor do agent-device e recebe o id completo. |
-| `validate` | Exige `app.bundleId` ou `app.appPath` e recusa `app.url` por enquanto, com uma nota sobre como alcançar esta máquina a partir do dispositivo da plataforma. |
 | `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` abre um link no app fixado. `openApp` inicia o app ou o traz para o primeiro plano. Com `{ restart: true }`, inicia um processo novo. `closeApp` encerra o app e mantém o armazenamento dele. `reset` limpa o armazenamento. |
 | `artifacts` | Capturas de tela com dados ocultados em `screenshots/NNN-<label>.png`; uma captura de tela que não pode ter os dados ocultados falha em vez de ser salva. Vídeo, quando o [modo de vídeo](/reference/config#video) da tentativa grava, como `video/video.mp4`, ou a gravação do próprio provedor de dispositivos. |
 | `location` | `<bundle id> / <screen title>`, a âncora do cache de replay. O iOS usa o título da barra de navegação. Sem barra de navegação, o iOS usa o primeiro título desenhado apenas se ele começar no terço superior da tela. O Android usa o título da toolbar. |
@@ -667,7 +673,7 @@ await app.open(); // return to the pinned app
   outro app instalado nesta chamada. A mesma regra de reinicialização vale para
   esse app. Ele recebe só os argumentos e as permissões que você passa.
   `app.close()`, `context.storage.clear()`, `app.install()` e um `app.open()`
-  simples continuam usando o app do alvo.
+  simples continuam usando o app fixado.
 
 | Lança | Quando |
 | --- | --- |
@@ -708,7 +714,7 @@ install(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
 ```
 
 ```ts
-await app.install(); // the target's app.appPath
+await app.install(); // the engine's app.appPath
 await app.install('./build/MyApp.app', { reinstall: true });
 await app.open({ launchArguments: ['--onboarding'] });
 ```
@@ -750,8 +756,8 @@ await app.open();
 - `app` é um bundle id ou pacote; sem ele, o app fixado é removido.
 - Resolve indicando se o app estava instalado, então remover um app que não
   está lá passa.
-- Sem `app.bundleId` no alvo, remover o build que `install` fixou desfaz a
-  fixação: iniciar o app passa a precisar de outra instalação.
+- Sem `app.bundleId` em `mobile()`, remover o build que `install` fixou
+  desfaz a fixação: iniciar o app passa a precisar de outra instalação.
 - Remover o app que está na tela deixa o dispositivo na tela inicial, e
   localizadores resolvidos antes não apontam para nada. Instale o app de novo
   com `app.install()` e depois `app.open()` para continuar a testá-lo.
@@ -1590,7 +1596,7 @@ tools: mobileTools(iphone, pixel),
 
 | Ferramenta | Replay | Finalidade |
 | --- | --- | --- |
-| `open_app` | lacuna | Traz um app para o primeiro plano pelo id, opcionalmente reiniciado. Sem id, volta para o app do alvo. Use `screen.navigate()` para links. |
+| `open_app` | lacuna | Traz um app para o primeiro plano pelo id, opcionalmente reiniciado. Sem id, volta para o app fixado. Use `screen.navigate()` para links. |
 | `alert` | lacuna | Aceita ou dispensa um alerta do sistema; prefira um botão listado, cujo toque o cache reproduz. |
 
 `tvTools(...engines)` adiciona o controle remoto da TV para engines que
@@ -1878,8 +1884,8 @@ await agent.act('Open About and read the iOS version');
 - Troque de app entre os passos.
 - Um passo gravado depois de [`screen.navigate(url)`](#navigate) é reproduzido
   quando o link leva de novo à mesma tela.
-- Com uma [`app.identity`](/reference/config#identity), a localização nomeia o
-  app em teste por essa identidade em vez do bundle id, então uma gravação é
+- Com uma [`identity`](/reference/config#identity) de alvo, a localização
+  nomeia o app em teste por essa identidade em vez do bundle id, então uma gravação é
   reproduzida em um build com outro bundle id, como `com.example.app.pr123`.
   Qualquer outro app mantém o próprio bundle id.
 

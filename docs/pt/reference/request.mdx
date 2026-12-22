@@ -4,7 +4,7 @@ description: "Referência da API da fixture request, que envia chamadas HTTP a p
 ---
 
 A fixture `request` envia requisições HTTP a partir de um teste. Um caminho
-é resolvido em relação à URL do app do alvo. Cada chamada é um passo no
+é resolvido em relação à URL do app da engine. Cada chamada é um passo no
 relatório e termina quando os cabeçalhos da resposta chegam, a menos que você
 defina `integrity`.
 
@@ -209,7 +209,7 @@ obrigatórios `ok` e `statusText`.
 
 ## URLs
 
-Um caminho é resolvido em relação ao `app.url` do alvo, como
+Um caminho é resolvido em relação ao `app.url` da engine, como
 [`screen.navigate`](/reference/screen) resolve um caminho. Uma URL `http` ou
 `https` absoluta vai para onde indica, em qualquer alvo.
 

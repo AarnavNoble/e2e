@@ -13,7 +13,7 @@ export const migrationPrompt = `Migre os testes do Detox deste projeto para o e2
 2. Mantenha o provedor que eu escolhi ou que já está configurado. Se eu não escolhi, pergunte qual login usar (Claude Code, Codex, GitHub Copilot ou outra assinatura) antes de oferecer um modelo local ou acesso por API. Pare e espere minha resposta antes de configurar ou de escrever testes. Use só localizadores quando eu pedir explicitamente, mesmo sem uma chave de API.
 3. Para uma configuração nova, rode \`npx e2e init --yes --gateway <id> --engine mobile\` no projeto de testes (ou o equivalente em pnpm ou bun). Escolha o \`<id>\` entre os listados em \`e2e init --help\`, ou \`--gateway none\` para usar só localizadores. Adapte ou remova o exemplo gerado.
 4. Siga a skill do e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` ou \`node_modules/e2e/skills/e2e/SKILL.md\`). Para um provedor novo, configure-o e mostre o comando de login, se algum for necessário. Espere eu fazer login se isso for pedido.
-5. Porte o \`.detoxrc.js\` para a configuração do e2e: um alvo por plataforma com \`mobile({ platform })\`, o \`bundleId\` e o \`appPath\` do app no alvo, e o tipo de dispositivo como \`mobile({ device })\`. O e2e usa o build normal de debug ou de release, sem o framework do Detox.
+5. Porte o \`.detoxrc.js\` para a configuração do e2e: um alvo por plataforma com \`mobile({ platform, app: { bundleId, appPath } })\`, e o tipo de dispositivo como \`mobile({ device })\`. O e2e usa o build normal de debug ou de release, sem o framework do Detox.
 6. Instale as dependências, depois rode \`npx e2e doctor\` (e2e 0.23.0 ou mais recente) e corrija o que ele apontar.
 7. Liste as specs do Detox e me pergunte qual mover primeiro. Sugira um fluxo que precise de manutenção frequente.
 8. Confira cada chamada do Detox nessa spec em “O que o e2e ainda não tem”. Use a entrada de “Use hoje” ou “Use em vez disso”, ou deixe a spec no Detox e diga por quê. Depois reescreva a spec como um arquivo \`.e2e.ts\` em \`tests/\` (o e2e roda \`tests/**/*.e2e.ts\` por padrão), não na pasta do Detox, com as tabelas de mapeamento do guia. Comece cada teste com \`await app.open()\`. Restrinja as consultas que correspondem a vários nós.
@@ -39,13 +39,13 @@ Para uma migração que se estende por várias sessões, instale a [skill `e2e`]
 
 | Detox (`.detoxrc.js`) | e2e |
 | --- | --- |
-| `apps.<name>.binaryPath`, `bundleId` | `app: { appPath, bundleId }` no alvo |
+| `apps.<name>.binaryPath`, `bundleId` | `mobile({ app: { appPath, bundleId } })` |
 | `devices.<name>.device.type` | `mobile({ device: 'iPhone 17' })` |
 | `configurations` | `targets`, uma engine por plataforma |
 | `maxWorkers` do Jest | `workers`, um por dispositivo |
 | `globalSetup`, `globalTeardown` do Jest | [Serviços](/services), ou inicie as dependências antes da execução |
-| `apps.<name>.launchArgs` | `app.launchArguments` no alvo. Use um objeto com as mesmas chaves ou uma lista de strings para cada plataforma. No Android, cada chave é um extra tipado separado na intent de inicialização. O Detox coloca todas as chaves como strings em um único extra de bundle `launchArgs`, então mude o código que lê `getIntent().getBundleExtra("launchArgs")`. No iOS, cada chave é um argumento de `UserDefaults`: `false` vira `NO`, e uma string como `a b` ou `-1` ganha aspas. Se o app lê `ProcessInfo.processInfo.arguments`, use o formato de lista. Objetos aninhados não são suportados |
-| `launchApp({ permissions })` | `app.permissions` no alvo: `grant`, `deny`, `reset` para `YES`, `NO`, `unset`. Mais nomes estão [planejados](#planned) |
+| `apps.<name>.launchArgs` | `app.launchArguments` em `mobile()`. Use um objeto com as mesmas chaves ou uma lista de strings para cada plataforma. No Android, cada chave é um extra tipado separado na intent de inicialização. O Detox coloca todas as chaves como strings em um único extra de bundle `launchArgs`, então mude o código que lê `getIntent().getBundleExtra("launchArgs")`. No iOS, cada chave é um argumento de `UserDefaults`: `false` vira `NO`, e uma string como `a b` ou `-1` ganha aspas. Se o app lê `ProcessInfo.processInfo.arguments`, use o formato de lista. Objetos aninhados não são suportados |
+| `launchApp({ permissions })` | `app.permissions` em `mobile()`: `grant`, `deny`, `reset` para `YES`, `NO`, `unset`. Mais nomes estão [planejados](#planned) |
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -55,21 +55,25 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'ios/build/MyApp.app',
-        launchArguments: ['-mockServer', 'http://localhost:9001'],
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'ios/build/MyApp.app',
+          launchArguments: ['-mockServer', 'http://localhost:9001'],
+        },
+      }),
     },
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'android/app/build/outputs/apk/debug/app-debug.apk',
-        launchArguments: ['--es', 'mockServer', 'http://localhost:9001'],
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'android/app/build/outputs/apk/debug/app-debug.apk',
+          launchArguments: ['--es', 'mockServer', 'http://localhost:9001'],
+        },
+      }),
     },
   ],
   workers: 1,

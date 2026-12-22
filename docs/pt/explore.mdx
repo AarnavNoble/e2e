@@ -205,7 +205,7 @@ mais cedo quando não há nada novo ao alcance.
 
 ## Escolha o alvo e o agente
 
-O explore usa os alvos, o comando do app, os modelos e os agentes do
+O explore usa os alvos, os serviços, os modelos e os agentes do
 `e2e.config.ts`. Escolha-os com `--target <name>` e `--agent <name>`.
 Sem `--target`, o explore usa o primeiro alvo.
 
@@ -233,7 +233,7 @@ behaves clearly differently or worse, and then say what changed:
 `;
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: { model: gateway('openai/gpt-6-luna-fast'), context: vocabulary },
     explorer: { model: gateway('openai/gpt-6-luna-fast'), context: `${vocabulary}\n${reviewed}` },
@@ -271,9 +271,10 @@ e só o relata como bug quando o teste falha.
 ### Antes de começar
 
 - Garanta que o seu app consiga atender vários exploradores ao mesmo tempo.
-  Ou inicie o app uma vez com `reuseExisting: true` no `app.command`, ou use
-  a porta `0` na URL para que cada execução tenha a própria cópia. (Na CI, o
-  e2e ignora `reuseExisting`, então use a porta `0`.) Veja
+  Um serviço `server()` sem `port` inicia um servidor por explorador, cada um
+  na própria porta. Para compartilhar um só, inicie-o você mesmo antes dos
+  exploradores, ou dê ao serviço uma `port` fixa e `reuseExisting: true`. (Na
+  CI, o e2e ignora `reuseExisting`.) Veja
   [Iniciar seu app](/web#starting-your-app).
 - No mobile, configure um alvo por simulador ou emulador, para que cada
   explorador tenha o próprio dispositivo.

@@ -83,14 +83,26 @@ Retorna a engine sem alterações, com os tipos `Resource`, `Platform`,
 [handle de sessão](#enginesessionhandle) quando o handle abre.
 
 ```ts
-import { defineEngine, type Engine } from 'e2e/engine';
+import { defineEngine, type EngineDefinition, type EngineExtension, type EngineRuntime } from 'e2e/engine';
 
 export function defineEngine<
   Resource = undefined,
   Platform extends string = string,
   Extension extends EngineExtension = EngineExtension,
   Options extends object = object,
->(engine: Engine<Resource, Platform, Extension, Options>): Engine<Resource, Platform, Extension, Options>;
+  Started extends EngineRuntime<Extension, Options> = EngineRuntime<Extension, Options>,
+  Service extends string = string,
+>(
+  engine: EngineDefinition<Resource, Platform, Options, Started> & { readonly service: Service },
+): EngineDefinition<Resource, Platform, Options, Started> & { readonly service: Service };
+
+export function defineEngine<
+  Resource = undefined,
+  Platform extends string = string,
+  Extension extends EngineExtension = EngineExtension,
+  Options extends object = object,
+  Started extends EngineRuntime<Extension, Options> = EngineRuntime<Extension, Options>,
+>(engine: EngineDefinition<Resource, Platform, Options, Started>): EngineDefinition<Resource, Platform, Options, Started>;
 ```
 
 Tanto objetos literais quanto instâncias de classe funcionam diretamente.
@@ -101,10 +113,37 @@ Tanto objetos literais quanto instâncias de classe funcionam diretamente.
 | `Platform` | O tipo literal de `platform`, como `'ios'`. Ele distingue os alvos quando [as fixtures de uma configuração são tipadas](/reference/test#engine-fixtures-across-targets), e é o tipo de `context.platform`. |
 | `Extension` | O que [`extend`](#extensions) retorna. O TypeScript infere os membros a partir dos hooks. Para declarar explicitamente o contexto completo, passe `EngineExtensionOf<MyContext>`. |
 | `Options` | Os `overrides` que a [fixture de teste](/reference/context#launch) e o [launch avulso](/reference/core#launch) aceitam. Valide e aplique esses valores em `runtime.launch`. |
+| `Started` | O tipo do runtime que [`start`](#start) retorna. O padrão é `EngineRuntime<Extension, Options>`. |
+| `Service` | O nome literal de [`service`](#engine) quando a engine declara um, como `'bus'`. |
 
-`defineEngine` infere esses parâmetros a partir da engine. Passe-os
-explicitamente para nomear os seus próprios tipos, como a engine web faz:
-`defineEngine<WebResource, 'web', WebExtension, WebLaunchOptions>(...)`.
+`defineEngine` infere esses parâmetros a partir da engine e mantém um nome
+literal de [`service`](#engine) (`service: 'bus'` em vez de `service: string`)
+quando você não passa argumentos de tipo. Passe argumentos explícitos para
+nomear os seus próprios tipos, como em
+`defineEngine<WebResource, 'web', WebExtension, WebLaunchOptions>(...)`. Em uma
+engine com `service`, passar menos que os seis argumentos amplia `service`
+para `string` e faz `defineConfig` rejeitar a configuração. Para manter um nome
+de serviço literal com argumentos explícitos, passe os seis, com o nome por
+último:
+
+```ts
+defineEngine<KioskResource, 'kiosk', EngineExtension, object, EngineRuntime<EngineExtension, object>, 'bus'>(/* ... */)
+```
+
+Para tipar o valor que um `launch()` avulso precisa passar para esse serviço,
+estenda `EngineService<Name, Value>` no tipo de retorno da factory, como
+`web({ app: { service } })` faz com `{ url: string }`. Assim,
+[`launch()` e `prepare()`](/reference/core#services) exigem
+`services: { [Name]: Value }` em tempo de compilação, e `defineConfig` recusa
+um serviço que não produz `Value`.
+
+```ts
+import type { Engine, EngineService } from 'e2e/engine';
+
+export interface KioskServedEngine<Name extends string> extends Engine, EngineService<Name, { readonly url: string }> {
+  readonly service: Name;
+}
+```
 
 Retorne da factory uma interface própria, como `KioskEngine` faz acima. Assim,
 uma configuração que infere o próprio tipo nomeia o seu pacote. Uma `Engine`
@@ -129,7 +168,12 @@ const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' }
 | `name` | `string` |
 | `version` | `string` |
 | `platform` | `string` |
-| [`validate`](#validate) | método |
+| `appIdentity` | `string` |
+| `appFingerprint` | `string` |
+| `reportAppFingerprint` | método |
+| `service` | `string` |
+| `redactions` | `() => { name: string; values: string[] }[]` |
+| `validateOverrides` | método |
 | [`doctor`](#doctor) | método |
 | `replayProfile` | método |
 | [`provision`](#provision) | método |
@@ -140,7 +184,12 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
   readonly name: string;
   readonly version: string;
   readonly platform: Platform;
-  validate?(app: EngineAppDeclaration, options: EngineValidateOptions): EngineValidateResult | void;
+  readonly appIdentity?: string;
+  readonly appFingerprint?: string;
+  reportAppFingerprint?(options: { projectRoot: string; services?: Readonly<Record<string, unknown>> }): string;
+  readonly service?: string;
+  redactions?(): readonly { readonly name: string; readonly values: readonly string[] }[];
+  validateOverrides?(overrides: Options): void;
   doctor?(options: EngineDoctorOptions): Promise<readonly EngineDoctorCheck[]>;
   replayProfile?(overrides?: Options): object | undefined;
   provision?(options: EngineProvisionOptions): Promise<EngineProvisionResult<Resource>>;
@@ -153,8 +202,14 @@ Os membros sem seção própria:
 | Membro | Descrição |
 | --- | --- |
 | `name` | Aparece nos diagnósticos. |
-| `version` | Registrada nos relatórios e nas sessões. Uma sessão salva nunca é restaurada entre versões da engine; um trace em cache é reproduzido entre elas e encontra os nós de novo. |
+| `version` | Registrada nos relatórios e nas sessões. Fica fora da chave do cache de replay, então um trace em cache é reproduzido entre versões e encontra os nós de novo. Uma sessão salva nunca é restaurada entre versões da engine. |
 | `platform` | O rótulo da plataforma: `web`, `ios`, `android` ou um rótulo próprio da engine. Os testes filtram por ele com `platforms`, o leem como `context.platform`, e os pacotes de ferramentas têm o escopo definido por ele; o harness não atribui significado a nenhum valor. Um alvo herda esse rótulo. |
+| `appIdentity` | Um nome estável e não secreto para o app, como um bundle ID. As entradas do cache de replay e das sessões salvas usam como chave a `identity` do alvo (ou a de `launch()`), depois este valor, depois o `baseUrl` do handle. Uma `identity` declarada chega a `start` como [`identity`](#start). |
+| `appFingerprint` | Um digest SHA-256 em hexadecimal minúsculo das configurações não secretas do app, como uma URL ou um caminho de build. Gere-o com [`canonicalDigest`](#app-identity-helpers), deixe as credenciais de fora e retorne o mesmo valor em todo processo de worker. |
+| `reportAppFingerprint` | Uma impressão digital opcional registrada nos relatórios para a [mesclagem de shards](/reference/cli#e2e-merge-reports) quando `appFingerprint` difere entre shards de um mesmo app (por exemplo, um app servido em uma porta livre) ou coincide entre apps diferentes. Recebe `projectRoot` e `services`. O padrão é `appFingerprint`. |
+| `service` | O nome de um [serviço](/reference/config#services) do runner de que a engine precisa. Uma execução o inicia antes de chamar `start`, que recebe o valor dele em `services`. Retorne um tipo literal (ou estenda `EngineService`) para que `defineConfig` verifique o nome. |
+| `redactions` | As credenciais que a engine guarda, como uma chave de acesso de um provedor, cada valor com pelo menos 6 caracteres. O runner as lê quando a configuração carrega ou quando `launch()` começa, então retorne valores que a factory já tem. Ele as substitui por `<secret:NAME>` na saída, nos relatórios e nas sessões. Elas nunca viram segredos preenchíveis. |
+| `validateOverrides` | Valida os `overrides` por cliente antes de um launch iniciar ou reutilizar um runtime. Lance `INVALID_CONFIG` para substituições que a engine não consegue respeitar, sem mudar os padrões do runtime. |
 
 Use `replayProfile(overrides)` para identificar as configurações que mudam o que
 o agente vê. Retorne um objeto simples que contém só valores não secretos,
@@ -177,6 +232,7 @@ diferentes, como um segundo dispositivo sem câmera. Toda operação recebe um
 
 | Membro | Tipo |
 | --- | --- |
+| [`baseUrl`, `allowPixels`, `mayWithhold`](#app) | `string`, `boolean`, `boolean` |
 | [`observe`](#observation) | método |
 | `locate` | método |
 | [`perform`, `actions`](#actions) | método, `EngineActions` |
@@ -195,6 +251,9 @@ diferentes, como um segundo dispositivo sem câmera. Toda operação recebe um
 
 ```ts
 export interface EngineSessionHandle<Extension extends EngineExtension = EngineExtension> extends EngineDisposable {
+  readonly baseUrl?: string;
+  readonly allowPixels?: boolean;
+  readonly mayWithhold?: boolean;
   observe?(options: EngineObserveOptions, call: EngineCall): Promise<EngineSnapshot>;
   locate?(expression: LocatorExpression, call: EngineCall): Promise<readonly SemanticNode[]>;
   perform?(ref: NodeRef, action: LocatorAction, call: EngineCall): Promise<void>;
@@ -232,8 +291,9 @@ harness fecha o handle): `perform` sem `actions` com pelo menos um tipo,
 `performAt` sem `pointerActions` com pelo menos um tipo (ou qualquer um dos
 grupos sem o método dele), `keyboard` sem `type` e `press`, `screens` sem
 `list`, `focus` e `close`, `storage` sem `get` e `set`, `artifacts` sem
-`screenshot`, `startVideo` sem `stopVideo`, ou um `logs` ou `errors` que não é
-um booleano.
+`screenshot`, `startVideo` sem `stopVideo`, um `logs`, `errors`,
+`allowPixels` ou `mayWithhold` que não é um booleano, ou um `baseUrl` que não
+é uma string não vazia.
 
 #### `EngineCall`
 
@@ -294,7 +354,7 @@ são detectadas quando o handle abre:
 | `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | - | `screen.navigate()`, `screen.back()`, `app.open()`, `app.close()`, `context.storage.clear()` e os verbos `navigate`, `back` e `resize_viewport` do agente. Veja [Navegação](#navigation). |
 | `flush` | - | A espera pelos handlers em segundo plano antes do veredito. Veja [`flush`](#flush). |
 | `info` | - | Fatos sobre o handle na página de trace. |
-| `domClasses: true` | - | `expect(locator).toHaveClass()` lê o atributo `class` do DOM. |
+| `domClasses: true` | - | Os nós localizados são elementos DOM: `expect(locator).toHaveClass()` lê o atributo `class` do DOM, e `toHaveScreenshot({ mask })` os mascara como as sobreposições na página do Playwright cobrem elementos. |
 | `logs: true` | - | [`app.logs`](/reference/app#logs) e [`screen.logs`](/reference/context#screen-logs-and-screen-errors), lidos dos [eventos](#events) `console` do handle. |
 | `errors: true` | - | [`app.errors`](/reference/app#errors) e [`screen.errors`](/reference/context#screen-logs-and-screen-errors), lidos dos [eventos](#events) `pageError` do handle. |
 | `extend` | - | Membros em `context` e em cada tela, e ferramentas do agente. Veja [Extensões](#extensions). |
@@ -405,7 +465,7 @@ As APIs voltadas aos testes que cada membro do handle sustenta. Um método de
 | `app.errors`, `screen.errors` | `errors: true` |
 | `context.storage.clear()` | `reset` |
 
-Para um alvo com `app.url`, `e2e explore` chama `openApp` ou recorre a
+Para um handle com um `baseUrl`, `e2e explore` chama `openApp` ou recorre a
 `navigate`. Sem nenhum dos dois hooks, ele falha com `UNSUPPORTED_CAPABILITY`
 antes da primeira observação.
 
@@ -440,7 +500,7 @@ o harness tocou antes, ou o modelo disse que o campo já está com o foco.
 
 | Lança | Quando |
 | --- | --- |
-| `NOT_ACTIONABLE` | `type` quando nada que aceita as teclas está com o foco (por exemplo, nenhum campo editável na web ou, no desktop, um controle desabilitado, um item de status, um app sem janela ou `replace: true` sem um campo editável). |
+| `NOT_ACTIONABLE` | `type` quando nada que aceita as teclas está com o foco (por exemplo, na web a própria página ou um campo somente leitura ou, no desktop, um controle desabilitado, um item de status, um app sem janela ou `replace: true` sem um campo editável). |
 | `UNSUPPORTED_CAPABILITY` | `press` com uma tecla que a superfície não consegue entregar. |
 
 ### Ciclo de vida
@@ -482,10 +542,11 @@ A [configuração](/reference/config) define os tempos limite.
 #### `provision`
 
 O runner chama o hook opcional `provision` uma vez por alvo agendado, depois
-da coleta e antes do início dos workers, dos comandos do app e do relógio da
-execução. Um [launch em um teste](/reference/context#launch) em outro alvo
-provisiona o próprio runtime com `demand: 1`. A automação avulsa e as sessões
-MCP também usam `demand: 1`.
+da coleta, enquanto os serviços da execução iniciam, e antes do início dos
+workers e do relógio da execução. Um
+[launch em um teste](/reference/context#launch) em outro alvo provisiona o
+próprio runtime com `demand: 1`. A automação avulsa e as sessões MCP também
+usam `demand: 1`.
 
 ```ts
 async provision({ demand, signal, onEvent }) {
@@ -528,7 +589,6 @@ export interface EngineProvisionOptions {
   readonly overrides?: object | undefined;
   readonly runId: string;
   readonly targetName: string;
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly headed: boolean;
   readonly demand: number;
@@ -571,10 +631,9 @@ execuções independentes.
 | --- | --- |
 | `runId` | Um id opaco da execução, para os nomes de build e os registros de limpeza de um provedor na nuvem. |
 | `targetName` | O alvo sendo preparado, para as tags e os logs de um provedor na nuvem. |
-| `app` | O app que o alvo declara; veja [`EngineApp`](#engineapp). O que um dispositivo instala ou aquece aqui. |
 | `projectRoot` | O diretório a partir do qual os caminhos relativos da configuração são resolvidos: o diretório do arquivo de configuração, ou o `cwd` da execução para uma configuração programática. Resolva aqui uma opção da engine que nomeia um arquivo, como um build para instalar, e nunca com base em `process.cwd()`, que uma execução no mesmo processo não muda. |
 | `headed` | Se a execução pediu uma superfície visível (`--headed`). |
-| `demand` | O número máximo de runtimes pedidos, limitado pelo trabalho disponível e pela concorrência do runner. Zero significa só a verificação prévia. |
+| `demand` | O número máximo de runtimes pedidos, limitado pelo trabalho disponível e pela concorrência do runner. |
 | `reservedResources` | Os IDs já reservados para esta engine em toda a execução. |
 | `overrides` | As configurações de uma inicialização dedicada, como um dispositivo local pedido. |
 | `signal` | Aborta em uma interrupção ou no cancelamento de uma inicialização dedicada. |
@@ -613,7 +672,6 @@ aborto.
 
 ```ts
 export interface EngineDoctorOptions {
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly headed: boolean;
   readonly signal: AbortSignal;
@@ -629,7 +687,6 @@ export interface EngineDoctorCheck {
 
 | Campo | Descrição |
 | --- | --- |
-| `app` | O app que o alvo declara, como `provision` o recebe. |
 | `projectRoot` | O diretório a partir do qual os caminhos relativos da configuração são resolvidos, como em [`provision`](#provision). |
 | `headed` | Se a execução mostraria a superfície (`--headed`). |
 | `onEvent` | Informa uma linha de progresso como `{ type: 'notice', message }`; `e2e doctor` a imprime no stderr. |
@@ -662,7 +719,8 @@ async start({ resource, signal, onEvent }) {
   em uma interrupção ou quando o tempo limite de inicialização estoura.
 - Uma falha é memorizada para o worker: toda tentativa nele falha com a mesma
   causa, e nenhuma ganha nova tentativa.
-- `start` nunca recebe uma URL para abrir; as URLs chegam só por
+- `start` só recebe uma URL das opções da própria engine ou de um valor de
+  `services`; as URLs dos testes chegam por
   [`navigate`](#navigation).
 - Leia o que `provision` provisionou de `resource`, nunca de `process.env`: um
   worker no mesmo processo compartilha o processo com o runner e com todos os
@@ -675,9 +733,10 @@ async start({ resource, signal, onEvent }) {
 
 ```ts
 export interface EngineStartOptions<Resource> {
+  readonly identity?: string | undefined;
+  readonly services?: Readonly<Record<string, unknown>> | undefined;
   readonly overrides?: object | undefined;
   readonly getReservedResources?: (signal: AbortSignal) => Promise<readonly string[]>;
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly resource?: Resource;
   readonly headed: boolean;
@@ -692,8 +751,9 @@ export interface EngineRuntime<Extension extends EngineExtension = EngineExtensi
 
 | Campo | Descrição |
 | --- | --- |
-| `app` | O app que o alvo declara; veja [`EngineApp`](#engineapp). |
+| `identity` | A `identity` declarada no alvo ou passada para `launch()`, se houver. |
 | `projectRoot` | O diretório a partir do qual os caminhos relativos da configuração são resolvidos, como em [`provision`](#provision). |
+| `services` | Os valores dos serviços do runner disponíveis para o alvo, indexados por nome. |
 | `overrides` | As configurações de um runtime dedicado. Os runtimes compartilhados usam os padrões da engine. |
 | `getReservedResources` | Retorna os IDs reservados no momento para esta engine. Chame-o com o sinal da inicialização toda vez que precisar de um recurso extra. |
 | `resource` | Uma reserva de `provision`. Um runtime substituto recebe a mesma reserva. Omitido para engines sem reservas. |
@@ -711,8 +771,8 @@ handle. Vários podem estar abertos ao mesmo tempo em um runtime. O core fecha
 cada um quando o contexto dele termina.
 
 ```ts
-launch: async ({ basicAuth, onEvent, signal }) => {
-  const session = await client.openSession({ basicAuth, signal });
+launch: async ({ onEvent, signal }) => {
+  const session = await client.openSession({ signal });
   session.on('console', (line) => onEvent?.({ type: 'console', level: line.level, text: line.text }));
   session.on('handlerError', (error) => onEvent?.({ type: 'error', error }));
   return {
@@ -733,7 +793,6 @@ launch: async ({ basicAuth, onEvent, signal }) => {
 export interface EngineLaunchOptions<Options extends object = object> {
   readonly overrides?: Options;
   readonly id?: string;
-  readonly basicAuth?: { readonly username: string; readonly password: string };
   readonly traced?: boolean;
   readonly onTiming?: (phase: string, durationMs: number) => void;
   readonly onEvent?: (event: EngineEvent) => void;
@@ -745,7 +804,6 @@ export interface EngineLaunchOptions<Options extends object = object> {
 | --- | --- |
 | `overrides` | As [configurações por cliente](/reference/web#per-context-options) passadas à fixture `launch` ou a `launch(engine, { overrides })`. Aplique-as só a este handle. |
 | `id` | Um ID de cliente opaco para reservas e gravações. Quando o runner abre o handle do próprio teste, esse ID é igual ao ID da tentativa no relatório. |
-| `basicAuth` | As credenciais HTTP Basic resolvidas para `app.origin`, quando o app do alvo declara [`basicAuth`](/reference/config#the-app-under-test). O harness já registrou a senha e as formas em base64 de `username:password` para ocultação, então uma página que ecoa os cabeçalhos da requisição também é ocultada. Uma página que mostra a senha fora de um campo seguro não é mascarada nas capturas de tela. |
 | `traced` | O handle mantém um trace: a engine pode emitir eventos `snapshot`. |
 | `onTiming` | Com [`--debug`](/reference/cli#debug-output), registra uma fase concluída em milissegundos. Use um nome fixo, como `mobile.snapshot`. Não coloque argumentos nem conteúdo do app nos nomes das fases. |
 | `onEvent` | Informa o que o app fez por conta própria, o progresso e as falhas em um caminho que nenhum passo aguardou. Veja [Eventos](#events). |
@@ -969,6 +1027,7 @@ seguro, já que uma árvore lida só em parte pode deixar um de fora:
 
 ```ts
 export interface EngineSnapshot {
+  readonly withheld?: string;
   readonly location?: string;
   readonly root: SemanticNode;
   readonly viewport: ViewportSize;
@@ -999,6 +1058,7 @@ export interface EngineObserveOptions {
 
 | Campo | Descrição |
 | --- | --- |
+| `withheld` | Por que esta tela precisa ficar fora do uso automatizado, em uma frase. Uma observação para o agente falha com `POLICY_DENIED` e esse motivo, e o trace e as evidências de falha deixam a tela de fora. As leituras do próprio teste continuam vendo a árvore. Defina-o para uma tela que a engine alcançou fora do que o app pode mostrar, como um arquivo fora do diretório de um app `file:`. |
 | `location` | Onde a superfície está, como um endereço opaco que a plataforma entende: uma URL em uma plataforma de documentos, a tela ou activity em primeiro plano em um dispositivo, a janela da frente em um desktop. O harness mostra esse endereço ao modelo e no relatório, ancora nele o replay de traces e aplica a ele a política de origem só quando ele pode ser lido como uma URL. Omita quando a plataforma não tem noção de localização atual. |
 | `root` | A árvore sob uma raiz que a engine gerou. O id da raiz precisa ser estável para a superfície entre observações: `perform(root, swipe)` é o gesto de deslizar no viewport, e o harness endereça a raiz a partir de uma observação anterior, possivelmente uma feita antes de um `restart` ou `reset`. Então o gesto de deslizar na raiz não pode depender de um handle ativo dessa observação. Uma plataforma com vários elementos de nível superior, como as janelas de um dispositivo, envolve esses elementos em uma raiz própria. |
 | `viewport` | O tamanho do viewport na unidade lógica da plataforma: pixels CSS em um navegador, pontos no iOS e no macOS, e dp ou pixels físicos no Android. `SemanticNode.rect`, `ViewportPoint` e `Engine.performAt` usam todos essa unidade. |
@@ -1427,133 +1487,98 @@ export function parseKey(key: string): ParsedKey | undefined;
 
 ### App
 
-O app em teste é declarado no alvo (`targets: [{ engine, app }]`, veja
-[o app em teste](/reference/config#the-app-under-test)); uma engine apenas
-controla o app. O harness verifica o formato de todo campo. Depois, entrega a
-declaração a [`validate`](#validate) no carregamento da configuração.
+<a id="validate" />
+<a id="engineapp" />
 
-| Campo do alvo | Chega à engine como |
-| --- | --- |
-| `url` | `validate`, e `app.declared.url`. As engines de navegador abrem a URL em `openApp`. |
-| a origem de `url`, na porta da execução | `app.origin` em `provision`, `start` e `doctor` |
-| o site de `url` | `app.site` em `provision`, `start` e `doctor` |
-| `basicAuth` | `validate`, e resolvido em [`launch`](#launch) |
-| `bundleId`, `appPath`, `linkBase`, `launchArguments`, `permissions` | `validate`, e `app.declared`, como o alvo os declarou |
-| `command`, `readyUrl` | Nunca. O runner inicia o app. |
-
-`CommandConfig` é exportado por `e2e`, não por `e2e/engine`.
-
-#### `validate`
-
-Verifica o app declarado no carregamento da configuração, de forma síncrona.
+A factory da engine recebe o app em teste, o verifica ao ser chamada e lança
+`INVALID_CONFIG` para campos ausentes ou não suportados. O alvo mantém
+`identity` (passada para [`start`](#start)), `environment` e `needs`. Para um
+app que o runner inicia como um serviço [`server()`](/reference/config#server),
+declare o nome dele em `service` e leia a `url` dele em `services`, dentro de
+`start`, como `web({ app: { service } })` faz.
 
 ```ts
-validate(app, { fileApp }) {
-  if (app.url === undefined) throw new ConfigurationError('INVALID_CONFIG', 'kiosk needs app.url');
-  if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'kiosk cannot open a file from this machine');
-},
+import { canonicalDigest, defineEngine, normalizeBaseUrl } from '@e2e-dev/core/engine';
+
+export function kiosk(options: { host: string; app: { url: string } }): KioskEngine {
+  const base = normalizeBaseUrl(options.app.url);
+  return defineEngine({
+    // ...
+    appIdentity: base.origin + base.basePath,
+    appFingerprint: canonicalDigest({ url: base.href }),
+    async start({ signal }) {
+      const client = await connect(options.host, { signal });
+      return {
+        async launch() {
+          const session = await client.openSession();
+          return { baseUrl: base.href, /* ... */ dispose: () => session.dispose() };
+        },
+        dispose: () => client.close(),
+      };
+    },
+  });
+}
 ```
 
-- Roda para todo alvo que a engine atende, com `{}` para um alvo que não
-  declara `app`. O core verifica antes `url`, `basicAuth` e o formato de todo
-  campo; o que a plataforma precisa cabe à engine dizer.
-- `basicAuth.password` é um placeholder aqui, para que um erro nunca possa
-  mostrar a senha. A senha chega em [`launch`](#lifecycle).
-- `@e2e-dev/web` exige `url`; `@e2e-dev/mobile` exige `bundleId` ou
-  `appPath` e recusa `url`.
-- O launch avulso passa para cá os `options.overrides` do primeiro cliente
-  antes do início. Valide-os sem mudar os padrões do runtime compartilhado.
-- `options.fileApp` é definido quando o `url` do app nomeia um arquivo no
-  disco do runner. O core aceita um app assim por padrão e verifica toda
-  navegação de arquivo nesse disco, então recuse-o aqui em uma superfície que
-  não consegue ler esse disco, como um navegador em outra máquina. O harness
-  verifica só o `location` do snapshot, então `observe` precisa informar a
-  localização do documento de nível superior que leu, e deixar de fora um
-  documento filho, a menos que tanto o documento lido quanto a URL que o
-  navegador dá a ele depois da leitura sejam do app. Uma URL obtida antes da
-  leitura não decide nada.
-- `launchArguments` chega como o alvo o escreveu, uma lista ou um objeto, e
-  `permissions` como um mapa ou `'all'`. Recuse uma forma que a plataforma não
-  consegue respeitar.
-- Retorne `{ appIdentity }` para vincular sessões salvas e traces em cache
-  quando o app não tem `url`: uma identidade estável e não secreta, como um
-  bundle id ou o caminho resolvido de um build. O `app.identity` do próprio
-  alvo, e depois a URL dele, vêm primeiro.
-- O harness prefixa a mensagem com o nome do alvo. Um erro do runner mantém o
-  próprio código; qualquer outro vira `INVALID_CONFIG`.
+- Receba o app em uma opção `app`, como as factories embutidas fazem, e
+  recuse uma chave desconhecida nela.
+- Um handle que abre URLs declara `baseUrl`, normalmente a URL do app. O core
+  usa a origem dessa URL para rotular rotas e registrar caminhos da mesma
+  origem nos replays. As entradas do cache de replay e das sessões salvas
+  usam como chave a `identity` do alvo, depois o `appIdentity` da engine,
+  depois a origem e o caminho base de `baseUrl`. Sem nenhum desses, a chave é
+  só o alvo, a engine e o ambiente. A própria engine resolve as URLs de
+  `navigate` com [`resolveNavigationUrl`](#resolvenavigationurl), que permite
+  qualquer URL `http:` ou `https:` e `about:blank`.
+- Com um esquema `file:`, o `baseUrl` restringe a navegação `file:` a
+  arquivos dentro do diretório desse arquivo (nunca fora dele nem para um
+  diretório), mantém as observações dentro desse diretório e desliga as
+  capturas de tela nas observações automatizadas. O harness verifica só o
+  `location` do snapshot, então `observe` precisa informar a localização do
+  documento de nível superior que leu, e deixar de fora um documento filho, a
+  menos que tanto o documento lido quanto a URL que o navegador dá a ele
+  depois da leitura sejam do app. Uma URL obtida antes da leitura não decide nada.
+- Defina `allowPixels: false` em um handle cujas capturas de tela nunca podem
+  chegar a um modelo. O padrão é `true`, mas é `false` com um esquema
+  `file:` no `baseUrl`.
+- Defina `mayWithhold: false` só em um handle cujo `observe` nunca retém uma
+  tela, para pular as verificações extras em torno das leituras automáticas
+  de localizadores. O padrão é `true`, e um handle com esquema `file:` no
+  `baseUrl` sempre faz as verificações.
+- Credenciais HTTP Basic, cabeçalhos de requisição e outros segredos que a
+  engine envia cabem a ela manter fora de eventos e erros. O harness oculta
+  os valores em `config.secrets`, `launch(..., { secrets })` e nas
+  `redactions` da engine. Chame
+  [`validateRedactionValue`](#validateredactionvalue) na factory para
+  rejeitar uma credencial curta demais para ser ocultada.
 
-| Lança | Quando |
-| --- | --- |
-| `INVALID_CONFIG` | Falta um campo de que a plataforma precisa, ou há um campo que a engine não consegue controlar. Do harness: um `appIdentity` que não é uma string não vazia. |
+#### Funções auxiliares de identidade do app
+
+`canonicalDigest(value)` gera o hash de um valor JSON na forma canônica da
+RFC 8785 e retorna o hexadecimal SHA-256 em minúsculas que `appFingerprint`
+recebe. `portableAppPath(appPath, projectRoot?)` normaliza um caminho de build
+do mesmo jeito em toda máquina, para `appIdentity` ou `reportAppFingerprint`:
+barras invertidas viram `/`, os segmentos `.` e `..` são resolvidos e uma
+barra final é removida. Sem `projectRoot`, um caminho absoluto continua
+absoluto e um relativo não é resolvido em relação ao diretório de trabalho.
+Com `projectRoot`, um caminho dentro do projeto passa a ser relativo a
+`projectRoot`, para que `reportAppFingerprint` coincida entre checkouts em
+diretórios diferentes, enquanto caminhos de fora ficam como foram passados.
 
 ```ts
-export interface EngineAppDeclaration {
-  readonly url?: string;
-  readonly basicAuth?: EngineBasicAuth;
-  readonly [field: string]: unknown;
-}
+export function canonicalDigest(value: unknown): string;
+export function portableAppPath(appPath: string, projectRoot?: string): string;
+export function portableAppPath(appPath: undefined, projectRoot?: string): undefined;
+export function portableAppPath(appPath: string | undefined, projectRoot?: string): string | undefined;
+```
 
-export interface EngineBasicAuth {
-  readonly username: string;
-  readonly password: string | Secret;
-}
+`AppPermissionState` é exportado por `e2e/engine`, e `LaunchArgumentValue` e
+`LaunchArguments` por `@e2e-dev/core` e `e2e`, para uma engine que recebe as
+mesmas `permissions` e `launchArguments` que as embutidas.
 
-export interface EngineValidateOptions {
-  readonly overrides?: object | undefined;
-  readonly fileApp?: boolean;
-}
-
-export interface EngineValidateResult {
-  readonly appIdentity?: string;
-}
-
+```ts
 export type AppPermissionState = 'grant' | 'deny' | 'reset';
 ```
-
-`LaunchArgumentValue` e `LaunchArguments` são exportados por `@e2e-dev/core` e `e2e`.
-
-| Campo | Descrição |
-| --- | --- |
-| `bundleId` | O app instalado que deve ser iniciado. |
-| `appPath` | O build que deve ser instalado, relativo a `projectRoot`. |
-| `launchArguments` | Uma lista de strings, ou um objeto de `LaunchArgumentValue`s com toda propriedade `undefined` deixada de fora. Uma engine de iOS ou macOS escreve um objeto como user defaults (`-name value`); uma engine de outra plataforma o escreve do jeito dela. |
-| `permissions` | As permissões que o app tem, por nome: `'grant'` para concedida, `'deny'` para recusada, `'reset'` para ainda não pedida, para que o sistema operacional pergunte de novo. O que cada estado significa na plataforma cabe à engine; um dispositivo define os estados antes de toda nova inicialização. `'all'` concede toda permissão que a engine consegue conceder. |
-
-#### `EngineApp`
-
-O app resolvido, como `provision`, `start` e `doctor` o recebem: a URL
-normalizada, a origem e o site dela, e a declaração que `validate` aceitou,
-com todo caminho relativo como foi escrito. Resolva uma URL que um teste
-escreve com base em `base`. Restrinja à origem exata uma credencial que a
-engine injeta. Aplique o site aos frames observados com
-[`sameSite`](#site-helpers).
-
-```ts
-const { url } = resolveNavigationUrl(written, app.base);
-if (new URL(request.url).origin === app.origin) request.headers.set('x-api-key', key);
-```
-
-```ts
-export interface EngineApp {
-  readonly origin?: string;
-  readonly base?: NormalizedBaseUrl;
-  readonly site?: string;
-  readonly declared: EngineAppDeclaration;
-}
-
-export interface NormalizedBaseUrl {
-  readonly href: string;
-  readonly origin: string;
-  readonly basePath: string;
-}
-```
-
-| Campo | Descrição |
-| --- | --- |
-| `base` | O `url` do app como o core o normalizou, na porta da execução: aquilo com base em que [`resolveNavigationUrl`](#resolvenavigationurl) resolve uma URL relativa. Um app de arquivo tem um, com `origin` `file://`. Ausente quando o app não tem URL, e para uma porta livre que a execução ainda não atribuiu. |
-| `origin` | A origem da URL do app na porta da execução (`scheme://host:port`, como `URL.origin` a serializa). Ausente quando o app não tem URL ou quando a URL dele é um arquivo, e para uma porta livre que a execução ainda não atribuiu (`e2e doctor`). |
-| `site` | O domínio registrável da URL do app. Ausente quando o app não tem URL ou quando a URL dele é um arquivo. |
-| `declared` | A declaração que [`validate`](#validate) aceitou. |
 
 ### Navegação
 
@@ -1693,7 +1718,7 @@ mapeia cada código para o erro que um teste vê.
 | `CANCELLED` | `CANCELLED` de infraestrutura | não |
 | `UNSUPPORTED_CAPABILITY` | `UNSUPPORTED_CAPABILITY` de configuração | não |
 | `INVALID_STATE` | `APP_NOT_OPEN` | não |
-| `APP_UNREACHABLE` | `APP_UNREACHABLE` de infraestrutura (o core anexa a dica sobre `app.url` / `app.command`) | não |
+| `APP_UNREACHABLE` | `APP_UNREACHABLE` de infraestrutura (o core anexa uma dica que nomeia o serviço do app, ou como iniciar um) | não |
 | `ENGINE_FAILURE`, qualquer erro que não seja `EngineError` | `ENGINE_FAILURE` de infraestrutura | não |
 
 #### `EngineError`
@@ -1801,14 +1826,15 @@ funções em vez de manter uma cópia própria.
 | [`matchesText`, `toTextPattern`, `describePattern`](#text-patterns) | `boolean`, `TextPattern`, `string` |
 | [`resolveExpression`](#resolveexpression) | `SemanticNode[]` |
 | [`urlMatches`](#urlmatches) | `boolean` |
-| [`resolveNavigationUrl`](#resolvenavigationurl) | `{ url }` |
-| [`sameSite`](#site-helpers) | `boolean` |
+| [`normalizeBaseUrl`, `resolveNavigationUrl`, `leftFileApp`](#resolvenavigationurl) | `NormalizedBaseUrl`, `{ url }`, `string \| undefined` |
+| [`siteOf`, `sameSite`](#site-helpers) | `string`, `boolean` |
 | [`pollCondition`, `Deadline`](#pollcondition) | `Promise<void>`, `Deadline` |
 | [`validateJsonValue`](#validatejsonvalue) | `void` |
 | [`rejectUnknownKeys`](#rejectunknownkeys) | `void` |
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
 | [`raceAbort`, `callAborted`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `EngineError`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
 | [`CallBudget`, `waitDeadline`, `translateCallFailure`](#callbudget) | `CallBudget`, `Deadline`, `Error` |
+| [`validateRedactionValue`](#validateredactionvalue) | `void` |
 | [`isSecret`](#issecret) | `boolean` |
 | `OperationQueue` | Chame `queue.run(work, signal?)` na mesma fila para rodar funções assíncronas em ordem. Abortar pula uma chamada que está esperando. Um trabalho que já está rodando mantém a vez dele até terminar. |
 | `guardKeyboard(keyboard, owner?)` | Um teclado que rejeita argumentos secretos com `POLICY_DENIED`. O dono padrão é `screen`. |
@@ -1968,22 +1994,30 @@ urlMatches('https://shop.test/cart', '/cart', 'https://shop.test/'); // true
 
 #### `resolveNavigationUrl`
 
-A regra do navegador para uma URL para a qual um teste ou o agente navega,
-para `navigate` e para um membro que navega por conta própria, como um
-`screen.navigate`. Resolve `input` com base na URL base do app,
-[`EngineApp.base`](#engineapp), e recusa todo esquema além de `http:` e
-`https:`, exceto o `about:blank` exato.
+`normalizeBaseUrl` aceita HTTPS, HTTP em loopback ou um arquivo local. Lança
+`INVALID_APP_URL` para uma base inválida, incluindo uma com credenciais, uma
+query ou um fragmento. Use essa base para resolver a navegação e verificar as
+observações.
 
 ```ts
+export function normalizeBaseUrl(raw: string): NormalizedBaseUrl;
 export function resolveNavigationUrl(input: string, base: NormalizedBaseUrl | undefined): { url: string };
+export function leftFileApp(location: string | undefined, base: NormalizedBaseUrl | undefined): string | undefined;
 ```
+
+`resolveNavigationUrl` resolve uma navegação de um teste ou do agente com base
+no [`baseUrl`](#app) do handle. As regras abaixo se aplicam à URL resolvida.
+Para uma observação, passe a URL do documento para `leftFileApp`. Essa função
+retorna um motivo para definir [`withheld`](#observation) quando um app de
+arquivo chega a um arquivo fora do diretório dele ou a uma listagem de
+diretório, e `undefined` caso contrário.
 
 ```ts
-const { url } = resolveNavigationUrl('/cart', app.base);
+const base = normalizeBaseUrl('https://shop.example.com');
+const { url } = resolveNavigationUrl('/cart', base);
 ```
 
-- Qualquer origem `http(s)` é aceita: um clique consegue chegar a ela do
-  mesmo jeito.
+- A navegação permite qualquer origem `http(s)` e a URL exata `about:blank`.
 - Uma URL `file:` passa só quando a própria base é um arquivo, e só para um
   arquivo no diretório desse arquivo ou abaixo dele, nunca um diretório.
 
@@ -1994,11 +2028,15 @@ const { url } = resolveNavigationUrl('/cart', app.base);
 
 #### Funções auxiliares de site
 
-`sameSite` diz se uma URL está em um site, um domínio registrável como
-[`EngineApp.site`](#engineapp).
+`siteOf` retorna o site de um hostname, o domínio registrável dele, e
+`sameSite` diz se uma URL está em um site, como o do app. `isLoopbackHost` diz
+se um hostname é esta máquina (`localhost`, `*.localhost`, `127.0.0.0/8` ou
+`::1`), onde HTTP simples é permitido e uma porta pode mudar entre execuções.
 
 ```ts
+export function siteOf(hostname: string): string;
 export function sameSite(url: string | URL, site: string): boolean;
+export function isLoopbackHost(hostname: string): boolean;
 ```
 
 #### `pollCondition`
@@ -2192,6 +2230,16 @@ regra que `send` descreve e transforma qualquer outra coisa em
 `ENGINE_FAILURE`, ou em `ACTION_MAY_HAVE_COMMITTED` depois que a entrada saiu.
 Uma engine com falhas próprias, como o “node is gone” de um protocolo, mapeia
 essas falhas primeiro e entrega o resto a `translateCallFailure`.
+
+#### `validateRedactionValue`
+
+Verifica um valor antes que a engine o retorne de `redactions()`. Lança
+`INVALID_CONFIG` a menos que o valor seja uma string de pelo menos seis pontos
+de código Unicode. O erro nomeia o campo pelo `label` dele e omite o valor.
+
+```ts
+export function validateRedactionValue(value: unknown, label: string): asserts value is string;
+```
 
 #### `isSecret`
 
@@ -2629,8 +2677,8 @@ screen: (screen) => ({
 
 Implemente [`screens.url`](#screens) para habilitar os
 [matchers de navegador](/reference/expect#browser-matchers) do runner. O runner
-resolve URLs relativas com base em `app.url`. Para uma janela sem URL base, use
-uma URL absoluta ou uma expressão regular.
+resolve URLs relativas com base no `baseUrl` do handle. Para uma janela sem URL
+base, use uma URL absoluta ou uma expressão regular.
 
 Implemente `screens.title` se a listagem das janelas puder retornar um título
 provisório. Tanto as leituras diretas quanto as asserções usam os mesmos

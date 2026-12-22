@@ -98,8 +98,8 @@ e2e mcp --max-sessions 8 # default: 4
 
 #### `open_session`
 
-Sem `attach`, inicia uma nova tentativa usando a configuração, a engine e o
-comando do app do alvo. O app abre na URL dele ou inicia do zero em um
+Sem `attach`, inicia uma nova tentativa usando a configuração, a engine e os
+serviços configurados do alvo. O app abre na URL dele ou inicia do zero em um
 dispositivo a partir do [app fixado](/mobile#point-at-your-app). Nenhum build
 é instalado, então um alvo de dispositivo local precisa de `app.bundleId`.
 Retorna o id da sessão, o catálogo e uma linha que identifica a primeira tela:
@@ -110,15 +110,12 @@ resposta traz as ações individuais só pelo nome e pelos argumentos;
 do e2e (`e2e://guide` ou `.agents/skills/e2e/SKILL.md`) antes de escrever ou
 editar um teste.
 
-O resumo indica a URL do app, com a porta atribuída a uma `url` de porta
-livre, e o comando do app: o executável, a URL de prontidão, os nomes em `env`
-e `inheritEnv` e o arquivo de log. Ele não imprime `args`, nem valores de
-`env`, nem o userinfo ou a query da URL. O e2e não inicia nenhum outro
-processo do app, então um banco de dados que o app usa roda fora do e2e.
+O resumo indica a URL do app (sem userinfo nem query) e os serviços em
+execução disponíveis para a sessão.
 
 ```text wrap
-App: http://127.0.0.1:57162/ (port 57162, assigned for the declared port 0).
-Process: app.command "node" (ready at http://127.0.0.1:57162/; env PORT, DATABASE_URL; log .e2e/app.log). e2e starts no other app process for this session; a database or other service the app uses runs outside e2e.
+App: http://127.0.0.1:53187/ (served by service "app").
+Services: app. Every session open on this config file that uses one of them shares it.
 ```
 
 ```txt
@@ -132,8 +129,7 @@ open_session {target: "web", headed: true}
 | `headed` | boolean | não | `true` mostra o navegador ou o simulador desta sessão, `false` os esconde. Sem essa entrada, a sessão segue `--headed`. |
 | `path` | string | não | Onde abrir em vez da raiz do app, como `/settings/members`: na URL do app, ou em um dispositivo sob [`app.linkBase`](/reference/config#linkbase). A sessão abre nessa página. Incompatível com `test`. |
 | `test` | string | não | Um teste para rodar primeiro, indicado como um argumento posicional do `e2e run`. A sessão fica onde o teste parou. Veja [Rodar um teste](#running-a-test). |
-| `engine` | string ou objeto | não | A engine da sessão em um diretório sem arquivo de configuração, como nome de pacote ou `{package, export, options}`. Veja [Sem uma configuração](#without-a-config). |
-| `app` | objeto | não | O app em teste de uma sessão com `engine`, escrito como o [`app`](/reference/config#the-app-under-test) de um alvo. |
+| `engine` | string ou objeto | não | A engine da sessão em um diretório sem arquivo de configuração, como nome de pacote ou `{package, export, options}`, com o app em teste em `options.app`. Veja [Sem uma configuração](#without-a-config). |
 | `attach` | string | não | ID do cabeçalho da pausa de um [teste pausado](#attaching-to-a-held-test). Passe só este campo. |
 
 #### `tools`
@@ -179,9 +175,8 @@ call {tool: "tap", args: {target: "n42"}, session: "<id>"}
 #### `close_session`
 
 Salva uma gravação ainda em andamento, encerra a tentativa e descarta a
-engine. Encerra processos de app e serviços quando a sessão é a última que os
-usa. Use essa ferramenta em uma sessão conectada para se desconectar e deixar
-o teste pausado.
+engine. Encerra os serviços quando a sessão é a última que os usa. Use essa
+ferramenta em uma sessão conectada para se desconectar e deixar o teste pausado.
 
 ```txt
 close_session {session: "<id>"}
@@ -660,11 +655,13 @@ Yarn 1) ou `bunx e2e mcp`. Manualmente:
   `pnpm exec e2e mcp`.
 - **Serviços.** Um [serviço](/services) inicia quando abre a primeira sessão
   em um arquivo de configuração que o usa, e é encerrado quando todas as
-  sessões e todos os comandos de app que o usam terminam. Uma sessão usa os
-  serviços que o alvo dela vê e todos os serviços de que eles
-  [precisam](/reference/config#services). Um serviço continua rodando enquanto
-  outro serviço em execução precisa dele, então todo serviço é encerrado antes
-  dos serviços de que ele precisa.
+  sessões que o usam fecham. Uma sessão usa os serviços que o alvo dela vê e
+  todos os serviços de que eles [precisam](/reference/config#services). Um
+  serviço continua rodando enquanto outro serviço em execução precisa dele,
+  então todo serviço é encerrado antes dos serviços de que ele precisa. Um
+  serviço em execução mantém a configuração com que iniciou, então feche todas
+  as sessões que o usam para aplicar a esse serviço uma edição na
+  configuração.
 
 O servidor também está listado no
 [MCP Registry](https://registry.modelcontextprotocol.io) como
@@ -687,27 +684,29 @@ Em um diretório sem arquivo de configuração, `open_session` precisa de
 padrão, então a sessão não tem credenciais, segredos nem ferramentas do projeto.
 
 ```txt
-open_session {engine: "@e2e-dev/web", app: {url: "http://localhost:3000"}}
-open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, app: {bundleId: "com.example.app"}}
-open_session {engine: "@e2e-dev/desktop", app: {bundleId: "com.apple.calculator"}}
+open_session {engine: {package: "@e2e-dev/web", options: {app: {url: "http://localhost:3000"}}}}
+open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios", app: {bundleId: "com.example.app"}}}}
+open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "com.apple.calculator"}}}}
 ```
 
 As instruções do servidor dizem ao agente que ele pode abrir um app desktop
 dessa forma, então um pedido como “abra a calculadora” chega ao `e2e mcp`
 diretamente (veja [Use um app desktop](/coding-agents#use-a-desktop-app)).
 
-Para passar opções, ou para indicar um export, escreva `engine` como um
-objeto:
+Escreva `engine` como um objeto para passar à factory as opções dela, entre
+elas o app, ou para indicar um export:
 
 | Campo | Tipo | Faz |
 | --- | --- | --- |
 | `package` | string | O pacote a carregar. Pode trazer um subcaminho, como `@e2e-dev/testmu/web`. |
 | `export` | string | O export a chamar. Padrão: o export default. |
-| `options` | objeto | As opções que a factory recebe, como em um `e2e.config.ts`. |
+| `options` | objeto | As opções que a factory recebe, como em um `e2e.config.ts`, com o app em teste em `app`. |
 
-- **Só um nome de pacote** chama o export default do pacote sem opções.
-  `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/desktop` e
-  `@e2e-dev/electron` exportam a própria factory dessa forma. [Sua própria engine](/writing-an-engine#open-it-by-name) pode fazer o mesmo.
+- **Só um nome de pacote** chama o export default do pacote sem opções. As
+  engines embutidas precisam de um app, então passe `options` para elas.
+  `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/desktop` e `@e2e-dev/electron`
+  exportam a própria factory dessa forma. [Sua própria
+  engine](/writing-an-engine#open-it-by-name) pode fazer o mesmo.
 - **Uma opção pode ser outra chamada de factory.** O servidor lê o valor de
   uma opção como uma chamada quando o valor tem `package` e nenhuma chave além
   de `export` e `options`. O servidor faz essa chamada primeiro e passa o
@@ -718,14 +717,14 @@ objeto:
   open_session {
     engine: {package: "@e2e-dev/mobile", options: {
       platform: "ios",
+      app: {bundleId: "com.example.app"},
       device: {package: "@e2e-dev/limrun", export: "limrun", options: {region: "eu"}}
-    }},
-    app: {bundleId: "com.example.app"}
+    }}
   }
   ```
 
   A chamada acima monta
-  `mobile({ platform: 'ios', device: limrun({ region: 'eu' }) })`. O
+  `mobile({ platform: 'ios', app: { bundleId: 'com.example.app' }, device: limrun({ region: 'eu' }) })`. O
   provedor lê a chave de API dele do ambiente do servidor.
 - **Busca.** O servidor procura cada pacote no projeto, depois ao lado do `e2e`
   em execução, depois em `~/.e2e/engines`. Se o pacote não estiver instalado, o
@@ -734,15 +733,15 @@ objeto:
   `npm install --prefix ~/.e2e/engines @e2e-dev/web e2e@<version> @e2e-dev/core@<version>`.
   Um import de `~/.e2e/engines` que falha dá o mesmo comando para
   atualizar a instalação. Reinicie o servidor depois de rodar o comando.
-- **`app`** aceita todas as chaves que o
-  [`app`](/reference/config#the-app-under-test) de um alvo aceita, como
-  [`launchArguments`](/reference/config#launcharguments),
-  [`permissions`](/reference/config#permissions) e
-  [`command`](/reference/config#command), e é verificado da mesma forma.
-  `@e2e-dev/web` precisa de `url`. `@e2e-dev/mobile` e `@e2e-dev/desktop`
-  precisam de `bundleId` ou `appPath`. `@e2e-dev/electron` precisa de
-  `appPath`, ou de nenhuma chave para um app empacotado indicado por
-  `options: {executablePath}`.
+- **`options.app`** aceita as chaves que o
+  [`app`](/reference/config#the-app-under-test) da factory da engine aceita,
+  como [`launchArguments`](/reference/config#launcharguments) e
+  [`permissions`](/reference/config#permissions), e é verificado da mesma
+  forma. `@e2e-dev/web` precisa de `url`. `@e2e-dev/mobile` e
+  `@e2e-dev/desktop` precisam de `bundleId` ou `appPath`. `@e2e-dev/electron`
+  precisa de `appPath`, ou de nenhuma chave para um app empacotado indicado por
+  `executablePath`. Uma sessão sem configuração não inicia nenhum serviço:
+  inicie o app você mesmo.
 - **Arquivos.** A raiz do projeto é o diretório de trabalho do servidor, e a
   sessão escreve `.e2e/` ali.
 - **Testes.** `e2e run` e `open_session {test}` precisam de uma configuração.
@@ -756,8 +755,8 @@ objeto:
 | --- | --- |
 | `CONFIG_NOT_FOUND` | `open_session` sem `engine`, e o diretório não tem configuração. |
 | `ENGINE_NOT_INSTALLED` | Um pacote que `engine` indica não está em nenhum dos três lugares da busca. |
-| `INVALID_ARGUMENT` | `package` não é um nome de pacote, `export` não é um nome de export, `engine` vem com `target`, `config` ou `test`, ou o diretório tem uma configuração. Também `app` sem `engine`. |
-| `INVALID_CONFIG` | O export indicado não é uma função, uma factory recusou as `options` dela, a factory da engine não retornou nenhuma engine, ou a engine recusou `app`. Para um export que não é uma função, a mensagem lista as funções do pacote. |
+| `INVALID_ARGUMENT` | `package` não é um nome de pacote, `export` não é um nome de export, `engine` vem com `target`, `config` ou `test`, ou o diretório tem uma configuração. |
+| `INVALID_CONFIG` | O export indicado não é uma função, uma factory recusou as `options` dela, a factory da engine não retornou nenhuma engine, ou a factory recusou `options.app`. Para um export que não é uma função, a mensagem lista as funções do pacote. |
 
 ## Saída
 
@@ -799,8 +798,8 @@ Os limites de inatividade e de duração valem para sessões que abrem a própri
 tentativa.
 
 O cliente se desconecta quando fecha o stdin do servidor ou cai. Então todas
-as sessões fecham, os comandos do app que as sessões iniciaram são encerrados
-e o servidor termina.
+as sessões fecham, os serviços que as sessões iniciaram são encerrados e o
+servidor termina.
 
 As sessões impõem as mesmas regras que os testes:
 
@@ -944,15 +943,16 @@ On screen, closest to what the locator asked for:
 ## Rodar testes ao lado de uma sessão
 
 Uma sessão pode ficar aberta enquanto o `e2e run` roda a suíte, para que o
-agente possa ir depois à tela de uma falha. Na web, o `app` do alvo decide se
-os dois podem rodar ao mesmo tempo:
+agente possa ir depois à tela de uma falha. Na web, o serviço
+[`server()`](/reference/config#server) do app decide se os dois podem rodar ao
+mesmo tempo:
 
-| `app` do alvo | `e2e run` enquanto uma sessão está aberta |
+| App | `e2e run` enquanto uma sessão está aberta |
 | --- | --- |
-| Sem `command` | Os dois compartilham o servidor que você mesmo iniciou. |
-| `url` na porta [`0`](/web#let-the-runner-pick-the-port) | Cada um inicia o próprio servidor. Servidores como o `next dev` não permitem duas instâncias no mesmo diretório. |
-| `command` com [`reuseExisting: true`](/web#starting-your-app) | A execução reutiliza o servidor da sessão. Fechar a sessão encerra esse servidor. |
-| `command` em uma porta fixa sem `reuseExisting` | Falha porque a porta já está em uso. |
+| Sem `server()` | Os dois compartilham o servidor que você mesmo iniciou. |
+| `server()` sem `port` | Cada um inicia o próprio servidor, na própria porta. |
+| `server()` em uma `port` fixa com [`reuseExisting: true`](/web#starting-your-app) | A execução reutiliza o servidor da sessão. Fechar a sessão encerra esse servidor. |
+| `server()` em uma `port` fixa sem `reuseExisting` | Falha com `APP_ALREADY_RUNNING`. |
 
 - Na CI, o e2e ignora `reuseExisting`, então uma porta fixa se comporta como
   na última linha.
@@ -985,21 +985,18 @@ assim: cada um abre uma sessão e passa o id dela em todo `tools`, `call` e
   cada sessão recebe as próprias instâncias de engine. Uma sessão que roda um
   teste carrega os arquivos de teste da mesma forma. Uma engine criada dentro de
   um pacote é uma instância só, que todas as sessões compartilham.
-- Sessões no mesmo comando do app compartilham o processo dele: a primeira
-  sessão o inicia, e ele é encerrado quando a última delas fecha. Uma URL
-  declarada com a porta `0` recebe uma porta própria em cada sessão e,
-  portanto, um processo próprio.
-- Quando um comando de app compartilhado se encerra sozinho (inclusive com
-  código de saída `0`, como no `e2e run`), o servidor encerra o que sobrou do
-  grupo de processos dele (no macOS e no Linux), registra o encerramento como
-  um aviso (com a saída recente do comando quando o comando define
-  [`log`](/web#let-the-runner-start-it)) e inicia o comando de novo para a
-  próxima sessão. As sessões que já estavam abertas não são reiniciadas; em uma
-  porta fixa, o próximo carregamento de página delas só chega ao app reiniciado
-  enquanto uma sessão aberta depois do encerramento continuar aberta, porque
-  fechar a última sessão mais nova encerra o comando reiniciado. Feche e abra
-  de novo as sessões mais antigas para que elas segurem o comando reiniciado e
-  comecem do zero.
+- Sessões no mesmo arquivo de configuração compartilham cada serviço de que
+  precisam: a primeira sessão que precisa de um serviço o inicia, e ele é
+  encerrado quando a última delas fecha. Uma sessão só inicia os serviços de
+  que o alvo dela precisa.
+- Quando um `server()` compartilhado se encerra sozinho (inclusive com código
+  de saída `0`, como no `e2e run`), o servidor encerra o que sobrou do grupo
+  de processos dele (no macOS e no Linux), registra o encerramento como um
+  aviso (com a saída recente do processo quando o serviço define
+  [`log`](/web#let-the-runner-start-it)) e inicia o processo de novo para a
+  próxima sessão que precisar dele. As sessões que já estavam abertas não são
+  reiniciadas. Sem uma `port` fixa, o servidor reiniciado escuta em uma nova
+  porta, então feche e abra de novo as sessões mais antigas para chegar a ele.
 - No mobile, cada sessão precisa do próprio simulador ou emulador: declare um
   alvo por dispositivo, cada um indicando o seu `device`, e abra cada sessão
   no próprio alvo. Para controlar um dispositivo que uma sessão do
@@ -1019,7 +1016,7 @@ assim: cada um abre uma sessão e passa o id dela em todo `tools`, `call` e
 | `0` | O cliente se desconecta, com ou sem uma sessão aberta, ou um primeiro sinal encerra o servidor de forma limpa. |
 | `1` | Um erro não capturado encerra o servidor. |
 | `2` | A linha de comando é inválida. |
-| `130` | Um segundo `SIGINT` ou `SIGTERM` interrompe o encerramento depois de matar os grupos de processos dos apps gerenciados. |
+| `130` | Um segundo `SIGINT` ou `SIGTERM` interrompe o encerramento depois de matar os grupos de processos dos servidores gerenciados. |
 | O [código de categoria](/reference/cli#exit-codes) do erro | Uma falha na inicialização. |
 
 Falhas de configuração e de engine voltam como erros de ferramenta com os

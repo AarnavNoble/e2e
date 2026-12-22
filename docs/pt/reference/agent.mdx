@@ -442,8 +442,9 @@ com Shift estende uma seleção.
 Em engines com teclado, incluindo as engines de navegador e de dispositivo,
 `type` e `press` podem omitir `target` para agir no campo em foco. `type`
 então insere o texto na posição do cursor; `replace: true` limpa o campo
-antes. A engine de navegador rejeita a digitação quando nenhum campo editável
-tem o foco, também dentro de shadow roots e frames.
+antes. A engine de navegador rejeita a digitação quando só a própria página ou
+um campo somente leitura tem o foco, e rejeita `replace: true` quando nenhum
+campo editável tem o foco, também dentro de shadow roots e frames.
 
 Quando a engine informa um texto selecionado dentro do campo em foco, a tela
 que o modelo lê mostra esse texto como `selection="..."` depois do valor. A

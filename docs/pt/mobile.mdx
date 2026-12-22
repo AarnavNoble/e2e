@@ -46,9 +46,9 @@ alvo nomeia e o build de `appPath`. Sem `appPath`, ele verifica se o
 
 ## Aponte para o seu app
 
-Defina o `app.bundleId` do alvo como o bundle id ou o nome do pacote do seu
-app. Um teste o inicia com `app.open()`, e `app.open({ restart: true })` o
-reinicia.
+Passe o bundle id ou o nome do pacote do seu app para `mobile()` em
+`app.bundleId`. Um teste inicia o app com `app.open()`, e
+`app.open({ restart: true })` o reinicia.
 
 Adicione `appPath` para indicar um build, um bundle `.app` para iOS ou um
 `.apk` para Android:
@@ -56,15 +56,17 @@ Adicione `appPath` para indicar um build, um bundle `.app` para iOS ou um
 ```ts
 {
   name: 'ios',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    appPath: './build/MyApp.app', // the iOS .app bundle
-  },
+  engine: mobile({
+    platform: 'ios',
+    app: {
+      bundleId: 'com.example.app',
+      appPath: './build/MyApp.app', // the iOS .app bundle
+    },
+  }),
 }
 ```
 
-Um alvo de dispositivo precisa de `bundleId`, `appPath` ou ambos. A engine não
+`mobile()` precisa de `app.bundleId`, `app.appPath` ou ambos. A engine não
 instala nada por conta própria. Chame `app.install()` uma vez por
 dispositivo, em uma fixture com [`auto: true`](/fixtures#run-a-fixture-for-every-test)
 que guarda os dispositivos em que instalou (`context.metadata.deviceId`).
@@ -79,11 +81,14 @@ Para rodar a suíte na CI, veja [Jobs mobile](/ci#mobile-jobs).
 inicialização.
 
 ```ts
-app: {
-  bundleId: 'com.example.app',
-  launchArguments: ['-e2e', 'YES'],
-  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
-},
+engine: mobile({
+  platform: 'ios',
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: ['-e2e', 'YES'],
+    permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+  },
+}),
 ```
 
 - Os argumentos de inicialização são os argumentos do processo no iOS e os
@@ -104,7 +109,7 @@ app: {
 - Comece cada teste com `app.open()`, que aplica os argumentos de inicialização
   e as permissões.
 - Argumentos que selecionam um modo de build mudam o que o app é. Dê a cada
-  modo seu próprio `app.identity` para que as gravações de cada um fiquem
+  modo sua própria `identity` de alvo para que as gravações de cada um fiquem
   separadas.
 
 Para que um teste inicie o app com opções próprias, passe-as para `app.open()`.
@@ -150,28 +155,34 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 Um build de desenvolvimento (`expo-dev-client`) abre no dev launcher e carrega
 o JavaScript de um servidor de desenvolvimento. Em um simulador iOS, estes
 argumentos de inicialização abrem o servidor diretamente e desativam o dev
-menu, o painel de onboarding dele e o botão flutuante dele. `app.command`
-inicia o servidor:
+menu, o painel de onboarding dele e o botão flutuante dele. Um serviço
+[`server()`](/reference/config#server) inicia o servidor. Com
+`autoStart: false`, só uma execução que testa um alvo cujo `needs` nomeia o
+serviço inicia esse serviço:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
+const metro = server({ executable: 'npx', args: ['expo', 'start', '--port', '8081'], port: 8081, host: 'localhost', readyPath: '/status', autoStart: false });
+
 export default {
+  services: { metro },
   targets: [
     {
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: [
-          '--initialUrl', 'http://localhost:8081',
-          '-EXDevMenuShowsAtLaunch', 'NO',
-          '-EXDevMenuIsOnboardingFinished', 'YES',
-          '-EXDevMenuShowFloatingActionButton', 'NO',
-        ],
-        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
-        readyUrl: 'http://localhost:8081/status',
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: [
+            '--initialUrl', 'http://localhost:8081',
+            '-EXDevMenuShowsAtLaunch', 'NO',
+            '-EXDevMenuIsOnboardingFinished', 'YES',
+            '-EXDevMenuShowFloatingActionButton', 'NO',
+          ],
+        },
+      }),
+      needs: { metro },
     },
   ],
 } satisfies E2EConfig;
@@ -504,8 +515,8 @@ const app = { bundleId: 'com.example.app' };
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app },
-    { name: 'pixel', engine: mobile({ platform: 'android' }), app },
+    { name: 'iphone', engine: mobile({ app, platform: 'ios' }) },
+    { name: 'pixel', engine: mobile({ app, platform: 'android' }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -527,8 +538,11 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   targets: [{
     name: 'iphone',
-    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
-    app: { bundleId: 'com.example.app' },
+    engine: mobile({
+      platform: 'ios',
+      device: ['iPhone 17', 'iPhone 17 Pro'],
+      app: { bundleId: 'com.example.app' },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -585,7 +599,7 @@ O alvo roda em um só worker, no dispositivo da sessão, e deixa a sessão abert
 quando a execução termina. `app.close()` não está disponível ali, porque
 encerraria a sessão: use `app.open({ restart: true })` para ter um processo
 novo. Você também pode nomear uma sessão aberta em
-`mobile({ platform: 'ios', session: 'qa' })`; veja
+`mobile({ platform: 'ios', session: 'qa', app: { bundleId: 'com.example.app' } })`; veja
 [`session`](/reference/mobile#session).
 
 ## Ferramentas do agente
@@ -601,13 +615,13 @@ import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
 const app = { bundleId: 'com.example.app' };
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app });
+const pixel = mobile({ platform: 'android', app });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app },
-    { name: 'pixel', engine: pixel, app },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: mobileTools(iphone, pixel) } },
 } satisfies E2EConfig;
@@ -643,8 +657,8 @@ bunx agent-device devices --platform ios
 Depois, nomeie o aparelho em `device` pelo nome ou pelo id:
 
 ```ts
-mobile({ platform: 'ios', device: 'QA iPhone' })
-mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
+mobile({ platform: 'ios', device: 'QA iPhone', app: { bundleId: 'com.example.app' } })
+mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
 ```
 
 O id é o que essa lista mostra: no iOS, o UDID de hardware do aparelho (não a
@@ -727,7 +741,7 @@ Para o [Expo Simulators](/integrations/eas), use `expoSimulators()` de
 `@e2e-dev/testmu`. Para o [BrowserStack](/integrations/browserstack), use
 `browserstack()` de `@e2e-dev/browserstack`. Para Android no [E2B](/integrations/e2b), use `e2b()` de
 `@e2e-dev/e2b`. Para o [Revyl](/integrations/revyl), use `revyl()` de
-`@e2e-dev/revyl`. Para iOS no [Argent Cloud](/integrations/argent), use
+`@e2e-dev/revyl`. Para o [Argent Cloud](/integrations/argent), use
 `argent()` de `@e2e-dev/argent-cloud`. Para outro serviço, escreva um provedor
 de algumas dezenas de linhas, como `hostedDevices` no exemplo abaixo:
 
@@ -741,8 +755,9 @@ mobile({
 - Cada worker reserva a própria sessão, e um serviço cobra por uma sessão
   enquanto ela roda. Mantenha `workers` no número que a suíte consegue
   ocupar.
-- O cache de replay usa `app.bundleId` como chave, então gravações feitas
-  localmente são reproduzidas em dispositivos hospedados.
+- O cache de replay não usa o dispositivo como chave, então gravações feitas
+  localmente são reproduzidas em dispositivos hospedados com o mesmo nome de
+  alvo e a mesma `identity`.
 - Dispositivos reservados fazem o aquecimento em paralelo, antes de começar a
   contagem de tempo dos testes.
 
@@ -768,14 +783,14 @@ export interface DeviceLease {
   readonly device?: string;
   /** Device to select inside that daemon by the id agent-device lists it under: a simulator UDID or an Android serial. */
   readonly deviceId?: string;
-  /** Bundle id or package the provider installed itself; skips the target's `app.appPath`. */
+  /** Bundle id or package the provider installed itself; skips the engine's `app.appPath`. */
   readonly installedApp?: string;
 }
 ```
 
 **`acquire`** roda para todos os slots de worker ao mesmo tempo, no processo
 do runner. A requisição traz `platform`, `runId`, `targetName`, `slot`,
-`slots`, `app` (o `app.bundleId` do alvo), o `appPath` resolvido,
+`slots`, `app` (o `app.bundleId` da engine), o `appPath` resolvido,
 `agentDeviceVersion` (para um serviço que inicia um daemon de uma versão
 escolhida), `projectRoot`, `env`, um `signal` de cancelamento e um `log` que
 chega ao reporter.

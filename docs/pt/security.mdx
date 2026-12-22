@@ -38,8 +38,8 @@ seguros:
   sobre o segredo.
 - **Valores não preenchidos como segredo.** Só o valor de um segredo
   configurado é ocultado. Um valor que um login define em um cookie não é.
-- **Credenciais de requisição.** Os `headers` são enviados em toda requisição
-  que começa na origem do app ou em uma de `credentialOrigins` (até
+- **Credenciais de requisição.** Os `app.headers` são enviados em toda requisição
+  que começa na origem do app ou em uma de `app.credentialOrigins` (até
   requisições iniciadas por uma página de terceiros), e continuam nos
   redirecionamentos para qualquer origem. `app.basicAuth` responde a um `401`
   dessas origens e, no WebKit, de qualquer origem quando uma delas usa uma
@@ -75,10 +75,10 @@ agente acessa. No Linux, é preciso ativar o sandbox: veja
 ## O que roda com as suas permissões
 
 Seus testes, sua configuração, suas engines, ferramentas, reporters,
-armazenamentos, provedores de segredos e comandos do app rodam com as
-permissões do seu sistema operacional, sem sandbox. Rode o código de pull
-requests não confiáveis em um sandbox externo, sem segredos nem tokens de
-escrita.
+armazenamentos, provedores de segredos e serviços, incluindo os processos de
+`server()`, rodam com as permissões do seu sistema operacional, sem sandbox.
+Rode o código de pull requests não confiáveis em um sandbox externo, sem
+segredos nem tokens de escrita.
 
 Um app que o [`@e2e-dev/desktop`](/desktop) inicia recebe só algumas
 variáveis do ambiente da execução, como `HOME` e `PATH` no macOS ou

@@ -134,7 +134,9 @@ A engine web deriva os papéis do HTML da mesma forma que o HTML-AAM:
 - `<fieldset>` e `<details>` são `group`.
 - `<input type="number">` é `spinbutton`. `<input type="file">` é `button`.
 - `<select size="3">` é um `listbox`, como um `multiple`. Um
-  `<input list>` que nomeia um `<datalist>` é um `combobox`.
+  `<input list>` que nomeia um `<datalist>` é um `combobox`, e o `<datalist>`
+  é um `listbox`.
+- Um `<area href>` de um mapa de imagem é um `link`.
 - Um `<td>` de uma tabela `role="grid"` é um `gridcell`.
 - `<thead>` e `<tbody>` são `rowgroup`.
 - `<th scope="row">` é `rowheader`. Um `<th>` sem scope ao lado de uma célula
@@ -188,11 +190,12 @@ ProseMirror, Lexical ou Slate é renderizado, é um `textbox`.
 - Um editor vazio é lido como `''`: um editor que contém só o `<p><br></p>` ou
   o espaço sem quebra de largura zero com que o editor preenche uma linha
   vazia. Esse padding nunca faz parte de um valor.
-- Nas observações, o host é nomeado pelo `aria-label`, pelo
-  `aria-placeholder` ou pelo `data-placeholder` que o editor pinta. Consultas
-  `getByRole()` estritas ignoram `aria-placeholder` e `data-placeholder` (como
-  o Playwright), então leem só `aria-label`, `aria-labelledby` ou `title`. Os
-  blocos dentro do host são conteúdo, não textboxes.
+- Nas observações, o host é nomeado pelo `aria-label`, pelo `placeholder`,
+  pelo `aria-placeholder` ou pelo `data-placeholder` que o editor pinta.
+  Consultas `getByRole()` estritas ignoram `placeholder`, `aria-placeholder` e
+  `data-placeholder` (como o Playwright), então leem só `aria-label`,
+  `aria-labelledby` ou `title`. Os blocos dentro do host são conteúdo, não
+  textboxes.
 - A tag não importa: um `<article contenteditable>` é o editor, não um
   artigo. Um controle nativo ou uma superfície desenhada que se torna editável
   mantém o próprio papel.
@@ -487,8 +490,8 @@ leitura ou ação da tela antes disso, e depois de `app.close()`, falha com
 
 #### `screen.navigate`
 
-Abre uma URL nesta tela: um caminho relativo ao `app.url` do alvo, ou qualquer
-URL `http(s)` absoluta.
+Abre uma URL nesta tela: um caminho relativo ao `app.url` da engine, ou
+qualquer URL `http(s)` absoluta.
 
 ```ts
 await screen.navigate('/settings/billing'); // a path relative to app.url

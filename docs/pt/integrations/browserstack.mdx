@@ -50,8 +50,8 @@ export default {
       engine: mobile({
         platform: 'android',
         device: browserstack({ device: 'Google Pixel 7', osVersion: '13.0', app: apk, appiumVersion: '3.2.0' }),
+        app: { bundleId: 'org.wikipedia.alpha' },
       }),
-      app: { bundleId: 'org.wikipedia.alpha' },
     },
   ],
   workers: 1,
@@ -66,7 +66,7 @@ os mostra: `13.0` no Android, `18` no iOS.
 `bs://` de um upload anterior; uma URL `https`, que o BrowserStack baixa uma
 vez por execução; ou um caminho local, resolvido em relação ao diretório do
 `e2e.config.ts` e enviado por upload. Use um `.apk` ou `.aab` no Android e um
-`.ipa` assinado no iOS. Deixe de fora o `app.appPath` do alvo e mantenha o
+`.ipa` assinado no iOS. Deixe de fora o `app.appPath` da engine e mantenha o
 `app.bundleId` para que o teste saiba qual app iniciar.
 
 Defina `appiumVersion`: sem essa opção, o BrowserStack roda o Appium 1.x
@@ -113,6 +113,8 @@ Automate.
 | `networkProfile` | nenhum          | Um perfil nomeado de condição de rede (`'4g-lte-advanced-good'`). Não pode ser usado com `customNetwork`. |
 | `customNetwork`  | nenhum          | Uma condição de rede personalizada. Não pode ser usada com `networkProfile`. |
 | `noResignApp`    | `false`         | Somente iOS: mantém a assinatura do app enviado em vez da reassinatura do BrowserStack, que remove entitlements como notificações push. |
+| `local`          | `false`         | Encaminha o tráfego do dispositivo por um túnel `BrowserStackLocal` em execução no runner. |
+| `localIdentifier`| nenhum          | Identificador de um túnel nomeado (`BrowserStackLocal --local-identifier <id>`). Requer `local: true`. |
 
 Os recursos do dispositivo são definidos quando a sessão começa e valem pela
 sessão inteira. Opções desconhecidas e tipos de opção inválidos fazem o
@@ -151,8 +153,9 @@ link dos vídeos umas das outras; com os valores padrão, isso nunca acontece.
 - Configurações do dispositivo (permissões, localização, rede, aparência),
   alertas do sistema, gravação e logs do dispositivo pelo agent-device, e
   redirecionamento reverso de portas não estão disponíveis. Leia os logs no
-  dashboard do BrowserStack e use o BrowserStack Local para acessar um
-  servidor na sua rede.
+  dashboard do BrowserStack e, para acessar um servidor na sua rede, inicie
+  o `BrowserStackLocal` no runner com `local: true` (e `localIdentifier`
+  para um túnel nomeado).
 - No Android, `press('Backspace')` e `screen.keyboard.press('Backspace')`
   falham com `UNSUPPORTED_CAPABILITY`: esses dispositivos recebem texto pelo
   WebDriver, e o agent-device não envia tecla de apagar ali. Use `clear()` ou
