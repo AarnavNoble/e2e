@@ -463,7 +463,9 @@ Both forms take the [Screenshot options](#screenshot-options). `fullPage` and
   default `threshold` and `scale`, and the default `maxDiffPixels` and `maxDiffPixelRatio`
   of a call that sets neither.
 - `mask` lists locators painted over before comparing, for content that
-  changes from run to run.
+  changes from run to run. On the web and Electron, a hidden match that keeps
+  its box, such as one under `visibility: hidden`, is painted over too, unless
+  it is inside a frame: there a hidden frame hides it, and nothing is painted.
 - `maskColor` is the color of the `mask` boxes, as `#rrggbb`.
 - `timeout` is the assertion budget in milliseconds.
 

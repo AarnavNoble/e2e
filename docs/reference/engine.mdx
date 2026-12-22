@@ -291,7 +291,7 @@ which member. Two gaps are found as the handle opens:
 | `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | - | `screen.navigate()`, `screen.back()`, `app.open()`, `app.close()`, `context.storage.clear()`, and the agent's `navigate`, `back`, and `resize_viewport` verbs. See [Navigation](#navigation). |
 | `flush` | - | Waiting for background handlers before the verdict. See [`flush`](#flush). |
 | `info` | - | Facts about the handle on the trace page. |
-| `domClasses: true` | - | `expect(locator).toHaveClass()` reads the DOM `class` attribute. |
+| `domClasses: true` | - | Located nodes are DOM elements: `expect(locator).toHaveClass()` reads the DOM `class` attribute, and `toHaveScreenshot({ mask })` masks them as Playwright's in-page overlays cover elements. |
 | `logs: true` | - | [`app.logs`](/reference/app#logs) and [`screen.logs`](/reference/context#screen-logs-and-screen-errors), read from the handle's `console` [events](#events). |
 | `errors: true` | - | [`app.errors`](/reference/app#errors) and [`screen.errors`](/reference/context#screen-logs-and-screen-errors), read from the handle's `pageError` [events](#events). |
 | `extend` | - | Members on `context` and each screen, and agent tools. See [Extensions](#extensions). |

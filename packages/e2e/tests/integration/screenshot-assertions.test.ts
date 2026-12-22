@@ -69,19 +69,25 @@ interface ScreenEngineOptions {
   readonly tree?: SemanticNode;
   readonly observe?: () => void | Promise<void>;
   readonly fullPage?: boolean;
+  readonly domClasses?: boolean;
+  readonly platform?: string;
+  readonly gadget?: boolean;
 }
 
 function screenEngine(
   current: () => ObservationPixels | undefined,
-  { tree = TREE, observe, fullPage = false }: ScreenEngineOptions = {},
+  { tree = TREE, observe, fullPage = false, domClasses = false, platform = 'web', gadget = false }: ScreenEngineOptions = {},
 ): { fake: FakeEngineHandle; asked: EngineObserveOptions[] } {
   const asked: EngineObserveOptions[] = [];
   const fake = createFakeEngine({
-    platform: 'web',
+    platform,
     tree,
     ...(fullPage ? { fullPage: true } : {}),
+    ...(domClasses ? { domClasses: true } : {}),
+    ...(gadget ? { gadget: true } : {}),
     ...(observe === undefined ? {} : { observe }),
-    locate: (expression) => {
+    locate: (located) => {
+      const expression = located.kind === 'custom' && located.source !== undefined ? located.source : located;
       if (expression.kind === 'query' && expression.query.kind === 'role') return [tree.children![0]!];
       if (expression.kind === 'query' && expression.query.kind === 'testId') return [tree.children![1]!];
       return [];
@@ -491,9 +497,11 @@ test('after a fill', async ({ screen }) => {
   );
 
   it(
-    'cuts the screen to a clip, the masks painted where they fall inside it',
+    'cuts the screen to a clip, the masks painted where they fall inside it, over a hidden match\'s box too on a DOM engine only, and never over one inside a frame',
     async () => {
-      const { fake } = screenEngine(() => screenPng(WHITE, BLUE, 2));
+      const tree: SemanticNode = { ...TREE, children: [TREE.children![0]!, { ...TREE.children![1]!, states: { hidden: true } }] };
+      const { fake } = screenEngine(() => screenPng(WHITE, BLUE, 2), { tree, domClasses: true, gadget: true });
+      const { fake: native } = screenEngine(() => screenPng(WHITE, BLUE, 2), { tree, platform: 'ios' });
       const test = `import { test, expect } from 'e2e';
 
 test('clipped', async ({ screen }) => {
@@ -501,15 +509,29 @@ test('clipped', async ({ screen }) => {
   await expect(screen).toHaveScreenshot('top', { clip: { x: 90, y: 0, width: 300, height: 100 }, mask: [screen.getByTestId('clock')], maskColor: '#00ff00' });
 });
 `;
-      const { project } = await runProject({ 'tests/clip.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
+      const framedTest = `import { test, expect } from 'e2e';
+
+test('framed', async ({ screen }) => {
+  await screen.navigate('/');
+  const frame = (screen as unknown as { frame(): typeof screen }).frame();
+  await expect(screen).toHaveScreenshot('framed', { clip: { x: 90, y: 0, width: 300, height: 100 }, mask: [frame.getByTestId('clock')], maskColor: '#00ff00' });
+});
+`;
+      const { project } = await runProject({ 'tests/clip.e2e.ts': test, 'tests/framed.e2e.ts': framedTest }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
+      const { project: nativeProject } = await runProject({ 'tests/clip.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(native) });
       try {
         const top = readPng(path.join(project.dir, 'tests', 'clip.e2e.ts-snapshots', `top${SUFFIX}.png`));
         expect([top.width, top.height]).toEqual([300, 100]);
         expect(rgbAt(top, BUTTON.x - 90, BUTTON.y)).toEqual([...BLUE]);
         expect(rgbAt(top, 310 - 90, 15)).toEqual([0, 255, 0]);
         expect(rgbAt(top, 0, 0)).toEqual([...WHITE]);
+        const framed = readPng(path.join(project.dir, 'tests', 'framed.e2e.ts-snapshots', `framed${SUFFIX}.png`));
+        expect(rgbAt(framed, 310 - 90, 15)).toEqual([...WHITE]);
+        const nativeTop = readPng(path.join(nativeProject.dir, 'tests', 'clip.e2e.ts-snapshots', `top${SUFFIX}.png`));
+        expect(rgbAt(nativeTop, 310 - 90, 15)).toEqual([...WHITE]);
       } finally {
         project.cleanup();
+        nativeProject.cleanup();
       }
     },
     30_000,

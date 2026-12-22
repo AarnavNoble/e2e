@@ -67,8 +67,9 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
   if (pixels === undefined) return { missing: 'the engine returned no screenshot' };
   const masked: ImageBox[] = [];
   for (const mask of request.masks) {
+    const hiddenKeepBox = engine.session.domClasses && !inNestedDocument(mask);
     for (const node of await engine.readAllNow(mask, reads)) {
-      if (isNodeVisible(node) && node.rect !== undefined) masked.push(node.rect);
+      if (node.rect !== undefined && (hiddenKeepBox || isNodeVisible(node))) masked.push(node.rect);
     }
   }
   const pixelScale = pixels.scale > 0 ? pixels.scale : 1;
@@ -114,6 +115,20 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
 
 function scaleBox(box: ImageBox, factor: number): ImageBox {
   return { x: box.x * factor, y: box.y * factor, width: box.width * factor, height: box.height * factor };
+}
+
+function inNestedDocument(expression: LocatorExpression): boolean {
+  switch (expression.kind) {
+    case 'custom':
+      return expression.source !== undefined || (expression.scope !== undefined && inNestedDocument(expression.scope));
+    case 'query':
+      return expression.scope !== undefined && inNestedDocument(expression.scope);
+    case 'filter':
+    case 'index':
+      return inNestedDocument(expression.source);
+    case 'union':
+      return inNestedDocument(expression.left) || inNestedDocument(expression.right);
+  }
 }
 
 function logicalSize(size: ImageSize, scale: number): ImageSize {

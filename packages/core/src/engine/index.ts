@@ -229,7 +229,12 @@ interface HandleOperations<Extension extends EngineExtension> extends EngineDisp
   readonly screens?: EngineScreens;
   /** Reads and replaces persisted app or browser storage. */
   readonly storage?: EngineStorage;
-  /** Located nodes expose the DOM class attribute, including the distinction between absent and empty. */
+  /**
+   * Located nodes are DOM elements. `toHaveClass()` reads their class
+   * attribute, including the distinction between absent and empty, and
+   * `toHaveScreenshot()` masks them as Playwright's in-page overlays cover
+   * elements.
+   */
   readonly domClasses?: boolean;
 
   /** Screenshots and videos. */
