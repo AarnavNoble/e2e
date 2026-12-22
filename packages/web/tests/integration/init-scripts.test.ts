@@ -65,11 +65,11 @@ describe('init scripts', () => {
     const initScripts: WebOptions['initScripts'] = [
       "const step = 'source'; (window.trail ??= []).push(step);",
       { path: 'from-file.js' },
-      (...args: unknown[]) => { (window.trail ??= []).push(`function:${args.length}`); },
+      (...args: unknown[]) => { (window.trail ??= []).push(`function:${args.length} ${navigator.language} ${matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'}`); },
       { method() { (window.trail ??= []).push('method'); } }.method,
     ];
-    await attempt({ initScripts }, async (browser, surface) => {
-      const expected = ['source', 'file', 'function:1', 'method'];
+    await attempt({ initScripts, locale: 'de-DE', colorScheme: 'dark' }, async (browser, surface) => {
+      const expected = ['source', 'file', 'function:1 de-DE dark', 'method'];
       await browser.shown.navigate('/framed');
       expect(await seenAtBoot(browser)).toEqual(expected);
       expect(await browser.shown.evaluate(() => window.frames[0]!.seenAtBoot ?? null)).toEqual(expected);

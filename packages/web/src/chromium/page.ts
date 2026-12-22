@@ -1825,7 +1825,6 @@ export class CdpPage {
     const { fonts } = await browserInfoFor(this.connection);
     const readerScripts = READER_INIT_SCRIPTS.map((source) => session.send('Page.addScriptToEvaluateOnNewDocument', { source, runImmediately: true }));
     const runImmediately = main && this.runInitScriptsNow;
-    const userScripts = this.initScripts.map((source) => session.send('Page.addScriptToEvaluateOnNewDocument', { source, ...(runImmediately ? { runImmediately } : {}) }));
     const tree = session.send('Page.getFrameTree');
     const commands: Promise<unknown>[] = [
       session.send('Page.enable'),
@@ -1840,7 +1839,7 @@ export class CdpPage {
       ...(fonts === undefined ? [] : [session.send('Page.setFontFamilies', fonts).catch(() => undefined)]),
       ...this.emulationCommands(session, main),
       ...readerScripts,
-      ...userScripts,
+      ...this.initScripts.map((source) => session.send('Page.addScriptToEvaluateOnNewDocument', { source, ...(runImmediately ? { runImmediately } : {}) })),
     ];
     const hooked = this.runHooks(session, info);
     const running = session.send('Runtime.runIfWaitingForDebugger').catch(() => undefined);
