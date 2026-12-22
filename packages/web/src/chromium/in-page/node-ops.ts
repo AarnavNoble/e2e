@@ -72,7 +72,7 @@ export interface NodeOps {
   focus(resetSelection?: boolean): 'held' | 'moved' | 'none';
   blur(): void;
   checkEditable(): Readiness;
-  selectContents(): 'held' | 'lostFocus' | 'replaced';
+  selectContents(allowUnfocusable: boolean): 'held' | 'lostFocus' | 'replaced';
   insertText(text: string): boolean;
   readChecked(): boolean | null;
   checkSelect(wanted: WantedOption): Readiness;
@@ -547,6 +547,20 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const root = rootNodeOf(target);
     return (isDocument(root) || isShadowRoot(root)) && root.activeElement === target;
   };
+  const unfocusableHost = (host: Element): boolean => getComputedStyle(host).display === 'contents';
+  const keepsInput = (host: Element): boolean => {
+    if (holdsFocus(host)) return true;
+    if (!unfocusableHost(host)) return false;
+    const doc = ownerDocOf(host);
+    if (!doc.hasFocus()) return false;
+    let active = doc.activeElement;
+    for (let inner = active === null ? null : shadowOf(active)?.activeElement ?? null; inner !== null; inner = shadowOf(inner)?.activeElement ?? null) active = inner;
+    let at = flatParent(host);
+    while (at !== null && at !== active) at = flatParent(at);
+    if (active !== null && at === null) return false;
+    const anchor = doc.getSelection()?.anchorNode ?? null;
+    return anchor !== null && host.contains(anchor);
+  };
   const optionIndex = (options: readonly HTMLOptionElement[], wanted: WantedOption): number => {
     if (wanted.index !== undefined) return wanted.index >= 0 && wanted.index < options.length ? wanted.index : -1;
     if (wanted.value !== undefined) return options.findIndex((option) => optionValueOf(option) === wanted.value);
@@ -1012,7 +1026,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (field === undefined && !isEditableEl(element)) return { ok: false, reason: 'Element is not an <input>, <textarea> or [contenteditable] element', final: true };
       return { ok: true };
     },
-    selectContents() {
+    selectContents(allowUnfocusable) {
       const target = live();
       const host = editingHost(target);
       const doc = ownerDocOf(target);
@@ -1032,14 +1046,16 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       host.removeEventListener('focus', onFocus);
       if (took && !target.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body) return 'replaced';
       live(false);
-      if (!holdsFocus(host)) return 'lostFocus';
+      const selectsUnfocused = allowUnfocusable && !field && !took && unfocusableHost(host);
+      if (!holdsFocus(host) && !selectsUnfocused) return 'lostFocus';
       if (field) return 'held';
+      if (!holdsFocus(host)) (doc.defaultView ?? window).focus();
       const range = doc.createRange();
       range.selectNodeContents(target);
       const selection = doc.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
-      return 'held';
+      return keepsInput(host) ? 'held' : 'lostFocus';
     },
     insertText(text) {
       const target = live();
@@ -1602,7 +1618,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           return { kind: 'applySet', value: checked.value };
         }
       }
-      const selected = ops.selectContents();
+      const selected = ops.selectContents(value !== '');
       if (selected !== 'held') return { kind: selected };
       await drainMicrotasks();
       modalState = undefined;
@@ -1610,7 +1626,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (!initial.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body) return { kind: 'replaced' };
       const target = live(false);
       const host = editingHost(target);
-      if (!holdsFocus(host)) return { kind: 'lostFocus' };
+      if (!(value === '' ? holdsFocus(host) : keepsInput(host))) return { kind: 'lostFocus' };
       return { kind: 'insert' };
     },
     checkState(want) {

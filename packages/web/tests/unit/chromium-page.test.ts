@@ -3111,6 +3111,55 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('fills a display: contents editing host that cannot take focus, in a frame or a focusable container too, but never into a field that keeps focus, and refuses to clear it with a Delete that would reach nothing', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `new Promise((resolve) => {
+          document.body.innerHTML = '<main style="display:grid"><input id="other"><div id="draft" contenteditable style="display:contents"><p>Old</p></div></main><div id="box" role="dialog" tabindex="-1"><input id="near"><div id="boxed" contenteditable style="display:contents"><p>Old</p></div></div><iframe id="f" srcdoc="<main style=&quot;display:grid&quot;><div id=draft contenteditable style=&quot;display:contents&quot;><p>Old</p></div></main>"></iframe>';
+          document.querySelector('#other').focus();
+          const frame = document.querySelector('#f');
+          if (frame.contentDocument?.querySelector('#draft')) resolve(true);
+          else frame.addEventListener('load', () => resolve(true), { once: true });
+        })`,
+        [],
+        true,
+      );
+      const draft = (await onlyNode(own, '#draft')).ref;
+      await performOnNode(own, registry, draft, { kind: 'fill', value: 'New', sensitive: false }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `[document.querySelector('#draft').innerHTML, document.querySelector('#other').value]`)).toEqual(['<p>New</p>', '']);
+      const framed = (await nodesOn(own, frameNode('#f', selectorNode('#draft'))))[0]!.ref;
+      const read = `[document.querySelector('#f').contentDocument.querySelector('#draft').innerHTML, document.querySelector('#other').value]`;
+      await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#other').focus()`);
+      await performOnNode(own, registry, framed, { kind: 'fill', value: 'hunter2', sensitive: true }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, read)).toEqual(['<p>hunter2</p>', '']);
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        const other = document.querySelector('#other');
+        document.querySelector('#f').contentWindow.addEventListener('focus', () => queueMicrotask(() => other.focus()));
+        other.focus();
+      })()`);
+      await expect(performOnNode(own, registry, framed, { kind: 'fill', value: 'secret', sensitive: true }, call())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+      expect(await own.evaluateMainWorld(own.mainFrame, read)).toEqual(['<p>hunter2</p>', '']);
+      const boxed = (await onlyNode(own, '#boxed')).ref;
+      const readBox = `[document.querySelector('#boxed').innerHTML, document.querySelector('#near').value, document.querySelector('#other').value]`;
+      await performOnNode(own, registry, boxed, { kind: 'fill', value: 'New', sensitive: false }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, readBox)).toEqual(['<p>New</p>', '', '']);
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        const near = document.querySelector('#near');
+        document.querySelector('#box').addEventListener('focus', () => queueMicrotask(() => near.focus()));
+        document.querySelector('#other').focus();
+      })()`);
+      await expect(performOnNode(own, registry, boxed, { kind: 'fill', value: 'secret', sensitive: true }, call())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+      expect(await own.evaluateMainWorld(own.mainFrame, readBox)).toEqual(['<p>New</p>', '', '']);
+      await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#other').focus()`);
+      await expect(performOnNode(own, registry, draft, { kind: 'clear' }, call())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+      expect(await own.evaluateMainWorld(own.mainFrame, `[document.querySelector('#draft').textContent, document.activeElement.id]`)).toEqual(['New', 'other']);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('honors beforeinput vetoes, numeric masks, partly typed numbers, and DOM/focus mutations on clear', async () => {
     const own = await tab('/plain');
     try {
