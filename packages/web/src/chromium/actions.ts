@@ -4,7 +4,7 @@ import path from 'node:path';
 import { CLOSED_SHADOW_ROOTS_KEY } from '../closed-shadow.ts';
 import { scrollTimeout } from '../scroll-to.ts';
 import { scrollDelta, scrollExtent } from '../support.ts';
-import { mimeTypeForPath } from './mime.ts';
+import { mimeTypeForPath, uploadMimeTypeForName } from './mime.ts';
 import {
   CallBudget,
   EngineError,
@@ -202,7 +202,7 @@ function act(step: Step, action: LocatorAction): Promise<void> {
     case 'setInputFiles':
       return step.remote ? readForRemote(resolvePaths(action.paths)).then((upload) => setInputFiles(step, upload)) : setInputFiles(step, resolvePaths(action.paths));
     case 'setInputFilePayloads':
-      return setInputFiles(step, { kind: 'payloads', files: action.files.map((file) => ({ name: file.name, mimeType: file.mimeType || (mimeTypeForPath(file.name) ?? 'application/octet-stream'), base64: Buffer.from(file.buffer).toString('base64') })) });
+      return setInputFiles(step, { kind: 'payloads', files: action.files.map((file) => ({ name: file.name, mimeType: file.mimeType || (uploadMimeTypeForName(file.name) ?? 'application/octet-stream'), base64: Buffer.from(file.buffer).toString('base64') })) });
     case 'dragTo':
       return step.touchscreen ? touchDragTo(step, action) : dragTo(step, action);
     case 'swipe':
