@@ -934,7 +934,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return title === '' ? null : title;
   };
 
-  const contentTextOf = (el: Element, value: string): string | null => {
+  const contentTextOf = (el: Element, value: string, pseudo: boolean): string | null => {
     const tokens: string[] = [];
     const token = /\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[-\w]+\((?:[^()"']|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*\)|\/|[-\w]+)/gy;
     let match: RegExpExecArray | null;
@@ -943,7 +943,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       tokens.push(match[1]!);
       end = token.lastIndex;
     }
-    if (value.slice(end).trim() !== '') return null;
+    if (value.slice(end).trim() !== '' || (!pseudo && tokens.indexOf('/') === -1)) return null;
     let text = '';
     for (const part of tokens.slice(tokens.lastIndexOf('/') + 1)) {
       const attribute = /^attr\(\s*([-\w]+)\s*\)$/.exec(part);
@@ -961,10 +961,17 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (style === undefined || style.display === 'none' || style.visibility === 'hidden') return '';
     const value = style.content;
     if (value === '' || value === 'none' || value === 'normal') return '';
-    const text = contentTextOf(el, value);
+    const text = contentTextOf(el, value, true);
     if (text === null) return '';
     return style.display === 'inline' ? text : ` ${text} `;
   };
+
+  const ownContentOf = memoized((el: Element): string | null => {
+    const style = styleOf(el);
+    if (style === undefined || style.display === 'none' || style.visibility === 'hidden') return null;
+    const value = style.content;
+    return value === '' || value === 'none' || value === 'normal' ? null : contentTextOf(el, value, false);
+  });
 
   const beforeContentOf = memoized((el: Element) => generatedContentOf(el, '::before'));
   const afterContentOf = memoized((el: Element) => generatedContentOf(el, '::after'));
@@ -1198,6 +1205,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   };
 
   const childrenNameOf = (el: Element, walk: NameWalk): string => {
+    const own = walk.accessible ? ownContentOf(el) : null;
+    if (own !== null) return beforeContentOf(el) + own + afterContentOf(el);
     let out = walk.accessible ? beforeContentOf(el) : '';
     for (const child of contentChildrenOf(el, walk)) {
       if (child.nodeType === 3) {

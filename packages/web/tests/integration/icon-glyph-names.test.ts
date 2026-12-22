@@ -12,6 +12,7 @@ const PAGE = `
     .next::before { content: "\\2192"; }
     .glyph::before { content: "\\f090"; }
     .badge::after { content: attr(data-count) " new"; }
+    .close { content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'/%3E") / "Dismiss"; }
   </style>
   <button><i class="next"> Next</i></button>
   <button><i class="glyph"> Sign in</i></button>
@@ -22,6 +23,7 @@ const PAGE = `
   <a href="/de" lang="de">Straße ändern</a>
   <a href="/tr" lang="tr">ışık ayarları</a>
   <button>비밀&#x200b;번호</button>
+  <button><span class="close">Hidden</span></button>
   <label class="next">Email <input></label>
   <label><i class="glyph"></i> Phone <input></label>
   <h2 data-testid="don't">Don't "quote" a &gt;&gt; b</h2>
@@ -85,6 +87,7 @@ describe('names with CSS generated content', () => {
       ['link', 'Straße ändern'],
       ['link', 'ışık ayarları'],
       ['button', '비밀\u200b번호'],
+      ['button', 'Dismiss'],
     ]);
   });
 
@@ -93,6 +96,7 @@ describe('names with CSS generated content', () => {
     expect(await names(byRole('button', 'Sign in'))).toEqual(['Sign in']);
     expect(await names(byRole('link', 'Inbox3 new'))).toEqual(['Inbox3 new']);
     expect(await names(byRole('button', 'Log out'))).toEqual(['Log out']);
+    expect(await names(byRole('button', 'Dismiss'))).toEqual(['Dismiss']);
   });
 
   it('matches a substring across a glyph and stays exact where asked', async () => {
