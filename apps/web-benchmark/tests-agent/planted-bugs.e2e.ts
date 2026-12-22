@@ -8,7 +8,8 @@ async function caughtTheBug(flow: () => Promise<void>): Promise<boolean> {
     return false;
   } catch (cause) {
     const code = (cause as { code?: string }).code;
-    return code === 'ASSERTION_FAILED' || code === 'ACTION_FAILED';
+    if (code === 'ASSERTION_FAILED' || code === 'ACTION_FAILED') return true;
+    throw cause;
   }
 }
 
@@ -21,7 +22,7 @@ test('cart totals: a judgment catches the stale order summary', { tags: [LIVE] }
   expect(caught).toBe(true);
 });
 
-test('checkout review: a judgment catches the broken copy', async ({ screen, agent }) => {
+test('checkout review: a judgment catches the broken copy', { tags: [LIVE] }, async ({ screen, agent }) => {
   await screen.navigate('/e/checkout-review');
   const caught = await caughtTheBug(() =>
     agent.assert('the greeting addresses the customer by a real first name and the delivery estimate names a date'),
@@ -50,7 +51,7 @@ async function judgmentFails(judgment: () => Promise<void>): Promise<boolean> {
 
 test(
   'profile settings: a judgment catches the name that was never stored and passes the time zone that was',
-  { skip: UNRECORDED },
+  { skip: UNRECORDED, tags: [LIVE] },
   async ({ agent, screen }) => {
     await screen.navigate('/e/profile-settings');
     await expect(screen.getByLabel('Display name')).toBeEnabled();
@@ -77,7 +78,7 @@ test(
 
 test(
   'audit log: a judgment catches the event missing from page 2 and passes a page that matches its footer',
-  { skip: UNRECORDED },
+  { skip: UNRECORDED, tags: [LIVE] },
   async ({ agent, screen }) => {
     await screen.navigate('/e/audit-log');
     const rows = screen.getByRole('table', 'Audit log').getByRole('row');

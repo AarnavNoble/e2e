@@ -120,10 +120,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # The agentic suite runs from the recordings committed under
-  # apps/web-benchmark/.e2e/cache (AGENTS.md, "Committed recordings") and
-  # needs the key for a step with none: a fork's or Dependabot's pull request
-  # has no key, so it is skipped rather than failed.
+  # Strict replay uses the committed recordings without a model key.
+  # The required live pass needs a key, so forks and Dependabot skip this job.
   web-agent:
     needs: changes
     if: >-
@@ -164,13 +162,10 @@ jobs:
       - name: Run test:agent
         id: strict
         env:
-          E2E_API_KEY: ${{ secrets.E2E_API_KEY }}
-          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
           # The reporter posts the comment with the job's token.
           GITHUB_TOKEN: ${{ inputs.agent-device-version == '' && github.token || '' }}
-        # --strict-cache: an agent.act replays its committed recording or
-        # fails the job, and never calls the model. The tests tagged `live`
-        # cannot replay whole, so the next step runs them with it.
+        # Replay without model credentials. Judgments and actions that need
+        # a live model run in the next step.
         run: pnpm --filter @e2e-dev/web-benchmark run test:agent --strict-cache --exclude-tag live
       # Also after a red strict pass, so one run shows both; not when the job never got that far.
       - name: Run the live tests
