@@ -576,6 +576,9 @@ await screen.navigate('/raffle');
 - A script is JavaScript source, `{ path }` to a file relative to the
   project root, or a function.
 - A function cannot close over test variables. Pass a JSON `arg` instead.
+- Each script runs inside its own function, as in Playwright. A top-level
+  `const` stays local to the script, and `return` ends it. Set a `window`
+  property to share a value with the page.
 - A script added after the page opened runs from the next navigation or
   reload.
 - `context.addInitScript` takes the same three forms, or a function with its

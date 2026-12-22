@@ -433,6 +433,10 @@ const CLOCK_REPLAY = `function (call, at) {
   } catch {}
 }`;
 
+function initScript(source: string): string {
+  return `(() => {\n${source}\n})();`;
+}
+
 export function clockScript(calls: readonly ClockCall[], at: number = Date.now()): string {
   return calls.map((call) => `(${CLOCK_REPLAY})(${JSON.stringify(call)}, ${at});`).join('\n');
 }
@@ -540,7 +544,7 @@ export class CdpPage {
     this.mouse = new Mouse(session, this.keyboard, this.held, this.createDragProbe());
     this.touchscreen = new Touchscreen(session, this.keyboard, this.mouse);
     this.mainFrameId = options.targetId;
-    this.initScripts = [...(options.initScripts ?? [])];
+    this.initScripts = (options.initScripts ?? []).map(initScript);
     this.runInitScriptsNow = options.runInitScriptsNow === true;
     this.emulation = {
       ...(options.viewport === undefined ? {} : { viewport: options.viewport }),
@@ -1587,7 +1591,8 @@ export class CdpPage {
     return withTimeout(aborting, timeoutMs, () => new EngineError('OPERATION_TIMEOUT', `${what} timed out after ${timeoutMs}ms`, { retryable: false }));
   }
 
-  async addInitScript(source: string): Promise<void> {
+  async addInitScript(script: string): Promise<void> {
+    const source = initScript(script);
     this.initScripts.push(source);
     await Promise.all(this.allSessions().map((session) => session.send('Page.addScriptToEvaluateOnNewDocument', { source }).catch(() => undefined)));
   }

@@ -30,7 +30,7 @@ describe('init scripts', () => {
   let url: string;
 
   beforeAll(async () => {
-    writeFileSync(path.join(projectRoot, 'from-file.js'), "(window.trail ??= []).push('file');\n");
+    writeFileSync(path.join(projectRoot, 'from-file.js'), "const step = 'file';\nif (window.trail?.includes(step)) return;\n(window.trail ??= []).push(step);\n");
     server = createServer((request, response) => {
       const body = PAGES[request.url ?? ''];
       response.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' });
@@ -63,7 +63,7 @@ describe('init scripts', () => {
 
   it('runs the configured scripts in order before the page, in frames, new tabs, and replaced contexts', async () => {
     const initScripts: WebOptions['initScripts'] = [
-      "(window.trail ??= []).push('source');",
+      "const step = 'source'; (window.trail ??= []).push(step);",
       { path: 'from-file.js' },
       () => { (window.trail ??= []).push('function'); },
       { method() { (window.trail ??= []).push('method'); } }.method,
