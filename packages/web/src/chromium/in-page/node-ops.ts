@@ -255,9 +255,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     above(widget, '[aria-disabled="true" i]') !== null &&
     readSemanticsFunction(widget, { testIdAttribute: '', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' } }).states.disabled;
   const isDisabled = (target: Element): boolean => {
-    const control = elClosest(target, 'button, input, select, textarea, option, optgroup');
+    const widget = labelled(target);
+    const control = elClosest(widget, 'button, input, select, textarea, option, optgroup');
     if (control !== null && elMatches(control, ':disabled')) return true;
-    return isAriaDisabled(labelled(target));
+    return isAriaDisabled(widget);
   };
   const closedRoots = (globalThis as Record<symbol, (WeakMap<Element, ShadowRoot> & { readonly count?: number }) | undefined>)[Symbol.for('e2e.closedShadowRoots')];
   const modalOrder = (globalThis as Record<symbol, WeakMap<Element, number> | undefined>)[Symbol.for('e2e.modalDialogOrder')];

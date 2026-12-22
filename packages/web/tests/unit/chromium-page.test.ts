@@ -945,6 +945,31 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('waits for the disabled control of a tapped label before it taps', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<label for="alerts">Send alerts</label><input type="checkbox" id="alerts" disabled>'`);
+      const label = (await onlyNode(own, 'label')).ref;
+      const callRegistryOp = own.callRegistryOp.bind(own);
+      let checked: (state: unknown) => void = () => undefined;
+      const firstCheck = new Promise<unknown>((resolve) => {
+        checked = resolve;
+      });
+      own.callRegistryOp = (async (frameId, registryId, opName, args, dispatch) => {
+        const result = await callRegistryOp(frameId, registryId, opName, args, dispatch);
+        if (opName === 'probeActionable') checked(result);
+        return result;
+      }) as typeof own.callRegistryOp;
+      const tapped = performOnNode(own, registry, label, { kind: 'tap' }, call());
+      expect(await firstCheck).toMatchObject({ ok: false, reason: 'it is disabled' });
+      await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#alerts').disabled = false`);
+      await tapped;
+      expect(await own.evaluateMainWorld<boolean>(own.mainFrame, `document.querySelector('#alerts').checked`)).toBe(true);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('taps help text in an aria-disabled group, and refuses the widgets the group disables', async () => {
     const own = await tab('/plain');
     try {
