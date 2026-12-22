@@ -7,8 +7,8 @@ and Android emulators. Each worker gets its own cloud device, its build installe
 import { mobile } from '@e2e-dev/mobile';
 import { argent } from '@e2e-dev/argent-cloud';
 
-const ios = mobile({ platform: 'ios', device: argent() });
-const android = mobile({ platform: 'android', device: argent() });
+const ios = mobile({ platform: 'ios', device: argent(), app: { appPath: './build/App.app' } });
+const android = mobile({ platform: 'android', device: argent(), app: { appPath: './build/app-debug.apk' } });
 ```
 
 Set `ARGENT_CLOUD_API_KEY` in the run environment. The provider drives Argent Cloud through

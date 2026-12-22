@@ -75,7 +75,7 @@ The device is released when the run ends.
   </Step>
 
   <Step title="Point a target at Argent Cloud">
-  Set `device: argent()` on the mobile engine and `appPath` to your build.
+  Set `device: argent()` on the mobile engine and `app.appPath` to your build.
   This config runs the app from the
   [with-swiftui example](https://github.com/e2e-inc/e2e/tree/main/examples/with-swiftui).
 
@@ -87,26 +87,32 @@ import { argent } from '@e2e-dev/argent-cloud';
 export default {
   targets: [{
     name: 'ios',
-    engine: mobile({ platform: 'ios', device: argent() }),
-    app: {
-      bundleId: 'dev.e2e.examples.swiftui',
-      appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
-    },
+    engine: mobile({
+      platform: 'ios',
+      device: argent(),
+      app: {
+        bundleId: 'dev.e2e.examples.swiftui',
+        appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
+      },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
 ```
 
-  For Android, set `platform` to `'android'` and `appPath` to your APK:
+  For Android, set `platform` to `'android'` and `app.appPath` to your APK:
 
 ```ts
 {
   name: 'android',
-  engine: mobile({ platform: 'android', device: argent() }),
-  app: {
-    bundleId: 'dev.e2e.examples.compose',
-    appPath: 'app/build/outputs/apk/debug/app-debug.apk',
-  },
+  engine: mobile({
+    platform: 'android',
+    device: argent(),
+    app: {
+      bundleId: 'dev.e2e.examples.compose',
+      appPath: 'app/build/outputs/apk/debug/app-debug.apk',
+    },
+  }),
 }
 ```
   </Step>

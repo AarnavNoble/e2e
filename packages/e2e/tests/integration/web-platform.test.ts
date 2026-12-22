@@ -673,7 +673,7 @@ test('resize', async ({ app, context, screen }) => {
     }, {
       appUrl: app.url,
       configSource: `import { web } from '@e2e-dev/web';
-export default { targets: [{ name: 'scaled', engine: web({ deviceScaleFactor: 2 }), app: { url: process.env.APP_URL } }] };`,
+export default { targets: [{ name: 'scaled', engine: web({ deviceScaleFactor: 2, app: { url: process.env.APP_URL } }) }] };`,
       runOptions: { updateSnapshots: true },
     });
     try {
@@ -719,7 +719,7 @@ test('pushed', async ({ app, screen }) => {
     }, {
       appUrl: app.url,
       configSource: `import { web } from '@e2e-dev/web';
-export default { assertionTimeout: 4_000, targets: [{ name: 'chromium', engine: web({ browser: 'chromium' }), app: { url: process.env.APP_URL } }] };`,
+export default { assertionTimeout: 4_000, targets: [{ name: 'chromium', engine: web({ browser: 'chromium', app: { url: process.env.APP_URL } }) }] };`,
       runOptions: { updateSnapshots: true },
     });
     try {
