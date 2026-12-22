@@ -370,10 +370,12 @@ describe('nested frame locators', () => {
   });
 
   describe('ancestor iframe stability and scrolling', () => {
-    it('taps and fills controls in a sandboxed iframe that runs no script, and refuses one that keeps moving', async () => {
+    it('taps and fills controls in a sandboxed iframe that runs no script, even one a periodic animation holds still, and refuses one that keeps moving', async () => {
       const sliding = attribute('<style>@keyframes slide{to{transform:translateX(200px)}}</style><input id=sliding type=checkbox style="animation:slide 400ms linear infinite alternate">');
-      await page.setContent(`<iframe id="static" sandbox srcdoc="<label><input type=checkbox>Paid</label><input id=note>${sliding}"></iframe>`);
-      const box = withinFrames(['#static'], { kind: 'custom', type: 'selector', value: 'input[type=checkbox]:not(#sliding)' });
+      const held = attribute('<style>@keyframes nudge{0%,99%,100%{transform:none}99.5%{transform:translateX(12px)}}</style><input id=held type=checkbox style="animation:nudge 600s ease-in-out infinite">');
+      await page.setContent(`<iframe id="static" sandbox srcdoc="<label><input type=checkbox>Paid</label><input id=note>${held}${sliding}"></iframe>`);
+      const box = withinFrames(['#static'], { kind: 'custom', type: 'selector', value: 'label input' });
+      const nudged = withinFrames(['#static'], { kind: 'custom', type: 'selector', value: '#held' });
       const note = withinFrames(['#static'], { kind: 'custom', type: 'selector', value: '#note' });
       const moving = withinFrames(['#static'], { kind: 'custom', type: 'selector', value: '#sliding' });
       await expect.poll(() => handle.locate(box, operation).catch(() => [])).toHaveLength(1);
@@ -385,6 +387,10 @@ describe('nested frame locators', () => {
       await handle.perform(empty!.ref, { kind: 'fill', value: 'Net 30', sensitive: false }, operation);
       const [filled] = await handle.locate(note, operation);
       expect(filled!.value).toBe('Net 30');
+      const [still] = await handle.locate(nudged, operation);
+      await handle.perform(still!.ref, { kind: 'tap' }, operation);
+      const [tapped] = await handle.locate(nudged, operation);
+      expect(tapped!.states?.checked).toBe(true);
       const [slider] = await handle.locate(moving, operation);
       await expect(handle.perform(slider!.ref, { kind: 'tap' }, call({ signal, timeoutMs: 1_000 }))).rejects.toThrow('still moving');
       const [untouched] = await handle.locate(moving, operation);

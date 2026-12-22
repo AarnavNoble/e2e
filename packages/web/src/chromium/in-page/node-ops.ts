@@ -1275,9 +1275,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         if (typeof el.getAnimations === 'function') return el.getAnimations();
         return rawGetAnimations !== undefined ? rawGetAnimations.call(el) : [];
       };
-      const animated = (): boolean => {
+      const animated = (now = false): boolean => {
         for (let at: Element | null = element; at !== null; at = flatParent(at)) {
-          if (animationsOf(at).some((animation) => (animation.pending || animation.playState === 'running') && mayAffectGeometry(animation))) return true;
+          if (animationsOf(at).some((animation) => (animation.pending || animation.playState === 'running') && mayAffectGeometry(animation, now))) return true;
         }
         return false;
       };
@@ -1337,7 +1337,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         const hadPending = pendingAnimation();
         const rendered = await frame();
         after = read();
-        moving = changed(before, after) || (rendered && (hadPending || pendingAnimation())) || (scriptless && animated());
+        moving = changed(before, after) || (rendered && (hadPending || pendingAnimation())) || (scriptless && animated(true));
       }
       if (after === null) return { box: null, moving: false };
       return boxOf(after, moving);
@@ -1592,12 +1592,24 @@ export function activeUnder(root: Node = document): Element | null {
   return active;
 }
 
-export function mayAffectGeometry(animation: Animation): boolean {
+export function mayAffectGeometry(animation: Animation, now = false): boolean {
   try {
     const effect = animation.effect;
     if (effect === null || effect === undefined || typeof (effect as KeyframeEffect).getKeyframes !== 'function') return true;
     const keyframes = (effect as KeyframeEffect).getKeyframes();
     if (!Array.isArray(keyframes) || keyframes.length === 0) return true;
+    const progress = now ? effect.getComputedTiming().progress : 0;
+    if (progress === null || progress === undefined) return false;
+    const changesNow = (prop: string): boolean => {
+      if (progress < 0 || progress > 1) return true;
+      const frames = keyframes.filter((frame) => Object.prototype.hasOwnProperty.call(frame, prop));
+      const next = frames.findIndex((frame) => frame.computedOffset > progress);
+      const from = frames[next === -1 ? frames.length - 1 : next - 1];
+      const to = next === -1 ? undefined : frames[next];
+      if (from === undefined) return true;
+      if (to === undefined) return from.computedOffset !== 1;
+      return from[prop] !== to[prop] || from.composite !== to.composite;
+    };
     const paintOnly: Record<string, 1> = Object.assign(Object.create(null) as Record<string, 1>, {
       color: 1,
       backgroundColor: 1, 'background-color': 1,
@@ -1629,7 +1641,7 @@ export function mayAffectGeometry(animation: Animation): boolean {
       for (const prop of Object.getOwnPropertyNames(frame)) {
         if (prop === 'offset' || prop === 'computedOffset' || prop === 'easing' || prop === 'composite') continue;
         sawProp = true;
-        if (!Object.prototype.hasOwnProperty.call(paintOnly, prop)) return true;
+        if (!Object.prototype.hasOwnProperty.call(paintOnly, prop) && (!now || changesNow(prop))) return true;
       }
     }
     return !sawProp;
