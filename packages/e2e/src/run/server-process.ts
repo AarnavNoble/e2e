@@ -6,11 +6,16 @@ import { checkLog, commandArgs, DEFAULT_STARTUP_TIMEOUT_MS, returnedEnv } from '
 import { isCiMode } from '../config/project.ts';
 import type { ServerSpec } from '../config/server.ts';
 import type { ServerValue, ServiceNeeds, ServiceStartContext } from '../types/services.ts';
+import type { NoticeLevel } from './events.ts';
 import { ManagedProcess } from './managed-process.ts';
+
+type ServerStartContext = Omit<ServiceStartContext<ServiceNeeds>, 'notice'> & {
+  readonly notice: (message: string, level?: NoticeLevel) => void;
+};
 
 export async function* runServer(
   spec: ServerSpec,
-  { signal, services, projectRoot, env, notice, fail }: ServiceStartContext<ServiceNeeds>,
+  { signal, services, projectRoot, env, notice, fail }: ServerStartContext,
 ): AsyncGenerator<ServerValue, void, undefined> {
   checkLog(spec.log, 'server()', projectRoot);
   const port = spec.port ?? (await freePort(spec.host));
@@ -42,7 +47,7 @@ export async function* runServer(
     if (result !== 'reused') {
       notice(`listening at ${printableUrl(url)}`);
     } else if (typeof configured === 'function') {
-      notice(`the process at ${printableUrl(readyUrl)} didn't get the variables from its env function. Restart it with them, or give fixed ports to the services it uses`);
+      notice(`the process at ${printableUrl(readyUrl)} didn't get the variables from its env function. Restart it with them, or give fixed ports to the services it uses`, 'warning');
     }
     ready = true;
     yield { url, port };

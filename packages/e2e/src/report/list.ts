@@ -4,7 +4,7 @@ import type { SkipInfo } from '../run/records.ts';
 import type { SerializedError } from '@e2e-dev/core/lib/internal/errors';
 import { resultId } from '@e2e-dev/core/lib/internal/ids';
 import { packageVersion } from '@e2e-dev/core/lib/internal/package-version';
-import type { RunEventFact, RunEventOf, RunEventResult, SetupStep } from '../run/events.ts';
+import type { NoticeSource, RunEventFact, RunEventOf, RunEventResult, SetupStep } from '../run/events.ts';
 import type { AppLogRecord, StepRecord } from '@e2e-dev/core/lib/run/steps';
 import { cleanupErrorsOf, expectedFailureOf, failureBeforeSkip, type ArtifactRecord, type AttemptRecord, type AttemptStatus, type FailureEvidence, type ResultStatus, type SerialGroupRecord } from '../run/records.ts';
 import type { Reporter, ReporterSummary } from '../run-types.ts';
@@ -31,6 +31,7 @@ import {
   formatClock,
   formatTime,
   modelsText,
+  noticeLine,
   notSavedCount,
   padTitle,
   rule,
@@ -331,9 +332,9 @@ export class ListReporter {
         break;
       case 'notice':
         for (const running of this.inFlight.values()) {
-          if (running.step.kind !== 'prepare' || running.step.target === event.target) running.narrated = true;
+          if (narrates(event.source, running.step)) running.narrated = true;
         }
-        this.print(`${this.pc.dim('ℹ')} ${bounded(event.message)}`);
+        this.print(`${this.pc.dim('ℹ')} ${bounded(noticeLine(event))}`);
         break;
       case 'setup':
         this.setupStep(event);
@@ -1173,6 +1174,18 @@ export class ListReporter {
       if (page !== undefined) rows.push(`${padTitle(pc, '')}  ${pc.dim('trace')} ${bounded(page)}`);
       return rows;
     });
+  }
+}
+
+function narrates(source: NoticeSource, step: SetupStep): boolean {
+  switch (step.kind) {
+    case 'prepare':
+      return source.kind === 'prepare' && source.target === step.target;
+    case 'filter':
+      return source.kind === 'filter' && (source.name === undefined || source.name === step.name);
+    case 'collect':
+    case 'service':
+      return true;
   }
 }
 

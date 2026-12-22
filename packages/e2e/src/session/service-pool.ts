@@ -80,7 +80,7 @@ export class ServicePool {
           needed: mergeServices(needed),
           projectRoot: config.projectRoot,
           env,
-          notice: (message) => notice?.('service', processSecrets.redact(message)),
+          notice: (name, message, level) => notice?.('service', processSecrets.redact(`service "${name}": ${message}`), level),
           failed: (_name, cause) => {
             exited(cause);
             notice?.('service', processSecrets.redact(cause.message), 'warning');

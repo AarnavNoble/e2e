@@ -36,10 +36,10 @@ import { agentStepTable } from '../report/debug-steps.ts';
 import { writeTracePages, type TracePages } from '../report/traces.ts';
 import { builtinReporter } from '../report/builtin.ts';
 import { builtinId } from '../report/builtin-id.ts';
-import { failureLine } from '../report/format.ts';
+import { failureLine, noticeLine } from '../report/format.ts';
 import { foldLastRun } from '../report/fold.ts';
 import { writeJsonReport, writeTextReport } from '../report/write.ts';
-import { toEventAttempt, toEventResult, type CollectedTestInfo, type RunEventSink, type RunExitCode, type RunStatus, type RunEventFact, type SetupOutcome, type SetupStep } from './events.ts';
+import { toEventAttempt, toEventResult, type CollectedTestInfo, type RunEventSink, type RunExitCode, type RunStatus, type RunEventFact, type RunNotice, type SetupOutcome, type SetupStep } from './events.ts';
 import { cleanupErrorsOf, someSkippedAfterFailure, tracedResultIds, type ResultRecord, type RunError, type SerialGroupRecord } from './records.ts';
 import { runUnits, type TargetFailure } from './scheduler.ts';
 import { applyLoadWarning, ranUnstable, startSystemLoadMonitor } from './system-load.ts';
@@ -419,7 +419,7 @@ export async function listSelection(options: ListOptions, notice: (message: stri
   const first = select(collection, config, inputs.filters, runOptions.passWithNoTests !== undefined ? { passWithNoTests: runOptions.passWithNoTests } : {});
   const since = changeBase(runOptions);
   const selection =
-    since === undefined ? first : (await filterSelection(first, { config, collection, selectionFilters: inputs.filters, since, signal: new AbortController().signal, notice })).selection;
+    since === undefined ? first : (await filterSelection(first, { config, collection, selectionFilters: inputs.filters, since, signal: new AbortController().signal, notice: (event) => notice(noticeLine(event)) })).selection;
   return {
     pairs: selection.pairs.map((pair) => toListedPair(config.projectRoot, pair)),
     unmatched: collection.unmatchedPositionals,
@@ -462,7 +462,8 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   let sessionStore: SessionStore | undefined;
   const engines = new EngineResources();
   const allocations = new Map<string, TargetAllocation>();
-  const notice = (target: string, message: string): void => emit({ type: 'notice', target, message: processSecrets.redact(message) });
+  const notice = ({ source, level, message }: RunNotice): void =>
+    emit({ type: 'notice', target: 'target' in source ? source.target : source.kind, message: processSecrets.redact(message), level, source });
 
   const cli: CliOverrides = {};
   if (options.retries !== undefined) cli.retries = options.retries;
@@ -843,7 +844,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     if (!interrupted.aborted) {
       for (const skipped of collection.uncollected) {
         const why = skippedFileReason(skipped.file, options.tests, collection.includedFiles);
-        notice('collect', `skipped ${skipped.file}, ${why} and which failed to collect: ${skipped.reason}`);
+        notice({ source: { kind: 'collect' }, level: 'warning', message: `skipped ${skipped.file}, ${why} and which failed to collect: ${skipped.reason}` });
       }
     }
 
@@ -857,7 +858,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
           selectionFilters: planned.filters,
           since,
           signal: interrupted,
-          notice: (message) => notice('filter', message),
+          notice,
           step: (name, work) => setupStep({ kind: 'filter', name }, () => debug.time('filter', work), (call) => (call.outcome === 'answered' ? undefined : call.outcome)),
           timeoutMs: options.filterTimeout,
         });
@@ -867,7 +868,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
         changesReport = filtered.changes;
         sinceLastRun = filtered.sinceLastRun;
         const ranking = rankingNotice(selection, relevance);
-        if (ranking !== undefined) notice('filter', ranking);
+        if (ranking !== undefined) notice({ source: { kind: 'filter' }, level: 'info', message: ranking });
       } catch (cause) {
         if (!interrupted.aborted) recordFailure(cause, 'filter');
         return;
@@ -877,8 +878,8 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     selectedPairs = selection.pairs;
     pendingNonRun = selection.pairs.filter((pair) => pair.test.kind !== 'setup' && pair.disposition !== 'run').map(nonRunResult);
 
-    for (const message of options.tests?.notices ?? []) notice('run', message);
-    for (const message of recordingNotices(selection.perTarget, { explore: options.tests?.explore !== undefined })) notice('run', message);
+    for (const message of options.tests?.notices ?? []) notice({ source: { kind: 'run' }, level: 'info', message });
+    for (const message of recordingNotices(selection.perTarget, { explore: options.tests?.explore !== undefined })) notice({ source: { kind: 'run' }, level: 'warning', message });
 
     const workerConfigPath = options.rawConfig === undefined && options.tests === undefined ? config.configPath : undefined;
     const inProcess = workerConfigPath === undefined;
@@ -921,14 +922,20 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
           stopFailed: (cause) => recordFailure(cause, 'cleanup'),
           projectRoot: config.projectRoot,
           env,
-          notice: (message) => notice('service', message),
+          notice: (name, message, level) => notice({ source: { kind: 'service', name }, level, message }),
           failed: (service, cause) => receiveAppFailure({ targetNames: dependents(service), error: serializeError(cause) }),
         }),
       ).catch((cause: unknown) => failed(cause));
       const provisioning = debug.time('engine.provision', () =>
         provisionEngines(
           plans, runWorkers, engines, allocations,
-          { runId, projectRoot: config.projectRoot, signal, headed: options.headed ?? false, notice },
+          {
+            runId,
+            projectRoot: config.projectRoot,
+            signal,
+            headed: options.headed ?? false,
+            notice: (target, message, level = 'info') => notice({ source: { kind: 'prepare', target }, level, message }),
+          },
           emit,
         ),
       ).catch((cause: unknown) => failed(cause, 'launch'));
@@ -1078,7 +1085,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
           onProgress: (pair, targetName, progress) =>
             emit({ type: 'step', testId: pair.testId, agent: pair.agent, repeat: pair.repeat, target: targetName, progress }),
           onOutput: (output, targetName) => emit({ type: 'output', target: targetName, ...output }),
-          onNotice: (message, targetName) => notice(targetName, message),
+          onNotice: (message, target) => notice({ source: { kind: 'worker', target }, level: 'info', message }),
           onDebug: (snapshot) => debug.merge(snapshot),
           onAiTrace: (snapshot) => aiTrace?.merge(snapshot),
         },

@@ -647,7 +647,7 @@ type RunEventFact =
   | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; runner; environment; git?; ci?; shard?; targets; agents?; model?; judge?; stepping? }
   | { type: 'plan'; total; files: { file; target; tests }[] } // deprecated
   | { type: 'collected'; total; files: { file; target; tests }[]; repeatEach; tests: CollectedTestInfo[] }
-  | { type: 'notice'; target; message }
+  | { type: 'notice'; target; level: NoticeLevel; source: NoticeSource; message }
   | { type: 'output'; target?; pair?; stream: 'stdout' | 'stderr'; text }
   | { type: 'setup'; step: SetupStep; state: 'started' }
   | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'failed' | 'timed-out' }
@@ -707,8 +707,8 @@ type RunEventFact =
   `service "<name>"`. The runner no longer emits the older `app` kind.
   `outcome` is `failed` when a filter threw or returned an invalid result,
   and `timed-out` when a filter ran past 5 minutes.
-- A `notice` names what its line is about in `target`: a target, `service`,
-  `collect`, `filter` for a test filter's progress and summary, or `run`.
+- A `notice` is one line of progress or a warning from outside the tests.
+  [Notices](#notices) describes it.
 - `collected` comes once the tests are collected and selected, before any
   runs. [Collected tests](#collected-tests) describes it.
 - `plan` is deprecated: read `collected`, which follows it with the same
@@ -732,6 +732,32 @@ type RunEventFact =
   and the records it carries are shared: copy what you want to change.
 - New event types are added over time. Handle the types you know and ignore
   the rest; leave the `default` branch of a `switch` empty.
+
+### Notices
+
+`level` on a `notice` is `info` or `warning`, `source` says where the line
+came from, and `message` is the text alone. Add the name or a `warning:`
+label yourself if you print one:
+
+```ts
+onEvent(event) {
+  if (event.type !== 'notice') return;
+  const { source, level, message } = event;
+  const from = source.kind === 'service' ? `${source.name}: ` : '';
+  console.log(`${level === 'warning' ? 'warning: ' : ''}${from}${message}`);
+},
+```
+
+| `source` | Where the line came from | `target` |
+| --- | --- | --- |
+| `{ kind: 'service', name }` | A [service](/services), by its name. | `service` |
+| `{ kind: 'filter', name? }` | A [test filter](/filters). `name` is absent when the line is about the filters as a whole, such as the count of changed files. | `filter` |
+| `{ kind: 'prepare', target }` | An engine getting a target ready before the tests, such as a browser download. | the target |
+| `{ kind: 'collect' }` | A test file the run skipped because it failed to load. | `collect` |
+| `{ kind: 'worker', target }` | A worker while tests run. `message` usually starts with the worker's slot, as in `worker 1: booted`. | the target |
+| `{ kind: 'run' }` | The run itself, such as a recording it won't make. | `run` |
+
+`NoticeLevel` and `NoticeSource` are exported from `e2e`.
 
 ### Collected tests
 

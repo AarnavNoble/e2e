@@ -173,8 +173,8 @@ describe('EngineResources.provision', () => {
     const engines = new EngineResources();
     const notices: string[] = [];
     const workers = [{ device: 'A' }, { device: 'B' }, { device: 'C' }];
-    await expect(provisionResources(engines, targetPreparing(workers, []), 2, { ...scope, notice: (target, line) => notices.push(`${target}: ${line}`) })).resolves.toEqual({ workers: 2, limit: undefined, resources: workers.slice(0, 2) });
-    expect(notices).toEqual(['web: engine fake provisioned 3 resources for a demand of 2. Using the first 2']);
+    await expect(provisionResources(engines, targetPreparing(workers, []), 2, { ...scope, notice: (target, line, level) => notices.push(`${level} ${target}: ${line}`) })).resolves.toEqual({ workers: 2, limit: undefined, resources: workers.slice(0, 2) });
+    expect(notices).toEqual(['warning web: engine fake provisioned 3 resources for a demand of 2. Using the first 2']);
   });
 
   it('keeps an interrupted provision CANCELLED and names the lease its rollback could not release', async () => {

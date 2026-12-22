@@ -1024,6 +1024,7 @@ require('./server.cjs');
     });
     const first = sessionId(await shared.open({}));
     try {
+      expect(logs).toContain(`info: service: service "app": listening at http://127.0.0.1:${port}/`);
       writeFileSync(path.join(dir, 'crash'), '');
       await expect.poll(
         () => logs.find((entry) => entry.startsWith('warning: service: service "app": the server exited with code 1 after becoming ready')),

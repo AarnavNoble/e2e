@@ -790,7 +790,7 @@ describe('ManagedProcess reuseExisting', () => {
       reuseExisting: true,
       ci: true,
       suffix: 'stop that process (reuseExisting is ignored in CI)',
-      notices: ['reuseExisting is ignored in CI, starting the server'],
+      notices: ['warning: reuseExisting is ignored in CI, starting the server'],
     },
     {
       name: 'rejects an already-answering URL without reuseExisting',
@@ -808,7 +808,7 @@ describe('ManagedProcess reuseExisting', () => {
         serverApp(reuseExisting),
         dir,
         running.url,
-        { ci, notice: (message) => notices.push(message) },
+        { ci, notice: (message, level) => notices.push(`${level}: ${message}`) },
       );
       const failure = await app.start().catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(InfrastructureError);

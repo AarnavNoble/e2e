@@ -15,6 +15,7 @@ import { plural } from '../report/markdown-text.ts';
 import { leftOutTests } from '../report/left-out.ts';
 import type { TestFilter, TestFilterCandidate, TestFilterChanges, TestFilterContext } from '../run-types.ts';
 import { findChanges, validateChangedSince } from './changes.ts';
+import type { RunNotice } from './events.ts';
 import { measureSinceLastRun, unchangedSinceLastRun, type SinceLastRun } from './since-last-run.ts';
 import { staticOutputLedger } from '@e2e-dev/core/lib/run/secrecy';
 import { relevanceBand } from './units.ts';
@@ -37,7 +38,7 @@ export interface FilterSelectionOptions {
   readonly config: ResolvedRunConfig;
   readonly since: ChangeBase;
   readonly signal: AbortSignal;
-  readonly notice: (message: string) => void;
+  readonly notice: (notice: RunNotice) => void;
   readonly collection: Collection;
   readonly selectionFilters: SelectionFilters;
   readonly step?: TestFilterScope['step'] | undefined;
@@ -62,7 +63,7 @@ export interface TestFilterScope {
   readonly collectedIds: ReadonlySet<string>;
   readonly timeoutMs: number;
   readonly signal: AbortSignal;
-  readonly notice: (message: string) => void;
+  readonly notice: (notice: RunNotice) => void;
   readonly step: (name: string, work: () => Promise<FilterCall>) => Promise<FilterCall>;
 }
 
@@ -101,7 +102,7 @@ const NO_RELEVANCE: ReadonlyMap<string, number> = new Map();
 
 export const FILTER_TIMEOUT_MS = 300_000;
 
-const NO_FILTERS = 'warning: --changed-since: the config has no filters, so every test runs';
+const NO_FILTERS = '--changed-since: the config has no filters, so every test runs';
 
 const LAST_FAILED = '--last-failed: the tests the last run owes run without filters';
 
@@ -122,14 +123,14 @@ export async function filterSelection(first: Selection, options: FilterSelection
 }
 
 function keepFirst(first: Selection, notice: FilterSelectionOptions['notice'], changes: ReportChanges & { readonly skipped: string }, message = `${changes.skipped}, so no filter ran`): FilteredSelection {
-  notice(message);
+  notice({ source: { kind: 'filter' }, level: 'info', message });
   return { selection: first, records: [], changes, relevance: NO_RELEVANCE };
 }
 
 async function filterSinceRef(first: Selection, options: FilterSelectionOptions, ref: string): Promise<FilteredSelection> {
   const { config, selectionFilters, signal, notice } = options;
   if (config.filters.length === 0) {
-    if (!signal.aborted) notice(NO_FILTERS);
+    if (!signal.aborted) notice({ source: { kind: 'filter' }, level: 'warning', message: NO_FILTERS });
     return { selection: first, records: [], changes: undefined, relevance: NO_RELEVANCE };
   }
   if (selectionFilters.lastFailed !== undefined) return keepFirst(first, notice, { skipped: '--last-failed' }, LAST_FAILED);
@@ -138,7 +139,7 @@ async function filterSinceRef(first: Selection, options: FilterSelectionOptions,
   const changes = await findChanges({ cwd: onDiskPath(config.projectRoot), changedSince: ref, signal });
   const counts = { base: changes.base, files: changes.files.length };
   if (changes.files.length === 0) return keepFirst(first, notice, { ...counts, skipped: `no files changed since ${shortCommit(changes.base)}` });
-  notice(`judging ${plural(changes.files.length, 'file')} changed since ${shortCommit(changes.base)}`);
+  notice({ source: { kind: 'filter' }, level: 'info', message: `judging ${plural(changes.files.length, 'file')} changed since ${shortCommit(changes.base)}` });
   const applied = await applyTestFilters(config.filters, candidates, filterScope(options, changes));
   return decided(options, applied, counts);
 }
@@ -146,7 +147,7 @@ async function filterSinceRef(first: Selection, options: FilterSelectionOptions,
 function filterSinceLastRun(first: Selection, options: FilterSelectionOptions, measured: SinceLastRun): FilteredSelection {
   const { selectionFilters, notice } = options;
   const stands = (message: string): FilteredSelection => {
-    notice(message);
+    notice({ source: { kind: 'filter' }, level: 'info', message });
     return { selection: first, records: [], changes: undefined, relevance: NO_RELEVANCE };
   };
   if (selectionFilters.lastFailed !== undefined) return stands('--last-failed: the tests the last run owes run, whatever has passed since');
@@ -182,7 +183,7 @@ function decided(options: FilterSelectionOptions, applied: AppliedTestFilters, c
   const records = filterRecords(applied.decisions, selection);
   for (const record of records) {
     const summary = filterSummary(record);
-    if (summary !== undefined) notice(summary);
+    if (summary !== undefined) notice({ source: { kind: 'filter', name: record.name }, level: 'info', message: summary });
   }
   return { selection, records, changes, relevance: applied.relevance };
 }
@@ -232,14 +233,14 @@ export async function applyTestFilters(
   for (const filter of filters) {
     const { name } = filter;
     if (remaining.length === 0) {
-      scope.notice(`${name}: no tests left to judge`);
+      scope.notice({ source: { kind: 'filter', name }, level: 'info', message: 'no tests left to judge' });
       continue;
     }
     const input = Object.freeze([...remaining]);
     const call = await callFilter(filter, input, scope);
     for (const [id, score] of call.outcome === 'answered' ? call.result.relevance : call.relevance) relevance.set(id, Math.max(relevance.get(id) ?? 0, score));
     if (call.outcome !== 'answered') {
-      scope.notice(`warning: ${name} ${call.note}`);
+      scope.notice({ source: { kind: 'filter', name }, level: 'warning', message: call.note });
       decisions.push({ name, candidates: input.length, note: call.note, outcome: call.outcome });
       continue;
     }
@@ -267,7 +268,7 @@ async function callFilter(filter: TestFilter, input: readonly TestFilterCandidat
     configFile: scope.configFile,
     signal,
     log: (line: unknown) => {
-      if (live) scope.notice(`${name}: ${cut(redact(String(line)))}`);
+      if (live) scope.notice({ source: { kind: 'filter', name }, level: 'info', message: cut(redact(String(line))) });
     },
     redact: (text: unknown) => redactFragments(String(text)),
   });
@@ -310,7 +311,7 @@ export function filterRecords(decisions: readonly FilterDecision[], selection: S
 export function filterSummary(record: ReportFilter): string | undefined {
   if (record.outcome !== undefined) return undefined;
   const note = record.note === undefined ? '' : ` (${record.note})`;
-  return `${record.name} ${filterDecision(record.candidates, record.excluded)}${note}`;
+  return `${filterDecision(record.candidates, record.excluded)}${note}`;
 }
 
 function cut(text: string): string {

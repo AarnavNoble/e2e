@@ -649,6 +649,8 @@ describe('ListReporter', () => {
         reporter.handle({
           type: 'notice',
           target: 'web',
+          level: 'info',
+          source: { kind: 'prepare', target: 'web' },
           message: 'Downloading missing Playwright browsers (first run): chromium...',
         });
         vi.advanceTimersByTime(15_000);
@@ -936,12 +938,13 @@ describe('ListReporter', () => {
       reporter.handle({ type: 'setup', step: silent, state: 'finished', durationMs: 300, outcome });
       const jev = { kind: 'filter', name: 'jev' } as const;
       reporter.handle({ type: 'setup', step: jev, state: 'started' });
-      reporter.handle({ type: 'notice', target: 'filter', message: 'jev: asking Jev about 4 tests in tests/todos.e2e.ts' });
+      reporter.handle({ type: 'notice', target: 'filter', level: 'info', source: { kind: 'filter', name: 'jev' }, message: 'asking Jev about 4 tests in tests/todos.e2e.ts' });
       reporter.handle({ type: 'setup', step: jev, state: 'finished', durationMs: 1_200 });
       const areas = { kind: 'filter', name: 'areas' } as const;
       reporter.handle({ type: 'setup', step: areas, state: 'started' });
-      reporter.handle({ type: 'notice', target: 'filter', message: 'areas: asking the model about 3 tests' });
+      reporter.handle({ type: 'notice', target: 'filter', level: 'info', source: { kind: 'filter', name: 'areas' }, message: 'asking the model about 3 tests' });
       reporter.handle({ type: 'setup', step: areas, state: 'finished', durationMs: 302, outcome });
+      reporter.handle({ type: 'notice', target: 'filter', level: 'warning', source: { kind: 'filter', name: 'areas' }, message: 'did not finish within 5 minutes, so it leaves nothing out' });
       reporter.handle({ type: 'setup', step: { kind: 'filter', name: 'slow' }, state: 'started' });
       reporter.handle({ type: 'run-interrupted', mode: 'graceful' });
       reporter.handle(runFinished({ status: 'interrupted', exitCode: 130 }));
@@ -950,6 +953,7 @@ describe('ListReporter', () => {
         ' ✓ filter "jev" done 1.20s',
         'ℹ areas: asking the model about 3 tests',
         ' × filter "areas" timed out 302ms',
+        'ℹ warning: areas did not finish within 5 minutes, so it leaves nothing out',
         'interrupted while running filter "slow": tearing down (interrupt again to force)',
       ]);
 
@@ -957,7 +961,7 @@ describe('ListReporter', () => {
       const colored = new ListReporter({ write: (line) => chunks.push(line) }, { live: false, colors: true });
       colored.handle(runStarted());
       colored.handle({ type: 'setup', step: areas, state: 'started' });
-      colored.handle({ type: 'notice', target: 'filter', message: 'areas: asking the model about 3 tests' });
+      colored.handle({ type: 'notice', target: 'filter', level: 'info', source: { kind: 'filter', name: 'areas' }, message: 'asking the model about 3 tests' });
       colored.handle({ type: 'setup', step: areas, state: 'finished', durationMs: 302, outcome });
       expect(chunks.at(-1)).toBe(' \u001b[33m×\u001b[39m filter "areas" \u001b[33mtimed out 302ms\u001b[39m');
     });
@@ -972,7 +976,7 @@ describe('ListReporter', () => {
       reporter.handle({ type: 'setup', step: prepare, state: 'started' });
       reporter.handle({ type: 'setup', step: prepare, state: 'finished', durationMs: 2 });
       reporter.handle({ type: 'setup', step: prepare, state: 'started' });
-      reporter.handle({ type: 'notice', target: 'web', message: 'Downloading missing Playwright browsers (first run): chromium...' });
+      reporter.handle({ type: 'notice', target: 'web', level: 'info', source: { kind: 'prepare', target: 'web' }, message: 'Downloading missing Playwright browsers (first run): chromium...' });
       reporter.handle({ type: 'setup', step: prepare, state: 'finished', durationMs: 13_200 });
       reporter.handle(runFinished({ reportPath: 'r.json' }));
       expect(lines.filter((line) => line.includes('collected'))).toEqual([]);
@@ -992,17 +996,18 @@ describe('ListReporter', () => {
       const db = { kind: 'service', name: 'db', label: 'service "db"' } as const;
       reporter.handle({ type: 'setup', step: web, state: 'started' });
       reporter.handle({ type: 'setup', step: compose, state: 'started' });
-      reporter.handle({ type: 'notice', target: 'web', message: 'Downloading missing Playwright browsers (first run): chromium...' });
+      reporter.handle({ type: 'notice', target: 'web', level: 'info', source: { kind: 'prepare', target: 'web' }, message: 'Downloading missing Playwright browsers (first run): chromium...' });
       reporter.handle({ type: 'setup', step: compose, state: 'finished', durationMs: 900 });
       reporter.handle({ type: 'setup', step: android, state: 'started' });
       reporter.handle({ type: 'setup', step: db, state: 'started' });
-      reporter.handle({ type: 'notice', target: 'service', message: 'service "db": reusing the process already serving http://127.0.0.1:5432/' });
+      reporter.handle({ type: 'notice', target: 'service', level: 'info', source: { kind: 'service', name: 'db' }, message: 'reusing the process already serving http://127.0.0.1:5432/' });
       reporter.handle({ type: 'setup', step: web, state: 'finished', durationMs: 13_200 });
       reporter.handle({ type: 'setup', step: android, state: 'finished', durationMs: 4 });
       reporter.handle({ type: 'setup', step: android, state: 'started' });
       reporter.handle({ type: 'run-interrupted', mode: 'graceful' });
-      expect(lines.filter((line) => /^( ✓|interrupted)/u.test(line))).toEqual([
+      expect(lines.filter((line) => /^( ✓|ℹ service|interrupted)/u.test(line))).toEqual([
         ' ✓ service "compose" ready 900ms',
+        'ℹ service "db": reusing the process already serving http://127.0.0.1:5432/',
         ' ✓ playwright engine for target "web" prepared 13.20s',
         'interrupted while starting service "db" and preparing mobile engine for target "android": tearing down (interrupt again to force)',
       ]);
@@ -1931,6 +1936,8 @@ describe('ListReporter', () => {
       reporter.handle({
         type: 'notice',
         target: 'web',
+        level: 'info',
+        source: { kind: 'prepare', target: 'web' },
         message: 'Downloading missing Playwright browsers (first run): chromium...',
       });
       expect(lines).toContain('ℹ Downloading missing Playwright browsers (first run): chromium...');
@@ -1998,7 +2005,7 @@ describe('ListReporter', () => {
       reporter.handle(runStarted());
       reporter.handle(testStarted('t1', 'signs in', 'chromium'));
       reporter.handle({ type: 'output', target: 'chromium', pair: { testId: 't1', agent: 'default', repeat: 0 }, stream: 'stdout', text: 'one\n' });
-      reporter.handle({ type: 'notice', target: 'chromium', message: 'between' });
+      reporter.handle({ type: 'notice', target: 'chromium', level: 'info', source: { kind: 'worker', target: 'chromium' }, message: 'between' });
       reporter.handle({ type: 'output', target: 'chromium', pair: { testId: 't1', agent: 'default', repeat: 0 }, stream: 'stdout', text: 'two\n' });
       expect(lines.filter((line) => line.startsWith('stdout |'))).toHaveLength(2);
       expect(lines.at(-1)).toBe('two');
@@ -2038,7 +2045,7 @@ describe('ListReporter', () => {
         const above = lines.length;
         expect(painted(chunks.at(-1)!)).toBe(60 - 1 - above);
         expect(chunks.at(-1)!.replace(ANSI_PATTERN, '')).toMatch(/Duration {2}\d+m?s\n\n$/);
-        reporter.handle({ type: 'notice', target: 'chromium', message: 'one more line' });
+        reporter.handle({ type: 'notice', target: 'chromium', level: 'info', source: { kind: 'worker', target: 'chromium' }, message: 'one more line' });
         expect(painted(chunks.at(-1)!)).toBe(60 - 1 - above - 1);
       } finally {
         restore();
@@ -2054,7 +2061,7 @@ describe('ListReporter', () => {
         reporter.handle(plan([{ file: 'tests/case.e2e.ts', tests: 2 }]));
         reporter.handle(testStarted('t1', 'signs in', 'chromium'));
         for (let i = 0; i < 40; i += 1) {
-          reporter.handle({ type: 'notice', target: 'chromium', message: `line ${i}` });
+          reporter.handle({ type: 'notice', target: 'chromium', level: 'info', source: { kind: 'worker', target: 'chromium' }, message: `line ${i}` });
         }
         const rows = chunks.at(-1)!.split('\n').length - 1;
         expect(rows).toBeGreaterThanOrEqual(14 + 3 + 2);
@@ -2073,7 +2080,7 @@ describe('ListReporter', () => {
         reporter.handle(runStarted());
         reporter.handle(testStarted('t1', 'signs in', 'chromium'));
         const before = chunks.at(-1)!.split('\n').length - 1;
-        reporter.handle({ type: 'notice', target: 'chromium', message: 'x'.repeat(70) });
+        reporter.handle({ type: 'notice', target: 'chromium', level: 'info', source: { kind: 'worker', target: 'chromium' }, message: 'x'.repeat(70) });
         expect(lines.at(-1)).toContain('x'.repeat(70));
         expect(chunks.at(-1)!.split('\n').length - 1).toBe(before - 2);
       } finally {
@@ -2436,7 +2443,7 @@ describe('ListReporter goldens', () => {
     const reporter = plainReporter(output, true);
     const at = FROZEN_NOW.toISOString();
     reporter.handle(runStarted());
-    reporter.handle({ type: 'notice', target: 'chromium', message: 'Downloading missing Playwright browsers (first run): chromium...' });
+    reporter.handle({ type: 'notice', target: 'chromium', level: 'info', source: { kind: 'prepare', target: 'chromium' }, message: 'Downloading missing Playwright browsers (first run): chromium...' });
     snap('before the plan, no clock');
     reporter.handle({ type: 'setup', step: { kind: 'service', name: 'compose', label: 'service "compose"' }, state: 'started' });
     vi.advanceTimersByTime(900);

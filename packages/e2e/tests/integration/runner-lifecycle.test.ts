@@ -639,14 +639,14 @@ describe('soft failure then skip', () => {
       };
       const notices: string[] = [];
       const narrowed = await runProject(files, {
-        runOptions: { files: ['tests/good.e2e.ts'], onEvent: (event) => { if (event.type === 'notice' && event.target === 'collect') notices.push(event.message); } },
+        runOptions: { files: ['tests/good.e2e.ts'], onEvent: (event) => { if (event.type === 'notice' && event.source.kind === 'collect') notices.push(`${event.level}: ${event.message}`); } },
       });
       expect(narrowed.outcome.exitCode).toBe(0);
       expect(narrowed.outcome.report.run.results.map((result) => result.titlePath.at(-1))).toEqual(['runs']);
       expect(notices).toEqual([
-        expect.stringMatching(/^skipped tests\/broken\.e2e\.ts, which no positional selected and which failed to collect: Cannot find module .*not-written-yet\.ts/),
-        expect.stringMatching(/^skipped tests\/duplicate\.e2e\.ts, which no positional selected and which failed to collect: duplicate title path twice/),
-        expect.stringMatching(/^skipped tests\/invalid\.e2e\.ts, which no positional selected and which failed to collect: test body function is required$/),
+        expect.stringMatching(/^warning: skipped tests\/broken\.e2e\.ts, which no positional selected and which failed to collect: Cannot find module .*not-written-yet\.ts/),
+        expect.stringMatching(/^warning: skipped tests\/duplicate\.e2e\.ts, which no positional selected and which failed to collect: duplicate title path twice/),
+        expect.stringMatching(/^warning: skipped tests\/invalid\.e2e\.ts, which no positional selected and which failed to collect: test body function is required$/),
       ]);
       narrowed.project.cleanup();
 

@@ -91,6 +91,18 @@ export interface PausedStep {
   readonly source?: SourceLocation;
 }
 
+/** Severity of a `notice` run event. */
+export type NoticeLevel = 'info' | 'warning';
+
+/** Structured origin of a `notice` run event. */
+export type NoticeSource =
+  | { readonly kind: 'service'; readonly name: string }
+  | { readonly kind: 'filter'; readonly name?: string }
+  | { readonly kind: 'prepare'; readonly target: string }
+  | { readonly kind: 'collect' }
+  | { readonly kind: 'worker'; readonly target: string }
+  | { readonly kind: 'run' };
+
 /** One fact about the run; the emitter wraps it in the envelope. */
 export type RunEventFact =
   | {
@@ -174,15 +186,19 @@ export type RunEventFact =
        * One line of run-level progress outside any test: a first-run
        * download narrating under a `prepare` step, a service's own
        * `notice` under a `service` step, or what a worker's engine `init`
-       * reported (`<target> worker <slot>: <line>`) once the run is executing.
+       * reported (`worker <slot>: <line>`) once the run is executing.
        * `target` is the target the line is about, `service` for a
        * service, `collect` for a test file a narrowed
        * run skipped, `filter` for a test filter's progress and summary, or
        * `run` for a recording the run asked for and will not make.
+       * `source` says which service, filter, or target the line came from,
+       * and `message` is the line without that name or its `level` in front.
        */
       readonly type: 'notice';
       readonly target: string;
       readonly message: string;
+      readonly level: NoticeLevel;
+      readonly source: NoticeSource;
     }
   | {
       /**
@@ -391,6 +407,8 @@ export type RunEvent = RunEventHeader & RunEventFact;
 
 /** The fact of one event type, for a consumer that handles types one at a time. */
 export type RunEventOf<Type extends RunEventFact['type']> = Extract<RunEventFact, { type: Type }>;
+
+export type RunNotice = Pick<RunEventOf<'notice'>, 'source' | 'level' | 'message'>;
 
 /**
  * An event consumer. Must not block; a throw — or, when it returns a

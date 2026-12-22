@@ -12,7 +12,7 @@ export interface ProvisionScope {
   readonly headed: boolean;
   readonly reservedResources?: readonly string[] | undefined;
   readonly overrides?: object | undefined;
-  readonly notice: (targetName: string, line: string) => void;
+  readonly notice: (targetName: string, line: string, level?: 'info' | 'warning') => void;
 }
 
 export interface ProvisionedResources {

@@ -1425,7 +1425,7 @@ describe('video capability and plan notices', () => {
     const { outcome, project } = await runProject(files, {
       appUrl: APP_URL,
       config: engineConfig(fake.engine, config),
-      runOptions: { onEvent: (event) => { if (event.type === 'notice') notices.push(event.message); } },
+      runOptions: { onEvent: (event) => { if (event.type === 'notice') notices.push(`${event.source.kind} ${event.level}: ${event.message}`); } },
     });
     project.cleanup();
     return { outcome, notices };
@@ -1436,7 +1436,7 @@ describe('video capability and plan notices', () => {
     async () => {
       const set = await runWithNotices(createFakeEngine({ artifacts: true }), { 'tests/a.e2e.ts': PASSING_TEST }, { video: 'on' });
       expect(set.outcome.status).toBe('passed');
-      expect(set.notices).toEqual(['video records only on targets whose engine can record it; target "fake" (engine fake) records no video']);
+      expect(set.notices).toEqual(['worker info: video records only on targets whose engine can record it; target "fake" (engine fake) records no video']);
       const fallback = await runWithNotices(createFakeEngine({ artifacts: true }), { 'tests/a.e2e.ts': PASSING_TEST });
       expect(fallback.outcome.status).toBe('passed');
       expect(fallback.notices).toEqual([]);
@@ -1451,7 +1451,7 @@ describe('video capability and plan notices', () => {
       const { outcome, notices } = await runWithNotices(fake, { 'tests/a.e2e.ts': PASSING_TEST }, { video: 'on-all-retries', retries: 0 });
       expect(outcome.status).toBe('passed');
       expect(notices).toEqual([
-        "video: 'on-all-retries' records retries only, and 1 test runs with retries: 0, so no videos will be recorded for it; set retries, or video: 'on'",
+        "run warning: video: 'on-all-retries' records retries only, and 1 test runs with retries: 0, so no videos will be recorded for it; set retries, or video: 'on'",
       ]);
       expect(fake.operations.some((operation) => operation.method === 'artifacts.startVideo')).toBe(false);
     },

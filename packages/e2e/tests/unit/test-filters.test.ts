@@ -23,6 +23,7 @@ import {
   type FilterSelectionOptions,
   type TestFilterScope,
 } from '../../src/run/test-filters.ts';
+import type { RunNotice } from '../../src/run/events.ts';
 import type { E2EConfig, TestFilter, TestFilterCandidate, TestFilterContext, TestFilterResult } from '../../src/run-types.ts';
 import { invalid } from '../helpers/invalid.ts';
 import { startWith, stubEngine } from '../helpers/fake-engine.ts';
@@ -64,7 +65,7 @@ function filterOf(name: string, decide: TestFilter['filter']): TestFilter {
 }
 
 function scope(overrides: Partial<TestFilterScope> = {}) {
-  const notices: string[] = [];
+  const notices: RunNotice[] = [];
   const steps: string[] = [];
   const value: TestFilterScope = {
     projectRoot: ROOT,
@@ -74,7 +75,7 @@ function scope(overrides: Partial<TestFilterScope> = {}) {
     collectedIds: new Set(),
     timeoutMs: FILTER_TIMEOUT_MS,
     signal: new AbortController().signal,
-    notice: (message) => notices.push(message),
+    notice: (notice) => notices.push(notice),
     step: async (name, work) => {
       steps.push(name);
       return work();
@@ -137,14 +138,14 @@ describe('changeBase', () => {
 
 describe('filterSelection', () => {
   function options(col: Collection, cfg: ResolvedConfig, overrides: Partial<FilterSelectionOptions> = {}) {
-    const notices: string[] = [];
+    const notices: RunNotice[] = [];
     const value: FilterSelectionOptions = {
       config: cfg,
       collection: col,
       selectionFilters: {},
       since: { kind: 'ref', ref: 'no-such-ref' },
       signal: new AbortController().signal,
-      notice: (message) => notices.push(message),
+      notice: (notice) => notices.push(notice),
       ...overrides,
     };
     return { value, notices };
@@ -158,7 +159,7 @@ describe('filterSelection', () => {
     const kept = await filterSelection(first, value);
     expect(kept).toEqual({ selection: first, records: [], changes: undefined, relevance: new Map() });
     expect(kept.selection).toBe(first);
-    expect(notices).toEqual(['warning: --changed-since: the config has no filters, so every test runs']);
+    expect(notices).toEqual([{ source: { kind: 'filter' }, level: 'warning', message: '--changed-since: the config has no filters, so every test runs' }]);
 
     const controller = new AbortController();
     controller.abort();
@@ -176,7 +177,7 @@ describe('filterSelection', () => {
     const kept = await filterSelection(first, value);
     expect(kept).toEqual({ selection: first, records: [], changes: { skipped: '--last-failed' }, relevance: new Map() });
     expect(kept.selection).toBe(first);
-    expect(notices).toEqual(['--last-failed: the tests the last run owes run without filters']);
+    expect(notices).toEqual([{ source: { kind: 'filter' }, level: 'info', message: '--last-failed: the tests the last run owes run without filters' }]);
     expect(never).not.toHaveBeenCalled();
   });
 });
@@ -302,7 +303,7 @@ describe('applyTestFilters', () => {
     const applied = await applyTestFilters([all, filterOf('later', later)], candidates, value);
     expect(later).not.toHaveBeenCalled();
     expect(steps).toEqual(['all']);
-    expect(notices).toEqual(['later: no tests left to judge']);
+    expect(notices).toEqual([{ source: { kind: 'filter', name: 'later' }, level: 'info', message: 'no tests left to judge' }]);
     expect(applied.decisions.map((decision) => decision.name)).toEqual(['all']);
     expect(applied.excluded.size).toBe(2);
   });
@@ -362,8 +363,8 @@ describe('applyTestFilters', () => {
     expect(written).not.toContain(PASSWORD);
     expect(written).not.toContain(key);
     expect(notices).toEqual([
-      expect.stringMatching(/^areas: diffing with key <secret:[^>]+>$/),
-      'jev: the provider rejected <secret:filter.model-key>',
+      { source: { kind: 'filter', name: 'areas' }, level: 'info', message: expect.stringMatching(/^diffing with key <secret:[^>]+>$/) },
+      { source: { kind: 'filter', name: 'jev' }, level: 'info', message: 'the provider rejected <secret:filter.model-key>' },
     ]);
     expect(redactedStatic).toMatch(/^password <secret:[^>]+>$/);
     expect(redactedKey).toBe('a diff line naming sk-proj-another-key and <secret:filter.model-key>');
@@ -414,7 +415,7 @@ describe('applyTestFilters', () => {
     const cut = `Gateway failed: no key ${'😀'.repeat(1000)}…`;
     expect(applied.excluded.get(idOf(candidates, 'a'))!.reason).toBe(cut);
     expect(applied.decisions[0]!.note).toBe(cut);
-    expect(notices).toEqual([`areas: ${cut}`]);
+    expect(notices).toEqual([{ source: { kind: 'filter', name: 'areas' }, level: 'info', message: cut }]);
     expect([...applied.decisions[0]!.note!]).toHaveLength(1024);
     const exact = 'x'.repeat(1024);
     const kept = await applyTestFilters([filterOf('areas', () => ({ exclude: { [idOf(candidates, 'b')]: exact } }))], candidates, scope().scope);
@@ -437,7 +438,7 @@ describe('applyTestFilters', () => {
     await applyTestFilters([threw], candidates, value);
     for (const log of logs) log('too late');
     expect(logs).toHaveLength(2);
-    expect(notices).toEqual(['warning: jev failed, so it leaves nothing out: no diff']);
+    expect(notices).toEqual([{ source: { kind: 'filter', name: 'jev' }, level: 'warning', message: 'failed, so it leaves nothing out: no diff' }]);
   });
 
   it('ignores an id it was not given whose test is collected, since that test\'s fate is settled: a setup test, a test another flag left out, and one an earlier filter left out, which keeps that filter\'s reason', async () => {
@@ -530,7 +531,10 @@ describe('applyTestFilters', () => {
           { name: 'throws', candidates: 3, note: 'failed, so it leaves nothing out: no key', outcome: 'failed' },
           { name: 'rejects', candidates: 3, note: 'failed, so it leaves nothing out: offline', outcome: 'failed' },
         ]);
-        expect(notices).toEqual(['warning: throws failed, so it leaves nothing out: no key', 'warning: rejects failed, so it leaves nothing out: offline']);
+        expect(notices).toEqual([
+          { source: { kind: 'filter', name: 'throws' }, level: 'warning', message: 'failed, so it leaves nothing out: no key' },
+          { source: { kind: 'filter', name: 'rejects' }, level: 'warning', message: 'failed, so it leaves nothing out: offline' },
+        ]);
       });
 
       it('drops invalid or unreadable relevance on a thrown error and says so before the failure', async () => {
@@ -568,7 +572,11 @@ describe('applyTestFilters', () => {
           { name: 'bad-shape', candidates: 2, note: notes[1], outcome: 'failed' },
           { name: 'unreadable', candidates: 2, note: notes[2], outcome: 'failed' },
         ]);
-        expect(notices).toEqual([`warning: bad-score ${notes[0]}`, `warning: bad-shape ${notes[1]}`, `warning: unreadable ${notes[2]}`]);
+        expect(notices).toEqual([
+          { source: { kind: 'filter', name: 'bad-score' }, level: 'warning', message: notes[0] },
+          { source: { kind: 'filter', name: 'bad-shape' }, level: 'warning', message: notes[1] },
+          { source: { kind: 'filter', name: 'unreadable' }, level: 'warning', message: notes[2] },
+        ]);
       });
 
       it('redacts a secret in why the scores were dropped, whether a score quotes it or the error that stopped the read does', async () => {
@@ -635,7 +643,7 @@ describe('applyTestFilters', () => {
       expect(applied.decisions).toEqual([{ name: 'areas', candidates: 3, note, outcome: 'failed' }]);
       expect(applied.excluded.size).toBe(0);
       expect(applied.relevance.size).toBe(0);
-      expect(notices).toEqual([`warning: areas ${note}`]);
+      expect(notices).toEqual([{ source: { kind: 'filter', name: 'areas' }, level: 'warning', message: note }]);
       return note;
     }
     const PREFIX = 'returned an invalid result, so it leaves nothing out: ';
@@ -749,7 +757,7 @@ describe('applyTestFilters', () => {
       expect(note).toMatch(/^failed, so it leaves nothing out: git diff failed with <secret:[^>]+> x+…$/u);
       expect([...note]).toHaveLength(1024);
       expect(applied.decisions[index]).toEqual({ name, candidates: 2, note, outcome: 'failed' });
-      expect(notices[index]).toBe(`warning: ${name} ${note}`);
+      expect(notices[index]).toEqual({ source: { kind: 'filter', name }, level: 'warning', message: note });
     }
     expect(applied.decisions[2]).toEqual({ name: 'later', candidates: 2 });
     expect(later).toHaveBeenCalledWith(candidates, expect.anything());
@@ -773,7 +781,7 @@ describe('applyTestFilters', () => {
     expect(signal.reason).not.toMatchObject({ name: 'TimeoutError' });
     expect(leaveWorkBehind).toHaveBeenCalledTimes(1);
     log('still asking about a');
-    expect(notices).toEqual(['slow: asking about a']);
+    expect(notices).toEqual([{ source: { kind: 'filter', name: 'slow' }, level: 'info', message: 'asking about a' }]);
 
     leaveWorkBehind.mockClear();
     const never = vi.fn(() => ({ exclude: {} }));
@@ -812,7 +820,7 @@ describe('a filter past the deadline', () => {
       expect(later).toHaveBeenCalledWith(candidates, expect.anything());
       expect(steps).toEqual(['slow', 'later']);
       expect(ended).toEqual(['slow: timed-out', 'later: answered']);
-      expect(notices).toEqual(['warning: slow did not finish within 50ms, so it leaves nothing out']);
+      expect(notices).toEqual([{ source: { kind: 'filter', name: 'slow' }, level: 'warning', message: 'did not finish within 50ms, so it leaves nothing out' }]);
       expect(applied.decisions[0]).toEqual({ name: 'slow', candidates: 2, note: 'did not finish within 50ms, so it leaves nothing out', outcome: 'timed-out' });
       expect([...applied.excluded.keys()]).toEqual([idOf(candidates, 'a')]);
     } finally {
@@ -833,7 +841,7 @@ describe('a filter past the deadline', () => {
     const applied = await applyTestFilters([obedient], candidates, value);
     expect(applied.relevance.size).toBe(0);
     expect(applied.decisions).toEqual([{ name: 'jev', candidates: 1, note: 'did not finish within 20ms, so it leaves nothing out', outcome: 'timed-out' }]);
-    expect(notices).toEqual(['warning: jev did not finish within 20ms, so it leaves nothing out']);
+    expect(notices).toEqual([{ source: { kind: 'filter', name: 'jev' }, level: 'warning', message: 'did not finish within 20ms, so it leaves nothing out' }]);
   });
 
   it('warns and records the work it left behind at once, before the next filter is called, and leaves none behind for a filter that answers or fails', async () => {
@@ -843,15 +851,18 @@ describe('a filter past the deadline', () => {
     expect(leaveWorkBehind).not.toHaveBeenCalled();
 
     const { scope: value, notices } = scope({ timeoutMs: 10 });
-    let called: { leftBehind: number; notices: string[] } | undefined;
+    let called: { leftBehind: number; notices: RunNotice[] } | undefined;
     const refused = filterOf('refused', () => {
       called = { leftBehind: leaveWorkBehind.mock.calls.length, notices: [...notices] };
       return invalid<TestFilterResult>({ exclude: [] });
     });
     await applyTestFilters([hanging('slow').filter, refused], candidates, value);
-    const warning = 'warning: slow did not finish within 10ms, so it leaves nothing out';
+    const warning = { source: { kind: 'filter', name: 'slow' }, level: 'warning', message: 'did not finish within 10ms, so it leaves nothing out' };
     expect(called).toEqual({ leftBehind: 1, notices: [warning] });
-    expect(notices).toEqual([warning, 'warning: refused returned an invalid result, so it leaves nothing out: exclude must be a plain object of test ids to reasons, got an array']);
+    expect(notices).toEqual([
+      warning,
+      { source: { kind: 'filter', name: 'refused' }, level: 'warning', message: 'returned an invalid result, so it leaves nothing out: exclude must be a plain object of test ids to reasons, got an array' },
+    ]);
     expect(leaveWorkBehind).toHaveBeenCalledTimes(1);
   });
 });
@@ -924,7 +935,7 @@ describe('filterRecords and filterSummary', () => {
       { name: 'jev', candidates: 2, excluded: 1 },
       { name: 'boom', candidates: 1, excluded: 0, note: 'failed, so it leaves nothing out: kaboom', outcome: 'failed' },
     ]);
-    expect(summaries).toEqual(['areas kept 3 of 4 tests, left out 1 (src/todos changed)', 'jev kept 1 of 2 tests, left out 1', undefined]);
+    expect(summaries).toEqual(['kept 3 of 4 tests, left out 1 (src/todos changed)', 'kept 1 of 2 tests, left out 1', undefined]);
     expect(filterSummary({ name: 'slow', candidates: 2, excluded: 0, outcome: 'timed-out' })).toBeUndefined();
   });
 });

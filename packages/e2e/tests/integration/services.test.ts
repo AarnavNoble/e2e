@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { defineTool } from '@e2e-dev/core/lib/agent/tool';
 import { ConfigurationError, InfrastructureError, TestError } from '@e2e-dev/core/lib/internal/errors';
 import { credentials, defineService, secrets, server } from '../../src/index.ts';
-import type { AgentToolEntry, E2EConfig, RunEvent, ServerOptions, Service, ServiceNeeds } from '../../src/index.ts';
+import type { AgentToolEntry, E2EConfig, RunEvent, RunEventOf, ServerOptions, Service, ServiceNeeds } from '../../src/index.ts';
 import { createFakeEngine } from '../helpers/fake-engine.ts';
 import { installFakeLoopModel, nodeIdFor } from '../helpers/fake-loop-model.ts';
 import { freePort } from '../helpers/free-port.ts';
@@ -873,7 +873,7 @@ export default defineConfig({
     projects.push(project);
 
     let calls = 0;
-    const notices: string[] = [];
+    const notices: RunEventOf<'notice'>[] = [];
     const setups: string[] = [];
 
     try {
@@ -881,7 +881,7 @@ export default defineConfig({
         runOptions: {
           onEvent: (event: RunEvent) => {
             if (event.type === 'notice') {
-              notices.push(`${event.target}: ${event.message}`);
+              notices.push(event);
             }
             if (event.type === 'setup' && event.step.kind === 'service' && event.state === 'finished') {
               setups.push(`${event.step.name} ${event.step.label}`);
@@ -902,9 +902,11 @@ export default defineConfig({
       expect(outcome.results.map((result) => result.status)).toEqual(['passed']);
       expect(calls).toBe(1);
       expect(existsSync(path.join(project.dir, 'events.log'))).toBe(false);
-      expect(notices.filter((notice) => notice.includes("didn't get the variables from its env function"))).toHaveLength(1);
       expect(setups).toEqual(['app service "app"']);
-      expect(notices).toContain(`service: service "app": reusing the process already serving http://127.0.0.1:${port}/`);
+      expect(notices).toEqual([
+        expect.objectContaining({ target: 'service', source: { kind: 'service', name: 'app' }, level: 'info', message: `reusing the process already serving http://127.0.0.1:${port}/` }),
+        expect.objectContaining({ target: 'service', source: { kind: 'service', name: 'app' }, level: 'warning', message: expect.stringMatching(/^the process at \S+ didn't get the variables from its env function/u) }),
+      ]);
     } finally {
       listening.close();
     }
@@ -4681,7 +4683,7 @@ export default defineConfig({
     });
     projects.push(project);
     const env = { ...process.env, CI: '', NO_COLOR: '1', E2E_TELEMETRY_DISABLED: '1', SEED_USER: 'ada' };
-    const expected = `service "seed": seeded ${project.dir} for ada with token <secret:apiToken> behind <secret:basicAuth.password>`;
+    const expected = `seeded ${project.dir} for ada with token <secret:apiToken> behind <secret:basicAuth.password>`;
 
     const notices: RunEvent[] = [];
     const outcome = await runExistingWithConfigFile(project, {
@@ -4694,11 +4696,11 @@ export default defineConfig({
       },
     });
     expect(runErrors(outcome)).toEqual([]);
-    expect(notices).toContainEqual(expect.objectContaining({ type: 'notice', target: 'service', message: expected }));
+    expect(notices).toContainEqual(expect.objectContaining({ type: 'notice', target: 'service', source: { kind: 'service', name: 'seed' }, level: 'info', message: expected }));
 
     const cli = spawnSync(process.execPath, [CLI, 'run', '--target', 'local'], { cwd: project.dir, env, encoding: 'utf8', timeout: 60_000 });
     expect(cli.status).toBe(0);
-    expect(cli.stdout).toContain(expected);
+    expect(cli.stdout).toContain(`service "seed": ${expected}`);
     expect(cli.stdout + cli.stderr).not.toContain('tok-svc-7731');
     expect(cli.stdout + cli.stderr).not.toContain('pw-basic-4821');
   });

@@ -61,4 +61,4 @@ export type {
   StepVerdictStatus,
 } from '@e2e-dev/core/lib/agent/executor';
 export type { StepTurn, VisionDegradation } from '@e2e-dev/core/lib/run/steps';
-export type { CollectedTestInfo, PausedKey, PausedStep, RunEvent, RunEventOf, RunExitCode, RunStatus } from './run/events.ts';
+export type { CollectedTestInfo, NoticeLevel, NoticeSource, PausedKey, PausedStep, RunEvent, RunEventOf, RunExitCode, RunStatus } from './run/events.ts';

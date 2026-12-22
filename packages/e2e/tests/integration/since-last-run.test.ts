@@ -141,7 +141,7 @@ describe('--since-last-run', () => {
     expect(second.report.run.errors).toEqual([]);
     expect(second.outcome.exitCode).toBe(0);
     expect(executed(second.report)).toEqual([]);
-    expect(second.notices).toEqual(['since-last-run left out all 3 tests']);
+    expect(second.notices).toEqual(['left out all 3 tests']);
     expect(second.report.run.filters).toEqual([{ name: 'since-last-run', candidates: 3, excluded: 3 }]);
     expect(second.report.run.results.map((result) => result.skip)).toEqual(
       Array.from({ length: 3 }, () => ({ cause: 'filtered', filter: 'since-last-run', reason: 'no file changed since the test last passed' })),
@@ -194,7 +194,7 @@ describe('--since-last-run', () => {
     const second = await run(project);
     expect(second.outcome.exitCode).toBe(1);
     expect(executed(second.report)).toEqual(['gamma']);
-    expect(second.notices).toEqual(['since-last-run kept 1 of 3 tests, left out 2']);
+    expect(second.notices).toEqual(['kept 1 of 3 tests, left out 2']);
     expect(second.report.run.filters).toEqual([{ name: 'since-last-run', candidates: 3, excluded: 2 }]);
     assertValidReport(second.report);
 
@@ -236,7 +236,7 @@ describe('--since-last-run', () => {
     const reverted = await run(project);
     expect(executed(reverted.report)).toEqual(['gamma']);
     expect(reverted.outcome.exitCode).toBe(1);
-    expect(reverted.notices).toEqual(['since-last-run kept 1 of 3 tests, left out 2']);
+    expect(reverted.notices).toEqual(['kept 1 of 3 tests, left out 2']);
   });
 
   it('drops a deleted test from the record and settles a new one', async () => {
@@ -287,7 +287,7 @@ describe('--since-last-run', () => {
     writeFileSync(file, JSON.stringify({ ...record, settled: { ...record.settled, [gone!]: { ...record.settled[gone!]!, tree: 'a'.repeat(40) } } }));
     const second = await run(project);
     expect(executed(second.report)).toHaveLength(1);
-    expect(second.notices).toEqual(['since-last-run kept 1 of 3 tests, left out 2']);
+    expect(second.notices).toEqual(['kept 1 of 3 tests, left out 2']);
     treeOf(recordOf(project, first.report));
 
     writeFileSync(file, '{');
@@ -369,7 +369,7 @@ describe('--since-last-run', () => {
     }
     expect((await flagged(false)).outcome.exitCode).toBe(0);
     const control = await flagged(false);
-    expect(control.notices).toEqual(['since-last-run left out all 2 tests']);
+    expect(control.notices).toEqual(['left out all 2 tests']);
     expect(control.outcome.exitCode).toBe(0);
 
     expect((await flagged(true, false)).outcome.exitCode).toBe(1);
@@ -382,7 +382,7 @@ describe('--since-last-run', () => {
     const project = fixture({ ...THREE_TESTS, '.gitignore': '.e2e/\n' });
     expect(executed((await run(project)).report)).toEqual(['alpha', 'beta', 'gamma']);
     const second = await run(project);
-    expect(second.notices).toEqual(['since-last-run left out all 3 tests']);
+    expect(second.notices).toEqual(['left out all 3 tests']);
     expect(second.outcome.exitCode).toBe(0);
     edit(project, 'src/app.ts', 'export const version = 2;\n');
     const third = await run(project);
@@ -398,7 +398,7 @@ describe('--since-last-run', () => {
     runGit(project.dir, 'commit', '--quiet', '-m', 'keep the output directory');
     expect(executed((await run(project)).report)).toEqual(['alpha', 'beta', 'gamma']);
     const second = await run(project);
-    expect(second.notices).toEqual(['since-last-run left out all 3 tests']);
+    expect(second.notices).toEqual(['left out all 3 tests']);
     expect(second.outcome.exitCode).toBe(0);
   });
 
@@ -424,16 +424,16 @@ describe('--since-last-run', () => {
       for (const again of [await run(project, config), await run(project, config)]) {
         expect(again.outcome.exitCode).not.toBe(0);
         expect(executed(again.report)).toEqual(['consumer']);
-        expect(again.notices).toEqual(['since-last-run kept 1 of 2 tests, left out 1']);
+        expect(again.notices).toEqual(['kept 1 of 2 tests, left out 1']);
       }
       fault = false;
       expect((await run(project, config)).outcome.exitCode).toBe(0);
-      expect((await run(project, config)).notices).toEqual(['since-last-run left out all 2 tests']);
+      expect((await run(project, config)).notices).toEqual(['left out all 2 tests']);
       fault = true;
       expect((await run(project, config, { sinceLastRun: false })).outcome.exitCode).not.toBe(0);
       const next = await run(project, config);
       expect(next.outcome.exitCode).not.toBe(0);
-      expect(next.notices).toEqual(['since-last-run kept 1 of 2 tests, left out 1']);
+      expect(next.notices).toEqual(['kept 1 of 2 tests, left out 1']);
     } finally {
       delete marks.failNextCleanup;
     }
@@ -466,7 +466,7 @@ describe('--since-last-run', () => {
     expect(next.outcome.exitCode).not.toBe(0);
     broken = false;
     const healed = await run(project, config);
-    expect(healed.notices).toEqual(['since-last-run kept 1 of 3 tests, left out 2']);
+    expect(healed.notices).toEqual(['kept 1 of 3 tests, left out 2']);
     expect(healed.outcome.exitCode).toBe(0);
   });
 
@@ -488,7 +488,7 @@ describe('--since-last-run', () => {
     const repaired = await run(project);
     expect(executed(repaired.report)).toEqual(['alpha', 'beta', 'gamma']);
     expect(repaired.outcome.exitCode).toBe(0);
-    expect((await run(project)).notices).toEqual(['since-last-run left out all 3 tests']);
+    expect((await run(project)).notices).toEqual(['left out all 3 tests']);
 
     block();
     expect(errorCodes(await run(project, {}, { sinceLastRun: false }))).toContain('REPORT_WRITE_FAILED');
@@ -523,7 +523,7 @@ describe('--since-last-run', () => {
     expect(Object.keys(recordOf(project, first.report))).toEqual(['alpha', 'beta', 'gamma']);
     const second = await run(project);
     expect(executed(second.report)).toEqual([]);
-    expect(second.notices).toEqual(['since-last-run left out all 3 tests']);
+    expect(second.notices).toEqual(['left out all 3 tests']);
   });
 
   it('runs every test under another config that shares the output, and starts a record of its own', async () => {
@@ -581,7 +581,7 @@ describe('--since-last-run', () => {
 
     const second = cli(project, ['run', '--since-last-run', '--reporter', 'list']);
     expect(second.exitCode).toBe(0);
-    expect(second.output).toContain('since-last-run left out all 3 tests');
+    expect(second.output).toContain('since-last-run: left out all 3 tests');
 
     edit(project, 'src/app.ts', 'export const version = 2;\n');
     const listed = cli(project, ['list', '--since-last-run']);

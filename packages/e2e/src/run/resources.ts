@@ -24,7 +24,7 @@ export async function provisionResources(engines: EngineResources, target: Resol
     throw invalid(errorMessage(cause));
   }
   if (resources.length > demand) {
-    scope.notice(target.name, `engine ${engine.name} provisioned ${resources.length} resources for a demand of ${demand}. Using the first ${demand}`);
+    scope.notice(target.name, `engine ${engine.name} provisioned ${resources.length} resources for a demand of ${demand}. Using the first ${demand}`, 'warning');
   }
   const workers = Math.min(demand, resources.length);
   return { workers, limit, resources: resources.slice(0, workers) };

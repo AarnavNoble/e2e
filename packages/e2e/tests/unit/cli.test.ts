@@ -582,7 +582,7 @@ describe('e2e list', () => {
     const left = listed({ file: 'tests/a.e2e.ts', title: 'refunds', titlePath: ['refunds'], tags: [], target: 'web', disposition: 'filtered', reason: 'the diff misses billing', filter: 'areas' });
     listMock.mockImplementation(async (_options: ListOptions, notice: (message: string) => void) => {
       notice('areas: reading the diff\u001b[2J');
-      notice('areas kept 1 of 2 tests, left out 1 (src/auth changed)');
+      notice('areas: kept 1 of 2 tests, left out 1 (src/auth changed)');
       return { pairs: [pairs[0]!, left, pairs[3]!] };
     });
     await invoke('list', '--reporter', 'json');
@@ -591,7 +591,7 @@ describe('e2e list', () => {
     expect(json.pairs).toEqual(JSON.parse(JSON.stringify([pairs[0], left])));
     const raw = stderrSpy.mock.calls.map((call: readonly unknown[]) => String(call[0])).join('');
     expect(raw).not.toContain('\u001b');
-    expect(written(stderrSpy)).toBe(['areas: reading the diff', 'areas kept 1 of 2 tests, left out 1 (src/auth changed)', ''].join('\n'));
+    expect(written(stderrSpy)).toBe(['areas: reading the diff', 'areas: kept 1 of 2 tests, left out 1 (src/auth changed)', ''].join('\n'));
 
     stdoutSpy.mockClear();
     await invoke('list');

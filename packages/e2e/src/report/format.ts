@@ -3,6 +3,7 @@ import picocolors from 'picocolors';
 import type { CacheWrite } from '@e2e-dev/core/lib/cache/context';
 import { recordedText, sanitizeText, truncateUtf8 } from '@e2e-dev/core/lib/internal/errors';
 import { redactError } from '@e2e-dev/core/lib/run/secrecy';
+import type { RunNotice } from '../run/events.ts';
 import type { ResultStatus } from '../run/records.ts';
 import type { StepModelInfo, StepRecord } from '@e2e-dev/core/lib/run/steps';
 
@@ -22,6 +23,21 @@ const TITLE_WIDTH = 11;
 
 export function bounded(text: string): string {
   return truncateUtf8(sanitizeText(text), MAX_FIELD_BYTES).replaceAll('\t', ' ');
+}
+
+export function noticeLine({ source, level, message }: RunNotice): string {
+  switch (source.kind) {
+    case 'service':
+      return `service "${source.name}": ${message}`;
+    case 'filter':
+      if (level === 'warning') return `warning: ${source.name === undefined ? '' : `${source.name} `}${message}`;
+      return source.name === undefined ? message : `${source.name}: ${message}`;
+    case 'prepare':
+    case 'collect':
+    case 'worker':
+    case 'run':
+      return message;
+  }
 }
 
 export function failureLine(error: { readonly code: string; readonly message: string }): string {

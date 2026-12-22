@@ -32,6 +32,8 @@ import {
   type KeyModifier,
   type Locator,
   type ModelInstance,
+  type NoticeLevel,
+  type NoticeSource,
   type PointDragResult,
   type PointHit,
   type PointTapResult,
@@ -627,6 +629,18 @@ finishedRun.report.run.systemLoad?.workers satisfies number | undefined;
 finishedRun.report.run.systemLoad?.peakCgroupThrottledPercent satisfies number | undefined;
 finishedRun.report.run.systemLoad?.warning satisfies string | undefined;
 finishedRun.report.run.merge?.shards[0]?.systemLoad?.warning satisfies string | undefined;
+declare const runNotice: RunEventOf<'notice'>;
+runNotice.target satisfies string;
+runNotice.message satisfies string;
+runNotice.level satisfies NoticeLevel;
+runNotice.source satisfies NoticeSource;
+if (runNotice.source.kind === 'service') runNotice.source.name satisfies string;
+if (runNotice.source.kind === 'filter') runNotice.source.name satisfies string | undefined;
+if (runNotice.source.kind === 'prepare' || runNotice.source.kind === 'worker') runNotice.source.target satisfies string;
+// @ts-expect-error a notice is info or a warning, never an error
+'error' satisfies NoticeLevel;
+// @ts-expect-error a service notice names its service
+({ kind: 'service' }) satisfies NoticeSource;
 declare const runFinished: RunEventOf<'run-finished'>;
 runFinished.systemLoad satisfies Report['run']['systemLoad'];
 // @ts-expect-error a load reading is a number, never a label

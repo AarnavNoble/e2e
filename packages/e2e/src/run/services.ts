@@ -4,6 +4,7 @@ import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
 import { holdSecretRegistry, type SecretRegistry } from '@e2e-dev/core/lib/secrets';
 import type { ResolvedRunConfig, ResolvedService } from '../config/resolve-run.ts';
 import { DEFAULT_SHUTDOWN_TIMEOUT_MS, DEFAULT_STARTUP_TIMEOUT_MS } from '../config/command.ts';
+import type { NoticeLevel } from './events.ts';
 
 const ABORTED = Symbol('aborted');
 
@@ -46,7 +47,7 @@ type ServiceStartOptions = {
   stopFailed(cause: unknown): void;
   readonly projectRoot: string;
   readonly env: NodeJS.ProcessEnv;
-  readonly notice?: ((message: string) => void) | undefined;
+  readonly notice?: ((name: string, message: string, level: NoticeLevel) => void) | undefined;
   readonly failed?: ((name: string, cause: E2EError) => void) | undefined;
   readonly registry?: SecretRegistry | undefined;
   readonly needed?: ServiceView | undefined;
@@ -311,7 +312,7 @@ async function startService(
     services: needed,
     projectRoot,
     env,
-    notice: (message: string) => notice?.(`service "${name}": ${message}`),
+    notice: (message: unknown, level?: NoticeLevel) => notice?.(name, String(message), level === 'warning' ? 'warning' : 'info'),
     fail: (cause: unknown) => {
       if (entry?.live !== true) return;
       entry.live = false;

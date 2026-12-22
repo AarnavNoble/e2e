@@ -1078,7 +1078,7 @@ describe('explore from e2e/runner', () => {
 
     expect(outcome.exitCode).toBe(0);
     const notice = events.find((event) => event.type === 'notice' && event.target === 'run');
-    expect(notice).toMatchObject({ message: 'exploring target "web"; pass --target to explore another' });
+    expect(notice).toMatchObject({ source: { kind: 'run' }, level: 'info', message: 'exploring target "web"; pass --target to explore another' });
     expect(events.findIndex((event) => event.type === 'run-started')).toBeLessThan(events.indexOf(notice!));
     expect(outcome.reportPath).toBe(path.join(project.dir, '.e2e', 'report.json'));
     expect(outcome.report.run.results.map((result) => result.targetId)).toEqual(['web']);

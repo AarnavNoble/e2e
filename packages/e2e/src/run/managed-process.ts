@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { DEFAULT_SHUTDOWN_TIMEOUT_MS, DEFAULT_STARTUP_TIMEOUT_MS, type SpawnedCommand } from '../config/command.ts';
+import type { NoticeLevel } from './events.ts';
 import { InfrastructureError } from '@e2e-dev/core/lib/internal/errors';
 import { SecretLedger, StreamRedactor, type SecretList } from '@e2e-dev/core/lib/internal/redact';
 import { sleep } from '@e2e-dev/core/lib/internal/time';
@@ -103,7 +104,7 @@ async function answers(url: string, timeoutMs: number, signal?: AbortSignal): Pr
 interface ManagedProcessHooks {
   readonly ci?: boolean;
   readonly env?: NodeJS.ProcessEnv;
-  readonly notice?: ((message: string) => void) | undefined;
+  readonly notice?: ((message: string, level?: NoticeLevel) => void) | undefined;
   readonly unexpectedExit?: (cause: InfrastructureError) => void;
 }
 
@@ -130,7 +131,7 @@ export class ManagedProcess {
     const deadline = Date.now() + startupTimeout;
     const reuse = this.command.reuseExisting === true && this.hooks.ci !== true;
     if (this.command.reuseExisting === true && !reuse) {
-      this.hooks.notice?.('reuseExisting is ignored in CI, starting the server');
+      this.hooks.notice?.('reuseExisting is ignored in CI, starting the server', 'warning');
     }
     if (await answers(readyUrl, Math.min(READY_PROBE_TIMEOUT_MS, startupTimeout), signal)) {
       if (reuse) {
