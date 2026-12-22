@@ -145,8 +145,10 @@ test('reads a form control adopted from another frame as before', async ({ conte
     moved.type = 'number';
     moved.setAttribute('aria-label', 'Moved number');
     moved.setAttribute('aria-valuetext', 'Unset');
+    Object.assign(window, { adopted: moved });
     document.body.append(moved);
   });
+  expect(await screen.evaluate(() => [...document.querySelectorAll('[aria-label="Moved number"]')].map((el) => el instanceof HTMLElement))).toEqual([false]);
   expect(await screen.getByLabel('Moved number', { exact: true }).inputValue()).toBe('');
 });
 
@@ -159,8 +161,10 @@ test('clamps a progress adopted from another frame', async ({ context, screen })
     moved.setAttribute('aria-label', 'Moved');
     moved.setAttribute('value', '20');
     moved.setAttribute('max', '10');
+    Object.assign(window, { adopted: moved });
     document.body.append(moved);
   });
+  expect(await screen.evaluate(() => [...document.querySelectorAll('[aria-label="Moved"]')].map((el) => el instanceof HTMLElement))).toEqual([false]);
   await expect(screen.getByRole('progressbar', { name: 'Moved' })).toHaveValue('10');
 });
 `;

@@ -3226,9 +3226,11 @@ describe('CdpPage regressions on real Chromium', () => {
         const source = document.querySelector('iframe').contentDocument;
         source.body.innerHTML = '<input id="driver" value="Sam"><div id="editor" contenteditable>Sam</div><label id="name">Name <input id="inner"></label><div id="shell"></div>';
         source.querySelector('#shell').attachShadow({ mode: 'open' }).innerHTML = '<input id="deep" value="Sam">';
+        window.adopted = [...source.querySelectorAll('body *'), source.querySelector('#shell').shadowRoot, source.querySelector('#shell').shadowRoot.firstChild];
         document.querySelector('form').append(source.querySelector('#driver'), source.querySelector('#name'), source.querySelector('#shell'));
         document.querySelector('#host').prepend(source.querySelector('#editor'));
       })()`);
+      expect(await own.evaluateMainWorld(own.mainFrame, `[...document.querySelectorAll('form *, #editor')].filter((node) => node instanceof Node).map((node) => node.id || node.nodeName)`)).toEqual([]);
       const driver = (await onlyNode(own, '#driver')).ref;
       const driverValue = () => own.evaluateMainWorld(own.mainFrame, `document.querySelector('#driver').value`);
       await performOnNode(own, registry, driver, { kind: 'fill', value: 'Jean', sensitive: false }, call());
@@ -3260,8 +3262,10 @@ describe('CdpPage regressions on real Chromium', () => {
         document.body.innerHTML = '<style>.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}</style><iframe hidden></iframe>';
         const source = document.querySelector('iframe').contentDocument;
         source.body.innerHTML = '<select id="plan"><option>Basic</option><option>Plus</option></select><input type="checkbox" id="wrap"><input type="radio" id="pick" checked><label><input type="checkbox" id="nl" class="sr-only"> Newsletter</label>';
+        window.adopted = [...source.querySelectorAll('body *')];
         document.body.append(...source.body.children);
       })()`);
+      expect(await own.evaluateMainWorld(own.mainFrame, `[...document.querySelectorAll('#plan, #plan *, #wrap, #pick, label, #nl')].filter((el) => el instanceof HTMLElement).map((el) => el.id || el.localName)`)).toEqual([]);
       await performOnNode(own, registry, (await onlyNode(own, '#plan')).ref, { kind: 'selectOption', value: 'Plus' }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#plan').value`)).toBe('Plus');
       const wrap = (await onlyNode(own, '#wrap')).ref;

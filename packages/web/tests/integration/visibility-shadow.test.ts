@@ -288,7 +288,12 @@ describe('visibility across shadow boundaries, in the flat tree', () => {
     const other = await context.newPage();
     await other.setContent('<iframe srcdoc="<details><summary>Adopted</summary><button id=adopted>Adopted</button></details>"></iframe>');
     await other.waitForFunction(() => document.querySelector('iframe')?.contentDocument?.querySelector('details') != null);
-    await other.evaluate(() => document.body.append(document.querySelector('iframe')!.contentDocument!.querySelector('details')!));
+    await other.evaluate(() => {
+      const source = document.querySelector('iframe')!.contentDocument!;
+      Object.assign(window, { adopted: [...source.querySelectorAll('details, details *')] });
+      document.body.append(source.querySelector('details')!);
+    });
+    expect(await other.locator('details, details *').evaluateAll((els) => els.filter((el) => el instanceof HTMLElement).map((el) => el.localName))).toEqual([]);
     expect(await hiddenOf(other, '#adopted')).toEqual({ reader: true, playwright: true });
     await other.evaluate(() => document.querySelector('details')!.setAttribute('open', ''));
     expect(await hiddenOf(other, '#adopted')).toEqual({ reader: false, playwright: false });
