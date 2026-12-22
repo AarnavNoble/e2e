@@ -55,6 +55,10 @@ export class ChromiumWorker implements EngineRuntime<WebExtension, WebLaunchOpti
     this.leases = settings.provider === undefined ? undefined : new WorkerLeases(settings.provider, options.resource, (line) => options.onEvent({ type: 'notice', message: line }));
   }
 
+  get remote(): boolean {
+    return this.settings.connect !== undefined || this.settings.provider !== undefined;
+  }
+
   static async start(settings: WebSettings, options: EngineStartOptions<unknown>, app: ResolvedWebApp): Promise<ChromiumWorker> {
     const worker = new ChromiumWorker(settings, options, app);
     const settled = await Promise.allSettled([

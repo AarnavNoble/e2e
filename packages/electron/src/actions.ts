@@ -47,12 +47,15 @@ const MAX_DRAG_SHARE = 0.65;
 
 const NEW_DOCUMENT_MS = 1_000;
 
+const TOUCH_TIMES_CHROMIUM = 151;
+
 export interface ActionContext {
   readonly devtools: DevTools;
   readonly windows: Windows;
   readonly projectRoot: string;
   readonly screen: string | undefined;
   readonly touchscreen: boolean;
+  readonly chromiumMajor: number | undefined;
 }
 
 interface Step extends WaitTarget {
@@ -66,7 +69,7 @@ type ActionOf<K extends LocatorAction['kind']> = Extract<LocatorAction, { readon
 
 type SwipePath = { readonly from: ViewportPoint; readonly to: ViewportPoint };
 
-type Touch = (at: ViewportPoint, held?: (going: () => void) => Promise<void>) => Promise<void>;
+type Touch = (at: ViewportPoint, held?: (going: () => void) => Promise<void>, startAt?: number) => Promise<void>;
 
 interface Size {
   readonly width: number;
@@ -131,23 +134,23 @@ export async function performAtPoint(context: ActionContext, window: AppWindow, 
       return touch ? touchLongPress(budget, window, () => Promise.resolve(at), action.durationMs) : longPress(budget, window, at, action.durationMs);
     case 'dragTo':
       if (!touch) return drag(budget, window, at, () => Promise.resolve(whole(action.target)));
-      await touchDrag(budget, window, { from: at, to: whole(action.target) }, { holdMs: DRAG_HOLD_MS });
+      await touchDrag(context, budget, window, { from: at, to: whole(action.target) }, { holdMs: DRAG_HOLD_MS });
       return;
     case 'swipeTo': {
       const to = whole(action.target);
       if (!touch) return drag(budget, window, at, () => Promise.resolve(to), action.durationMs ?? SWIPE_TO_MS);
       if (Math.hypot(to.x - at.x, to.y - at.y) < MIN_TOUCH_SWIPE_PX / (await zoomOf(window))) throw notActionable('the requested touch swipe path is too short for Chromium to read as a pan');
-      await touchDrag(budget, window, { from: at, to }, { durationMs: action.durationMs ?? SWIPE_TO_MS });
+      await touchDrag(context, budget, window, { from: at, to }, { durationMs: action.durationMs ?? SWIPE_TO_MS });
       return;
     }
     case 'swipe':
-      if (touch) return touchSwipeWindow(budget, window, action, at);
+      if (touch) return touchSwipeWindow(context, budget, window, action, at);
       return swipe(budget, window, at, await window.page.evaluate(viewportSize), action);
   }
 }
 
 export async function swipeWindow(context: ActionContext, window: AppWindow, action: ActionOf<'swipe'>, budget: Budget): Promise<void> {
-  if (context.touchscreen) return touchSwipeWindow(budget, window, action);
+  if (context.touchscreen) return touchSwipeWindow(context, budget, window, action);
   const size = await window.page.evaluate(viewportSize);
   await swipe(budget, window, whole({ x: size.width / 2, y: size.height / 2 }), size, action);
 }
@@ -504,7 +507,7 @@ async function touchDragTo(step: Step, target: number): Promise<void> {
   });
   if (route === undefined) throw notActionable(`the element cannot take the drag: ${reason ?? 'it never became actionable'}`);
   const before = route.to;
-  await touchDrag(step.budget, window, route, {
+  await touchDrag(step.context, step.budget, window, route, {
     holdMs: DRAG_HOLD_MS,
     target: () =>
       dropPoint().catch((cause: unknown) => {
@@ -574,7 +577,7 @@ async function touchSwipeNode(step: Step, action: ActionOf<'swipe'>): Promise<vo
   });
   if (split === undefined) throw notActionable(`the element cannot take the swipe: ${reason ?? 'it never became actionable'}`);
   const { drags } = split;
-  await touchSwipe(step.budget, window, split.route, drags, action.durationMs, panStart(zoom), async () => {
+  await touchSwipe(step.context, step.budget, window, split.route, drags, action.durationMs, panStart(zoom), async () => {
     try {
       const box = await contentBox(step);
       const shown = await devtools.visibleBox(window.page, backendNodeId);
@@ -730,7 +733,7 @@ async function touchGesture(
   let releaseModifiers: () => Promise<void> = () => Promise.resolve();
   let inTouch = false;
   let gestureStopped = false;
-  const touch: Touch = async (at, held) => {
+  const touch: Touch = async (at, held, startAt) => {
     budget.check();
     if (gestureStopped) throw cut();
     if (page.isClosed()) {
@@ -768,7 +771,7 @@ async function touchGesture(
     const disarm = stopBeforeEnd(budget, stop);
     try {
       await budget.send(() => {
-        const sent = page.touchscreen.start(at.x, at.y);
+        const sent = page.touchscreen.start(at.x, at.y, startAt);
         started = page.touchscreen.started;
         return sent;
       });
@@ -847,6 +850,7 @@ async function touchLongPress(budget: Budget, window: AppWindow, point: () => Pr
 }
 
 async function touchDrag(
+  context: ActionContext,
   budget: Budget,
   window: AppWindow,
   route: SwipePath,
@@ -856,16 +860,17 @@ async function touchDrag(
   const { from } = route;
   const { holdMs, durationMs, pan, waitFrame = true, generation, target } = options;
   const steps = durationMs === undefined ? TOUCH_STEPS : Math.max(2, Math.round(durationMs / FRAME_MS));
+  const clock = (context.chromiumMajor ?? 0) >= TOUCH_TIMES_CHROMIUM ? Date.now() - performance.now() : undefined;
   return await touchGesture(budget, window, [], (touch) =>
     touch(from, async (going) => {
-      const move = (point: ViewportPoint): Promise<void> => {
+      const move = (point: ViewportPoint, at?: number): Promise<void> => {
         going();
-        return budget.send(() => touchscreen.move(point.x, point.y));
+        return budget.send(() => touchscreen.move(point.x, point.y, at));
       };
       const replies: Promise<void>[] = [];
       let failed: { readonly cause: unknown } | undefined;
-      const send = (point: ViewportPoint): void => {
-        const reply = move(point);
+      const send = (point: ViewportPoint, at?: number): void => {
+        const reply = move(point, at);
         reply.catch((cause: unknown) => {
           failed ??= { cause };
         });
@@ -880,7 +885,7 @@ async function touchDrag(
       const moves = panned === undefined ? between(from, steps) : [panned, ...between(panned, steps - 1)];
       if (durationMs === undefined) {
         const last = moves.pop();
-        moves.forEach(send);
+        moves.forEach((point) => send(point));
         await Promise.all(replies);
         await holdFinger(budget, TOUCH_REST_MS);
         if (last !== undefined) await move(last);
@@ -888,13 +893,14 @@ async function touchDrag(
       } else {
         const started = performance.now();
         for (const [index, point] of [...moves, to].entries()) {
-          await holdFinger(budget, Math.max(0, started + (durationMs * (index + 1)) / steps - performance.now()));
+          const due = started + (durationMs * (index + 1)) / steps;
+          await holdFinger(budget, Math.max(0, due - performance.now()));
           if (failed !== undefined) throw failed.cause;
-          send(point);
+          send(point, clock === undefined ? undefined : clock + due);
         }
         await Promise.all(replies);
       }
-    }),
+    }, durationMs === undefined || clock === undefined ? undefined : clock + performance.now()),
     { waitFrame, ...(generation === undefined ? {} : { generation }) },
   );
 }
@@ -929,7 +935,7 @@ function touchSwipeDrags(planned: SwipePath, total: number, drags: number, zoom:
   return route === undefined ? undefined : { route, drags: more };
 }
 
-async function touchSwipeWindow(budget: Budget, window: AppWindow, action: SwipeAction, at?: ViewportPoint): Promise<void> {
+async function touchSwipeWindow(context: ActionContext, budget: Budget, window: AppWindow, action: SwipeAction, at?: ViewportPoint): Promise<void> {
   const { page } = window;
   const viewport = await page.evaluate(viewportSize);
   const anchor = at ?? whole({ x: viewport.width / 2, y: viewport.height / 2 });
@@ -944,7 +950,7 @@ async function touchSwipeWindow(budget: Budget, window: AppWindow, action: Swipe
   if (split === undefined) throw notActionable(`there is no room on screen to swipe ${action.direction} from there`);
   const { drags } = split;
   const pageOnly = !target.hasContainer && !target.inFrame;
-  await touchSwipe(budget, window, split.route, drags, action.durationMs, panStart(zoom), async (last) => {
+  await touchSwipe(context, budget, window, split.route, drags, action.durationMs, panStart(zoom), async (last) => {
     if (at !== undefined) return last;
     const again = await page.evaluate(scrollTarget, action.direction, anchor, last.from, pageOnly, target.blocked);
     if (target.hasContainer && !again.hasContainer) return undefined;
@@ -953,7 +959,7 @@ async function touchSwipeWindow(budget: Budget, window: AppWindow, action: Swipe
   });
 }
 
-async function touchSwipe(budget: Budget, window: AppWindow, route: SwipePath, drags: number, durationMs: number, pan: number, next: (last: SwipePath) => Promise<SwipePath | undefined>): Promise<void> {
+async function touchSwipe(context: ActionContext, budget: Budget, window: AppWindow, route: SwipePath, drags: number, durationMs: number, pan: number, next: (last: SwipePath) => Promise<SwipePath | undefined>): Promise<void> {
   const { page } = window;
   const generation = page.generation;
   const needed = drags * durationMs;
@@ -1014,7 +1020,7 @@ async function touchSwipe(budget: Budget, window: AppWindow, route: SwipePath, d
       }
     }
 
-    if (!(await touchDrag(budget, window, current, { durationMs, pan, waitFrame: false, ...(sent > 0 ? { generation } : {}) }))) {
+    if (!(await touchDrag(context, budget, window, current, { durationMs, pan, waitFrame: false, ...(sent > 0 ? { generation } : {}) }))) {
       await waitForDocumentOrEnd();
       if (await finished(sent)) return;
       throw new EngineError('ACTION_MAY_HAVE_COMMITTED', `the swipe sent ${sent} of its ${drags} drags, and its window closed before the next`, { retryable: false });

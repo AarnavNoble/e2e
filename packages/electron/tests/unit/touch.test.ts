@@ -18,6 +18,7 @@ type Sent = {
   readonly type?: string;
   readonly key?: string;
   readonly modifiers?: number;
+  readonly timestamp?: number;
   readonly touchPoints?: readonly { readonly x: number; readonly y: number }[];
 };
 
@@ -153,8 +154,8 @@ function call(timeoutMs = 5_000, signal = new AbortController().signal): EngineC
   return { signal, timeoutMs, origin: 'test' };
 }
 
-function context(touchscreen: boolean, devtools?: DevTools): ActionContext {
-  return { touchscreen, devtools } as ActionContext;
+function context(touchscreen: boolean, devtools?: DevTools, chromiumMajor?: number): ActionContext {
+  return { touchscreen, devtools, chromiumMajor } as ActionContext;
 }
 
 function nodeOps(hit: (x: number, y: number) => { readonly ok: boolean; readonly reason?: string }, shown: (backendNodeId: number) => Box | null, onCentre = () => undefined): DevTools {
@@ -536,6 +537,19 @@ describe('a touchscreen', () => {
     expect(touches[0]?.touchPoints).toEqual([{ x: 100, y: 150 }]);
     expect(touches.at(-2)?.touchPoints).toEqual([{ x: 100, y: 50 }]);
     expect(time(touches.at(-2)) - time(touches[0])).toBeGreaterThanOrEqual(50);
+  });
+
+  it('sends touch times with a timed swipe only from Chromium 151, as older versions read them against a stale clock', async () => {
+    const timesOn = async (chromiumMajor?: number): Promise<boolean[]> => {
+      const { window, sent } = windowOf();
+      const action = { kind: 'swipeTo', target: { x: 100, y: 50 }, durationMs: 64 } as const;
+      await withBudget(call(), 'swipeTo', (budget) => performAtPoint(context(true, undefined, chromiumMajor), window, { x: 100, y: 150 }, action, budget));
+      return [...new Set(touchesOf(sent).map((event) => event.timestamp !== undefined))];
+    };
+
+    expect(await timesOn(151)).toEqual([true]);
+    expect(await timesOn(150)).toEqual([false]);
+    expect(await timesOn()).toEqual([false]);
   });
 
   it('refuses a touch swipe between two points too close for a pan before the finger goes down', async () => {

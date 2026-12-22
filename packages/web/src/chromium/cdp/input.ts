@@ -508,29 +508,35 @@ export class Mouse {
   }
 }
 
+const LIFT_MS = 1;
+
 export class Touchscreen {
   private active: symbol | undefined;
+  private lastAt: number | undefined;
 
   constructor(
     private readonly session: Session,
     private readonly keyboard: Keyboard,
     private readonly mouse: Mouse,
+    private readonly remote: boolean,
   ) {}
 
-  async start(x: number, y: number, id: symbol): Promise<void> {
+  async start(x: number, y: number, id: symbol, at?: number): Promise<void> {
     this.active = id;
+    this.lastAt = at;
     this.mouse.clearPlaced();
-    await this.send('touchStart', [{ x, y }]);
+    await this.send('touchStart', [{ x, y }], at);
   }
 
-  async move(x: number, y: number, id: symbol): Promise<void> {
+  async move(x: number, y: number, id: symbol, at?: number): Promise<void> {
     if (this.active !== id) return;
-    await this.send('touchMove', [{ x, y }]);
+    this.lastAt = at;
+    await this.send('touchMove', [{ x, y }], at);
   }
 
   async end(id: symbol): Promise<void> {
     if (this.active !== id) return;
-    await this.send('touchEnd', []);
+    await this.send('touchEnd', [], this.lastAt === undefined ? undefined : this.lastAt + LIFT_MS);
     if (this.active === id) this.active = undefined;
   }
 
@@ -540,7 +546,12 @@ export class Touchscreen {
     await this.send('touchCancel', []);
   }
 
-  private async send(type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', touchPoints: Protocol.Input.TouchPoint[]): Promise<void> {
-    await this.session.send('Input.dispatchTouchEvent', { type, touchPoints, modifiers: this.keyboard.mask() });
+  private async send(type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', touchPoints: Protocol.Input.TouchPoint[], at?: number): Promise<void> {
+    await this.session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints,
+      modifiers: this.keyboard.mask(),
+      ...(at === undefined || this.remote ? {} : { timestamp: at / 1_000 }),
+    });
   }
 }

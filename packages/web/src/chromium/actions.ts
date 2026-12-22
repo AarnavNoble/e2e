@@ -59,7 +59,7 @@ type ActionOf<K extends LocatorAction['kind']> = Extract<LocatorAction, { readon
 
 type SwipePath = { readonly from: ViewportPoint; readonly to: ViewportPoint };
 
-type Touch = (at: ViewportPoint, held?: (move: (to: ViewportPoint) => Promise<void>) => Promise<void>) => Promise<void>;
+type Touch = (at: ViewportPoint, held?: (move: (to: ViewportPoint, at?: number) => Promise<void>) => Promise<void>, startAt?: number) => Promise<void>;
 
 interface Step extends NodeTarget {
   readonly registry: CdpRefRegistry;
@@ -1145,7 +1145,7 @@ async function touchGesture(
 ): Promise<void> {
   const { signal } = budget.call;
   const cut = (): EngineError => new EngineError('OPERATION_TIMEOUT', 'the touch was cancelled before it ended: the step timed out', { retryable: false });
-  const touch: Touch = async (at, held) => {
+  const touch: Touch = async (at, held, startAt) => {
     const id = Symbol('touch');
     let down = false;
     let stopped = false;
@@ -1170,9 +1170,9 @@ async function touchGesture(
       budget.check();
       if (stopped) throw cut();
     };
-    const move = (to: ViewportPoint): Promise<void> => {
+    const move = (to: ViewportPoint, moveAt?: number): Promise<void> => {
       going();
-      return budget.send(() => page.touchscreen.move(to.x, to.y, id));
+      return budget.send(() => page.touchscreen.move(to.x, to.y, id, moveAt));
     };
     signal.addEventListener('abort', stop, { once: true });
     const left = budget.deadline.remaining();
@@ -1180,7 +1180,7 @@ async function touchGesture(
     try {
       await budget.send(() => {
         down = true;
-        return page.touchscreen.start(at.x, at.y, id);
+        return page.touchscreen.start(at.x, at.y, id, startAt);
       });
       going();
       await held?.(move);
@@ -1280,6 +1280,7 @@ async function touchDrag(
   const { from } = route;
   const { holdMs, durationMs, frameId, waitFrame, target } = options;
   const steps = durationMs === undefined ? TOUCH_STEPS : Math.max(2, Math.round(durationMs / FRAME_MS));
+  const clock = Date.now() - performance.now();
   await touchGesture(page, budget, undefined, (touch) => touch(from, async (move) => {
     if (holdMs !== undefined) await holdFinger(budget, holdMs);
     const to = target === undefined ? route.to : await target();
@@ -1287,7 +1288,7 @@ async function touchDrag(
     if (durationMs === undefined) {
       const moves = Array.from({ length: steps - 1 }, (_, index) => at(index + 1));
       const last = moves.pop();
-      await Promise.all(moves.map(move));
+      await Promise.all(moves.map((point) => move(point)));
       await holdFinger(budget, TOUCH_REST_MS);
       if (last !== undefined) await move(last);
       await move(to);
@@ -1297,16 +1298,17 @@ async function touchDrag(
     let failed: { readonly cause: unknown } | undefined;
     const startedAt = performance.now();
     for (let index = 1; index <= steps; index += 1) {
-      await holdFinger(budget, Math.max(0, startedAt + (durationMs * index) / steps - performance.now()));
+      const due = startedAt + (durationMs * index) / steps;
+      await holdFinger(budget, Math.max(0, due - performance.now()));
       if (failed !== undefined) throw failed.cause;
-      const reply = move(at(index));
+      const reply = move(at(index), clock + due);
       reply.catch((cause: unknown) => {
         failed ??= { cause };
       });
       replies.push(reply);
     }
     await Promise.all(replies);
-  }), { ...(frameId === undefined ? {} : { frameId }), ...(waitFrame === undefined ? {} : { waitFrame }) });
+  }, durationMs === undefined ? undefined : clock + performance.now()), { ...(frameId === undefined ? {} : { frameId }), ...(waitFrame === undefined ? {} : { waitFrame }) });
 }
 
 async function touchDragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {

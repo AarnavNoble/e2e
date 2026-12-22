@@ -308,6 +308,31 @@ describe('electron({ touchscreen: true })', () => {
     await expect.poll(() => scrollOf(fastApp.evaluate), { timeout: 3_000 }).toBeGreaterThan(slow);
   });
 
+  it('lets a list coast after a short swipe while the test process is too busy to send each move on time', async () => {
+    const { handle, find, evaluate } = await launch(true);
+    const list = await find('list', 'Items');
+    await evaluate(() => {
+      const items = document.getElementById('list');
+      items?.addEventListener('scrollend', () => {
+        items.dataset['restedAt'] = String(items.scrollTop);
+      });
+    });
+    const restedAt = (): Promise<number> => evaluate(() => Number(document.getElementById('list')?.dataset['restedAt'] ?? -1));
+    const busy = setInterval(() => {
+      const until = performance.now() + 50;
+      while (performance.now() < until);
+    }, 0);
+
+    try {
+      await handle.perform(list, { kind: 'swipe', direction: 'down', distance: 0.65, durationMs: 100 }, callOf());
+    } finally {
+      clearInterval(busy);
+    }
+
+    await expect.poll(restedAt, { timeout: 5_000 }).toBeGreaterThan(200);
+    expect(await restedAt()).toBeLessThan(600);
+  });
+
   it('sends no drag of a split swipe when its timeout has no room for every drag', async () => {
     const { handle, find, heard } = await launch(true);
     const error = await handle.perform(await find('list', 'Items'), { kind: 'swipe', direction: 'down', distance: 1, durationMs: 2_000 }, callOf(undefined, 3_000)).then(() => undefined, (cause: unknown) => cause);

@@ -984,6 +984,25 @@ describe('web({ touchscreen })', () => {
     expect(fast).toBeGreaterThan(slow);
   });
 
+  it('lets a list coast after a short swipe while the test process is too busy to send each move on time', async () => {
+    await using session = await launch(touchHost);
+    await session.screen.navigate('/list');
+    const busy = setInterval(() => {
+      const until = performance.now() + 50;
+      while (performance.now() < until);
+    }, 0);
+
+    try {
+      await session.screen.getByRole('list').swipe({ direction: 'down', distance: 0.5, duration: 100 });
+    } finally {
+      clearInterval(busy);
+    }
+
+    const scrolled = await settled(session, LIST_TOP);
+    expect(scrolled).toBeGreaterThan(200);
+    expect(scrolled).toBeLessThan(600);
+  });
+
   it('swipes and drags inside inline, display: contents, svg, scaled-up, and zoomed ancestors that clip their overflow', async () => {
     await using session = await launch(touchHost);
     for (const route of ['/wrapped-inline', '/wrapped-contents', '/wrapped-svg', '/wrapped-scaled', '/wrapped-zoomed']) {

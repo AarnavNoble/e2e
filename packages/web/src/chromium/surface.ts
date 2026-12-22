@@ -691,6 +691,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       ...(settings.locale === undefined ? {} : { locale: settings.locale }),
       ...(settings.timezoneId === undefined ? {} : { timezoneId: settings.timezoneId }),
       ...(settings.touchscreen ? { touchscreen: true } : {}),
+      remote: this.worker.remote,
       onDialog: (dialog) => void this.dialogs.dispatch(dialog),
       routes: binding.network,
       onSession: (session, info) => this.sessionStarted(binding, targetId, session, info, options.popupUrl),
@@ -1639,7 +1640,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       if ((action.kind === 'swipe' || action.kind === 'scrollTo') && ref.id === 'root') tab.requireObservation();
       try {
         await performOnNode(tab.page, tab.refs, ref, action, current, {
-          remote: this.worker.settings.connect !== undefined || this.worker.settings.provider !== undefined,
+          remote: this.worker.remote,
           touchscreen: this.worker.settings.touchscreen,
         });
       } catch (cause) {

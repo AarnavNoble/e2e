@@ -295,6 +295,7 @@ export interface PageEmulation {
 }
 
 export interface CdpPageOptions extends PageEmulation {
+  readonly remote?: boolean;
   readonly connection: Connection;
   readonly targetId: string;
   readonly browserContextId?: string;
@@ -543,7 +544,7 @@ export class CdpPage {
     this.held = options.held ?? new HeldInput();
     this.keyboard = new Keyboard(session, this.held, browserIsMac);
     this.mouse = new Mouse(session, this.keyboard, this.held, this.createDragProbe());
-    this.touchscreen = new Touchscreen(session, this.keyboard, this.mouse);
+    this.touchscreen = new Touchscreen(session, this.keyboard, this.mouse, options.remote === true);
     this.mainFrameId = options.targetId;
     this.initScripts = (options.initScripts ?? []).map(initScript);
     this.runInitScriptsNow = options.runInitScriptsNow === true;

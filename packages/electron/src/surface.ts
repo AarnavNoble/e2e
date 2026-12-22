@@ -331,7 +331,13 @@ export class ElectronSurface {
       projectRoot: this.setup.projectRoot,
       screen: operation.screenId,
       touchscreen: this.options.touchscreen,
+      chromiumMajor: this.chromiumMajor(),
     };
+  }
+
+  private chromiumMajor(): number | undefined {
+    const major = Number.parseInt(this.versions?.['chromium'] ?? '', 10);
+    return Number.isNaN(major) ? undefined : major;
   }
 
   private leftApp(window: AppWindow): string | undefined {
@@ -565,9 +571,8 @@ export class ElectronSurface {
   async measureViewportIntersection(ref: NodeRef, operation: EngineCall): Promise<ViewportIntersection> {
     const { window, node } = this.windowList.bind(ref, operation.screenId);
     if (window.page.touchEmulationError !== undefined) throw window.page.touchEmulationError;
-    const chromiumMajor = Number.parseInt(this.versions?.['chromium'] ?? '', 10);
     return await withBudget(operation, 'measure viewport intersection', async () =>
-      this.devtools.viewportIntersection(window.page, await this.devtools.backendNodeOf(window.page, node), Number.isNaN(chromiumMajor) ? undefined : chromiumMajor),
+      this.devtools.viewportIntersection(window.page, await this.devtools.backendNodeOf(window.page, node), this.chromiumMajor()),
     );
   }
 

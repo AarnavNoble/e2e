@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { EngineDisposeOptions } from '@e2e-dev/core/engine';
 import { web } from '../../src/index.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
@@ -102,6 +102,25 @@ describe('web engine over CDP', () => {
       expect(await browser.shown.evaluate(sizes)).toBe('[1000,700,1000,700]');
       await close();
     } finally {
+      await worker.dispose(cleanup());
+    }
+  }, 60_000);
+
+  it('scrolls with a timed touch swipe when the clock of the remote is behind', async () => {
+    const { worker } = await startWorker({ app: { url: app.url }, connect: { cdpEndpoint: () => chrome.endpoint }, touchscreen: true });
+    const now = Date.now;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + 3_600_000);
+    try {
+      const { handle, close } = await openHandle(worker);
+      const browser = driverOf(handle, [], { action: 30_000, test: 30_000 });
+      await browser.shown.navigate('/');
+      await browser.shown.evaluate("document.body.style.height = '5000px'");
+      const { root } = await handle.observe({}, operation());
+      await handle.perform(root.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 100 }, operation());
+      await expect.poll(() => browser.shown.evaluate<number>('window.scrollY'), { timeout: 5_000 }).toBeGreaterThanOrEqual(300);
+      await close();
+    } finally {
+      clock.mockRestore();
       await worker.dispose(cleanup());
     }
   }, 60_000);
