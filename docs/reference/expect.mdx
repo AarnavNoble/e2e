@@ -958,6 +958,9 @@ ASSERTION_FAILED: 2 soft assertions failed
 - Once the body has settled, and before `afterEach`, the attempt fails with
   one `ASSERTION_FAILED` that lists every kept failure in order. The error's
   source line is the first soft matcher that failed.
+- A soft locator matcher keeps the `LOCATOR_AMBIGUOUS` error of a locator
+  that matches more than one node as a failure too. Other errors, such as an
+  invalid option or a denied read, still throw.
 - A soft locator or browser matcher is still a recorded `expect.<matcher>`
   step, marked failed, so the report shows where in the flow it landed.
 - A soft value matcher is not a step, the same as a hard one; its failure

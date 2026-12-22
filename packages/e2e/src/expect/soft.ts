@@ -1,12 +1,14 @@
 import { classifyError, E2EError, TestError } from '@e2e-dev/core/lib/internal/errors';
 import { currentAttempt } from './attempt.ts';
 
+const KEPT_CODES: ReadonlySet<string> = new Set(['ASSERTION_FAILED', 'LOCATOR_AMBIGUOUS']);
+
 export class SoftFailures {
   private readonly failures: E2EError[] = [];
   private open = true;
 
   keep(error: E2EError): boolean {
-    if (!this.open) return false;
+    if (!this.open || !KEPT_CODES.has(error.code)) return false;
     this.failures.push(error);
     return true;
   }
@@ -29,8 +31,7 @@ export class SoftFailures {
 }
 
 function keepOrThrow(error: unknown, soft: SoftFailures | undefined): void {
-  const classified = classifyError(error);
-  if (classified.code !== 'ASSERTION_FAILED' || soft?.keep(classified) !== true) throw error;
+  if (soft?.keep(classifyError(error)) !== true) throw error;
 }
 
 const CHAINS: ReadonlySet<string | symbol> = new Set(['not', 'resolves', 'rejects']);

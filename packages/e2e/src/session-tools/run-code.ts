@@ -261,8 +261,7 @@ function softened<E extends object>(expectation: E, soft: SoftFailures): E {
       if (key === 'not' && typeof value === 'object' && value !== null) return softened(value, soft);
       if (typeof value !== 'function') return value;
       const keep = (cause: unknown): KeptFailure => {
-        const error = classifyError(cause);
-        if (error.code !== 'ASSERTION_FAILED' || !soft.keep(error)) throw cause;
+        if (!soft.keep(classifyError(cause))) throw cause;
         return new KeptFailure(cause);
       };
       return (...args: unknown[]): unknown => {

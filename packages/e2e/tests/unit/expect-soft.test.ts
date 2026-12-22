@@ -205,7 +205,7 @@ describe('expect.soft', () => {
     }
   });
 
-  it('soften keeps an async assertion failure, softens .not, and lets other errors through', async () => {
+  it('soften keeps an async assertion failure and an ambiguous locator, softens .not, and lets other errors through', async () => {
     const live = attempt();
     try {
       const calls: string[] = [];
@@ -222,6 +222,10 @@ describe('expect.soft', () => {
           calls.push(`toHaveCount ${n}`);
           return n;
         },
+        async toHaveText(): Promise<void> {
+          calls.push('toHaveText');
+          throw new TestError('LOCATOR_AMBIGUOUS', 'locator matched 2 nodes, expected exactly one: getByText(/saved/i)');
+        },
         boom(): void {
           throw new Error('not an assertion');
         },
@@ -230,10 +234,13 @@ describe('expect.soft', () => {
       const soft = soften(fake);
       await soft.not.toBeVisible();
       vexpect(await soft.toHaveCount(3)).toBe(3);
+      await soft.toHaveText();
       vexpect(soft.label).toBe('plain');
       vexpect(thrownBy(() => soft.boom())).toMatchObject({ message: 'not an assertion' });
-      vexpect(calls).toEqual(['not', 'toBeVisible', 'toHaveCount 3']);
-      vexpect(live.soft.close(String)?.message).toBe('1 soft assertion failed\n1. expect.toBeVisible failed');
+      vexpect(calls).toEqual(['not', 'toBeVisible', 'toHaveCount 3', 'toHaveText']);
+      vexpect(live.soft.close(String)?.message).toBe(
+        '2 soft assertions failed\n1. expect.toBeVisible failed\n2. locator matched 2 nodes, expected exactly one: getByText(/saved/i)',
+      );
     } finally {
       live.end();
     }
