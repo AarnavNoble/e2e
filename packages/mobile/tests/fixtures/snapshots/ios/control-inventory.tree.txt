@@ -13,11 +13,12 @@ screen
           text "orientation: portrait"
         text "402x874" #window-size
           text "402x874"
-        other #section-tabs
         other "Fields" [selected] #tab-fields
+        other #section-tabs
         other "Toggles" #tab-toggles
         other "Gestures" #tab-gestures
         other "Device" #tab-device
+        other "Chat" #tab-chat
         textbox "Name field" value="Ada Lovelace" #name-input placeholder="Type your name"
         text "name: Ada Lovelace" #name-echo
           text "name: Ada Lovelace"

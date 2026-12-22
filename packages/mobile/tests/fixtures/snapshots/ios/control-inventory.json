@@ -13,7 +13,7 @@
       },
       "enabled": true,
       "depth": 0,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": false,
       "ref": "e1",
       "kind": "application"
@@ -32,7 +32,7 @@
       },
       "enabled": true,
       "depth": 1,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e2",
       "kind": "navigation-bar"
@@ -53,7 +53,7 @@
       },
       "enabled": true,
       "depth": 2,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e3",
       "kind": "button"
@@ -72,7 +72,7 @@
       },
       "enabled": true,
       "depth": 2,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e4",
       "kind": "text"
@@ -92,7 +92,7 @@
       },
       "enabled": true,
       "depth": 1,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e5",
       "kind": "other"
@@ -111,7 +111,7 @@
       },
       "enabled": true,
       "depth": 2,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e6",
       "kind": "scroll-area"
@@ -132,7 +132,7 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e7",
       "kind": "text"
@@ -152,7 +152,7 @@
       },
       "enabled": true,
       "depth": 4,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e8",
       "kind": "text"
@@ -173,7 +173,7 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e9",
       "kind": "text"
@@ -193,7 +193,7 @@
       },
       "enabled": true,
       "depth": 4,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e10",
       "kind": "text"
@@ -214,7 +214,7 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e11",
       "kind": "text"
@@ -234,7 +234,7 @@
       },
       "enabled": true,
       "depth": 4,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e12",
       "kind": "text"
@@ -255,7 +255,7 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e13",
       "kind": "text"
@@ -275,33 +275,13 @@
       },
       "enabled": true,
       "depth": 4,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e14",
       "kind": "text"
     },
     {
       "index": 14,
-      "parentIndex": 5,
-      "type": "Other",
-      "role": "RCTViewComponentView",
-      "subrole": "UIView",
-      "identifier": "section-tabs",
-      "rect": {
-        "x": 16,
-        "y": 236.66666412353516,
-        "width": 370,
-        "height": 36.00000762939453
-      },
-      "enabled": true,
-      "depth": 3,
-      "pid": 21547,
-      "hittable": true,
-      "ref": "e15",
-      "kind": "other"
-    },
-    {
-      "index": 15,
       "parentIndex": 5,
       "type": "Other",
       "role": "RCTViewComponentView",
@@ -317,7 +297,27 @@
       "enabled": true,
       "selected": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
+      "hittable": true,
+      "ref": "e15",
+      "kind": "other"
+    },
+    {
+      "index": 15,
+      "parentIndex": 5,
+      "type": "Other",
+      "role": "RCTViewComponentView",
+      "subrole": "UIView",
+      "identifier": "section-tabs",
+      "rect": {
+        "x": 16,
+        "y": 236.66666412353516,
+        "width": 370,
+        "height": 80.00000762939453
+      },
+      "enabled": true,
+      "depth": 3,
+      "pid": 83996,
       "hittable": true,
       "ref": "e16",
       "kind": "other"
@@ -338,7 +338,7 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e17",
       "kind": "other"
@@ -359,7 +359,7 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e18",
       "kind": "other"
@@ -380,13 +380,34 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e19",
       "kind": "other"
     },
     {
       "index": 19,
+      "parentIndex": 5,
+      "type": "Other",
+      "role": "RCTViewComponentView",
+      "subrole": "UIView",
+      "label": "Chat",
+      "identifier": "tab-chat",
+      "rect": {
+        "x": 16,
+        "y": 280.66666412353516,
+        "width": 66.66666412353516,
+        "height": 36
+      },
+      "enabled": true,
+      "depth": 3,
+      "pid": 83996,
+      "hittable": true,
+      "ref": "e20",
+      "kind": "other"
+    },
+    {
+      "index": 20,
       "parentIndex": 5,
       "type": "TextField",
       "role": "RCTUITextField",
@@ -397,7 +418,7 @@
       "identifier": "name-input",
       "rect": {
         "x": 17,
-        "y": 285.6666717529297,
+        "y": 329.6666717529297,
         "width": 368,
         "height": 39.33332824707031
       },
@@ -405,13 +426,13 @@
       "depth": 3,
       "password": false,
       "editable": true,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
-      "ref": "e20",
+      "ref": "e21",
       "kind": "text-field"
     },
     {
-      "index": 20,
+      "index": 21,
       "parentIndex": 5,
       "type": "StaticText",
       "role": "RCTParagraphComponentView",
@@ -420,39 +441,39 @@
       "identifier": "name-echo",
       "rect": {
         "x": 16,
-        "y": 334.00000381469727,
+        "y": 378.00000381469727,
         "width": 370,
         "height": 17
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
-      "hittable": true,
-      "ref": "e21",
-      "kind": "text"
-    },
-    {
-      "index": 21,
-      "parentIndex": 20,
-      "type": "StaticText",
-      "role": "RCTAccessibilityElement",
-      "subrole": "UIAccessibilityElement",
-      "label": "name: Ada Lovelace",
-      "rect": {
-        "x": 16,
-        "y": 334.00000381469727,
-        "width": 370,
-        "height": 17
-      },
-      "enabled": true,
-      "depth": 4,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e22",
       "kind": "text"
     },
     {
       "index": 22,
+      "parentIndex": 21,
+      "type": "StaticText",
+      "role": "RCTAccessibilityElement",
+      "subrole": "UIAccessibilityElement",
+      "label": "name: Ada Lovelace",
+      "rect": {
+        "x": 16,
+        "y": 378.00000381469727,
+        "width": 370,
+        "height": 17
+      },
+      "enabled": true,
+      "depth": 4,
+      "pid": 83996,
+      "hittable": true,
+      "ref": "e23",
+      "kind": "text"
+    },
+    {
+      "index": 23,
       "parentIndex": 5,
       "type": "SecureTextField",
       "role": "RCTUITextField",
@@ -463,7 +484,7 @@
       "identifier": "passphrase-input",
       "rect": {
         "x": 17,
-        "y": 360.00000762939453,
+        "y": 404.00000762939453,
         "width": 368,
         "height": 39.333343505859375
       },
@@ -471,13 +492,13 @@
       "depth": 3,
       "password": true,
       "editable": true,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
-      "ref": "e23",
-      "kind": "securetextfield"
+      "ref": "e24",
+      "kind": "text-field"
     },
     {
-      "index": 23,
+      "index": 24,
       "parentIndex": 5,
       "type": "StaticText",
       "role": "RCTParagraphComponentView",
@@ -486,39 +507,39 @@
       "identifier": "passphrase-length",
       "rect": {
         "x": 16,
-        "y": 408.33333587646484,
+        "y": 452.33333587646484,
         "width": 370,
         "height": 17
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
-      "hittable": true,
-      "ref": "e24",
-      "kind": "text"
-    },
-    {
-      "index": 24,
-      "parentIndex": 23,
-      "type": "StaticText",
-      "role": "RCTAccessibilityElement",
-      "subrole": "UIAccessibilityElement",
-      "label": "passphrase length: 0",
-      "rect": {
-        "x": 16,
-        "y": 408.33333587646484,
-        "width": 370,
-        "height": 17
-      },
-      "enabled": true,
-      "depth": 4,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e25",
       "kind": "text"
     },
     {
       "index": 25,
+      "parentIndex": 24,
+      "type": "StaticText",
+      "role": "RCTAccessibilityElement",
+      "subrole": "UIAccessibilityElement",
+      "label": "passphrase length: 0",
+      "rect": {
+        "x": 16,
+        "y": 452.33333587646484,
+        "width": 370,
+        "height": 17
+      },
+      "enabled": true,
+      "depth": 4,
+      "pid": 83996,
+      "hittable": true,
+      "ref": "e26",
+      "kind": "text"
+    },
+    {
+      "index": 26,
       "parentIndex": 5,
       "type": "TextField",
       "role": "RCTUITextField",
@@ -529,7 +550,7 @@
       "identifier": "key-input",
       "rect": {
         "x": 17,
-        "y": 434.3333435058594,
+        "y": 478.3333435058594,
         "width": 368,
         "height": 39.33331298828125
       },
@@ -537,13 +558,13 @@
       "depth": 3,
       "password": false,
       "editable": true,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
-      "ref": "e26",
+      "ref": "e27",
       "kind": "text-field"
     },
     {
-      "index": 26,
+      "index": 27,
       "parentIndex": 5,
       "type": "StaticText",
       "role": "RCTParagraphComponentView",
@@ -552,39 +573,39 @@
       "identifier": "key-status",
       "rect": {
         "x": 16,
-        "y": 482.6666717529297,
+        "y": 526.6666717529297,
         "width": 370,
         "height": 17
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
-      "hittable": true,
-      "ref": "e27",
-      "kind": "text"
-    },
-    {
-      "index": 27,
-      "parentIndex": 26,
-      "type": "StaticText",
-      "role": "RCTAccessibilityElement",
-      "subrole": "UIAccessibilityElement",
-      "label": "key: none",
-      "rect": {
-        "x": 16,
-        "y": 482.6666717529297,
-        "width": 370,
-        "height": 17
-      },
-      "enabled": true,
-      "depth": 4,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e28",
       "kind": "text"
     },
     {
       "index": 28,
+      "parentIndex": 27,
+      "type": "StaticText",
+      "role": "RCTAccessibilityElement",
+      "subrole": "UIAccessibilityElement",
+      "label": "key: none",
+      "rect": {
+        "x": 16,
+        "y": 526.6666717529297,
+        "width": 370,
+        "height": 17
+      },
+      "enabled": true,
+      "depth": 4,
+      "pid": 83996,
+      "hittable": true,
+      "ref": "e29",
+      "kind": "text"
+    },
+    {
+      "index": 29,
       "parentIndex": 5,
       "type": "Button",
       "role": "RCTViewComponentView",
@@ -593,19 +614,19 @@
       "identifier": "show-focus-fields",
       "rect": {
         "x": 16,
-        "y": 507.6666717529297,
+        "y": 551.6666717529297,
         "width": 370,
         "height": 43.333343505859375
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
-      "ref": "e29",
+      "ref": "e30",
       "kind": "button"
     },
     {
-      "index": 29,
+      "index": 30,
       "parentIndex": 5,
       "type": "Other",
       "role": "_UIScrollViewScrollIndicator",
@@ -619,27 +640,7 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
-      "hittable": true,
-      "ref": "e30",
-      "kind": "other"
-    },
-    {
-      "index": 30,
-      "parentIndex": 5,
-      "type": "Other",
-      "role": "_UIScrollViewScrollIndicator",
-      "label": "Horizontal scroll bar, 1 page",
-      "value": "0%",
-      "rect": {
-        "x": 62,
-        "y": 807,
-        "width": 278,
-        "height": 30
-      },
-      "enabled": true,
-      "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
       "ref": "e31",
       "kind": "other"
@@ -649,6 +650,26 @@
       "parentIndex": 5,
       "type": "Other",
       "role": "_UIScrollViewScrollIndicator",
+      "label": "Horizontal scroll bar, 1 page",
+      "value": "0%",
+      "rect": {
+        "x": 62,
+        "y": 807,
+        "width": 278,
+        "height": 30
+      },
+      "enabled": true,
+      "depth": 3,
+      "pid": 83996,
+      "hittable": true,
+      "ref": "e32",
+      "kind": "other"
+    },
+    {
+      "index": 32,
+      "parentIndex": 5,
+      "type": "Other",
+      "role": "_UIScrollViewScrollIndicator",
       "label": "Vertical scroll bar, 1 page",
       "value": "0%",
       "rect": {
@@ -659,13 +680,13 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
-      "ref": "e32",
+      "ref": "e33",
       "kind": "other"
     },
     {
-      "index": 32,
+      "index": 33,
       "parentIndex": 5,
       "type": "Other",
       "role": "_UIScrollViewScrollIndicator",
@@ -679,9 +700,9 @@
       },
       "enabled": true,
       "depth": 3,
-      "pid": 21547,
+      "pid": 83996,
       "hittable": true,
-      "ref": "e33",
+      "ref": "e34",
       "kind": "other"
     }
   ],
