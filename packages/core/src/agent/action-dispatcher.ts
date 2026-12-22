@@ -25,6 +25,7 @@ import {
 } from './executor.ts';
 import type { AgentContext } from './invocation.ts';
 import type { ObservationFeed, Resolved } from './observation-feed.ts';
+import { ReplayTarget } from './replay.ts';
 import { resolveScrollTarget } from './scroll-target.ts';
 import type { OperationQueue } from '../internal/operation-queue.ts';
 import { instrumentPhase, recordPolicyEvent } from './phases.ts';
@@ -223,7 +224,7 @@ export class ActionDispatcher {
       });
       if (control !== undefined) {
         const target = { id: control.ref.id };
-        await this.runActionNow(nodeVerb, () => this.targeted(this.feed.resolve(target), (node) => this.performNode(nodeVerb, node)));
+        await this.runActionNow(nodeVerb, () => this.targeted(target, (node) => this.performNode(nodeVerb, node)));
         return { point: clamped, target, summary };
       }
       if (!this.verbs.has(verb)) {
@@ -276,7 +277,7 @@ export class ActionDispatcher {
       if (byId) {
         const source = { id: fromHit.control.ref.id };
         const destination = { id: toHit.control.ref.id };
-        await this.runActionNow('dragTo', () => this.targeted(this.feed.resolve(source), (node) => this.dragOnto(node, destination)));
+        await this.runActionNow('dragTo', () => this.targeted(source, (node) => this.dragOnto(node, destination)));
         return { from: start, to: end, source, destination, summary };
       }
       if (!this.verbs.has(verb)) {
@@ -507,9 +508,9 @@ export class ActionDispatcher {
     };
     if (target === undefined) return this.runAction('scroll', viewport);
     await this.runAction('scroll', async () => {
-      const resolved = resolveScrollTarget(this.feed, target);
+      const resolved = target instanceof ReplayTarget ? this.feed.resolve(target) : resolveScrollTarget(this.feed, target);
       if (resolved === undefined) return viewport();
-      return this.targeted(resolved, async (node, observation) => {
+      return this.targeted(target, async (node, observation) => {
         await this.session.perform(
           node.ref,
           { kind: 'swipe', direction, ...SWIPE },
@@ -521,7 +522,7 @@ export class ActionDispatcher {
           node,
           ...(node.rect === undefined ? {} : { spans: viewportShare(node.rect, observation.viewport) }),
         };
-      });
+      }, resolved);
     });
   }
 
@@ -797,12 +798,13 @@ export class ActionDispatcher {
     target: ExecutorTarget,
     perform: (node: RedactedNode) => Promise<RecordableAction>,
   ): Promise<void> {
-    return this.runAction(name, () => this.targeted(this.feed.resolve(target), perform));
+    return this.runAction(name, () => this.targeted(target, perform));
   }
 
   private async targeted(
-    resolved: Resolved,
+    target: ExecutorTarget,
     perform: (node: RedactedNode, observation: SemanticAgentObservation) => Promise<RecordableAction>,
+    resolved = this.feed.resolve(target),
   ): Promise<RecordableAction> {
     let { node, observation } = resolved;
     let sawSemanticTwins = false;
@@ -834,7 +836,7 @@ export class ActionDispatcher {
         const allowGlobalStrict = targetTestId === undefined ? !sawGlobalAmbiguity : !otherNodeTestIds.has(targetTestId);
         const relocated =
           relocations < MAX_STALE_RELOCATIONS
-            ? await this.feed.relocate(node, observation, retryPlacement, allowGlobalStrict)
+            ? await this.feed.relocate(node, target, observation, retryPlacement, allowGlobalStrict)
             : undefined;
         if (relocated === undefined) {
           throw new AgentError('LOCATOR_NOT_FOUND', 'the target node left the screen before the action reached it', {
