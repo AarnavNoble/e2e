@@ -73,6 +73,12 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
         </script>`);
         return;
       }
+      if (request.url === '/grid-editor') {
+        response.end(`<!doctype html><div role="gridcell" id="price" tabindex="0">12</div><script>
+          price.onfocus = () => { const field = document.createElement('input'); field.value = price.textContent; price.replaceWith(field); field.select(); };
+        </script>`);
+        return;
+      }
       response.end('<!doctype html><title>Form</title><input aria-label="Name">');
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -284,7 +290,7 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     expect(await context.screen.url()).toBe(`${url}/?step=pay`);
   });
 
-  it('locates again a field the app replaces as it takes focus, for focus(), press() and fill()', async () => {
+  it('reaches the copy the app swaps in for a field as it takes focus, for focus(), press() and fill()', async () => {
     await using context = await open();
     const formula = context.screen.getByRole('textbox', { name: 'Formula bar' });
     const focusedSelection = () => context.screen.evaluate(() => {
@@ -305,7 +311,7 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     expect(await context.screen.evaluate(() => document.querySelector('input')!.value)).toBe('Sum');
   });
 
-  it('sends focus() and press() input to the field the focus handler hands focus to', async () => {
+  it('sends focus() and press() input to the field the focus handler hands focus to, even when it replaces the target', async () => {
     await using context = await open();
     const proxy = context.screen.getByRole('textbox', { name: 'Search cards' });
     const query = context.screen.getByRole('textbox', { name: 'Search query' });
@@ -316,6 +322,9 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await context.screen.navigate('/search-popover');
     await proxy.press('d');
     expect(await query.inputValue()).toBe('d');
+    await context.screen.navigate('/grid-editor');
+    await context.screen.locator('#price').press('5');
+    expect(await context.screen.locator('input').inputValue()).toBe('5');
   });
 
   it('focuses a focusable MathML formula for focus() and press(), as Playwright does', async () => {

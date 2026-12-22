@@ -68,7 +68,7 @@ export interface NodeOps {
   checkEnabled(enabled: boolean): Readiness;
   hitTest(x: number, y: number): Readiness;
   scrollIntoView(block?: ScrollAlign): void;
-  focus(resetSelection?: boolean): 'held' | 'moved' | 'replaced' | 'none';
+  focus(resetSelection?: boolean): 'held' | 'moved' | 'none';
   blur(): void;
   checkEditable(): Readiness;
   selectContents(): 'held' | 'lostFocus' | 'replaced';
@@ -966,7 +966,6 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const root = rootNodeOf(target);
       const active = isDocument(root) || isShadowRoot(root) ? root.activeElement : null;
       if (took && active !== null && target.contains(active)) return 'held';
-      if (took && !target.isConnected) return 'replaced';
       return took ? 'moved' : 'none';
     },
     blur() {

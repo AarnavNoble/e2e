@@ -291,9 +291,7 @@ async function focus(step: Step): Promise<void> {
 }
 
 async function focusNode(step: Step, resetSelection: boolean): Promise<void> {
-  const first = !step.budget.sent;
-  const outcome = await sendOp(step.budget, step, 'focus', resetSelection);
-  if (outcome === 'replaced') throw replacedOnFocus(step.budget, first);
+  await sendOp(step.budget, step, 'focus', resetSelection);
 }
 
 function replacedOnFocus(budget: CallBudget, first: boolean): EngineError {
