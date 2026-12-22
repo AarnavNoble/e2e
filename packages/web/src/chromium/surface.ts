@@ -117,6 +117,10 @@ const PERMISSION_TYPES: Readonly<Record<string, Protocol.Browser.PermissionType>
   'screen-wake-lock': 'wakeLockScreen',
 };
 
+const NEWER_PERMISSION_TYPES: Readonly<Record<string, readonly Protocol.Browser.PermissionType[]>> = {
+  'local-network-access': ['localNetwork', 'loopbackNetwork'],
+};
+
 export interface ChromiumTab {
   page: CdpPage;
   readonly opener: ChromiumTab | undefined;
@@ -541,7 +545,14 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     await grantPermissions({
       grantPermissions: async (names) => {
         const types = [...new Set(names.map((name) => PERMISSION_TYPES[name]).filter((type) => type !== undefined))];
-        await root.send('Browser.grantPermissions', { permissions: types, ...context });
+        const newer = names.flatMap((name) => NEWER_PERMISSION_TYPES[name] ?? []);
+        try {
+          await root.send('Browser.grantPermissions', { permissions: [...types, ...newer], ...context });
+        } catch (error) {
+          const unknown = /Unknown permission type: ([A-Za-z]+)/.exec(error instanceof Error ? error.message : '')?.[1];
+          if (!newer.some((type) => type === unknown)) throw error;
+          await root.send('Browser.grantPermissions', { permissions: types, ...context });
+        }
       },
       clearPermissions: async () => {
         await root.send('Browser.resetPermissions', context);
