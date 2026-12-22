@@ -47,15 +47,16 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
         </script>`);
         return;
       }
-      if (request.url === '/lazy-editor') {
+      if (request.url === '/lazy-editor' || request.url === '/lazy-editor?microtask') {
         response.end(`<!doctype html><label>Formula bar <input value="Total"></label><script>
           const original = document.querySelector('input');
-          original.addEventListener('focus', () => {
+          const upgrade = () => {
             const upgraded = original.cloneNode();
             upgraded.value = original.value;
             original.replaceWith(upgraded);
             upgraded.focus();
-          }, { once: true });
+          };
+          original.addEventListener('focus', ${request.url.endsWith('?microtask') ? '() => queueMicrotask(upgrade)' : 'upgrade'}, { once: true });
         </script>`);
         return;
       }
@@ -291,6 +292,9 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await formula.press('ControlOrMeta+a');
     expect(await focusedSelection()).toEqual([true, 0, 5]);
     await context.screen.navigate('/lazy-editor');
+    await formula.fill('Sum');
+    expect(await context.screen.evaluate(() => document.querySelector('input')!.value)).toBe('Sum');
+    await context.screen.navigate('/lazy-editor?microtask');
     await formula.fill('Sum');
     expect(await context.screen.evaluate(() => document.querySelector('input')!.value)).toBe('Sum');
   });

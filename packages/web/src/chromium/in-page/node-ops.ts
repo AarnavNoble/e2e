@@ -1567,6 +1567,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (selected !== 'held') return { kind: selected };
       await drainMicrotasks();
       modalState = undefined;
+      const doc = ownerDocOf(initial);
+      if (!initial.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body) return { kind: 'replaced' };
       const target = live(false);
       const host = editingHost(target);
       if (!holdsFocus(host)) return { kind: 'lostFocus' };
