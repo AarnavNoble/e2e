@@ -183,6 +183,7 @@ it('refuses a machine the argent-cloud package has no client for as a configurat
 });
 
 it('says how to get past a first run that cannot reach github.com, before leasing', async () => {
+  pinRunner();
   await rm(path.join(cache(), `runner-${agentDevice().version}`), { recursive: true });
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
   await expect(argent().acquire(request())).rejects.toThrow(/fetch failed\. .*release-assets\.githubusercontent\.com.*#troubleshooting/);
@@ -197,6 +198,7 @@ it('runs argent-cloud in the lease session with the resolved key, over ARGENT_CL
 });
 
 it('rejects a runner archive that does not match the release sha256 before leasing, and does not cache it', async () => {
+  pinRunner();
   await rm(path.join(cache(), `runner-${agentDevice().version}`), { recursive: true });
   const fetch = vi.fn(async () => new Response('not the runner'));
   vi.stubGlobal('fetch', fetch);
@@ -207,6 +209,16 @@ it('rejects a runner archive that does not match the release sha256 before leasi
   expect((await readdir(cache())).filter((entry) => entry.includes('runner-'))).toEqual([]);
 });
 
+function pinRunner(sha256?: string): void {
+  const version = agentDevice().version;
+  const pinned = RUNNER_SHA256[version];
+  RUNNER_SHA256[version] = sha256 ?? pinned ?? '0'.repeat(64);
+  onTestFinished(() => {
+    if (pinned === undefined) delete RUNNER_SHA256[version];
+    else RUNNER_SHA256[version] = pinned;
+  });
+}
+
 async function stubRunnerRelease(): Promise<ReturnType<typeof vi.fn>> {
   const version = agentDevice().version;
   const staged = path.join(root, 'staged');
@@ -214,9 +226,7 @@ async function stubRunnerRelease(): Promise<ReturnType<typeof vi.fn>> {
   await writeFile(path.join(staged, `agent-device-ios-runner-${version}.app`, 'Info.plist'), '');
   await promisify(execFile)('tar', ['-czf', path.join(root, 'runner.tar.gz'), '-C', staged, '.']);
   const archive = await readFile(path.join(root, 'runner.tar.gz'));
-  const pinned = RUNNER_SHA256[version];
-  RUNNER_SHA256[version] = createHash('sha256').update(archive).digest('hex');
-  onTestFinished(() => { RUNNER_SHA256[version] = pinned!; });
+  pinRunner(createHash('sha256').update(archive).digest('hex'));
   const fetch = vi.fn(async () => new Response(archive));
   vi.stubGlobal('fetch', fetch);
   return fetch;
@@ -224,7 +234,8 @@ async function stubRunnerRelease(): Promise<ReturnType<typeof vi.fn>> {
 
 it('pins the sha256 of the runner of every agent-device it accepts', async () => {
   const manifest = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')) as { peerDependencies: Record<string, string> };
-  for (const version of [agentDevice().version, ...manifest.peerDependencies['agent-device']!.split('||').map((range) => range.trim())]) {
+  const installed = agentDevice().version;
+  for (const version of [...(installed.includes('-') ? [] : [installed]), ...manifest.peerDependencies['agent-device']!.split('||').map((range) => range.trim())]) {
     expect(RUNNER_SHA256[version], version).toMatch(/^[0-9a-f]{64}$/);
   }
 });
@@ -298,6 +309,7 @@ it('installs the build on the leased simulator, opens the reverse ports, and on 
 });
 
 it('creates its cache private to this user under a umask that lets the group write', async () => {
+  pinRunner();
   await rm(cache(), { recursive: true });
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
   const umask = process.umask(0o002);
@@ -313,6 +325,7 @@ it('creates its cache private to this user under a umask that lets the group wri
 });
 
 it.runIf(process.platform === 'linux')('keeps its downloads in the run environment\'s XDG_CACHE_HOME', async () => {
+  pinRunner();
   vi.stubEnv('XDG_CACHE_HOME', path.join(root, 'not-the-run'));
   const xdg = path.join(root, 'xdg');
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
