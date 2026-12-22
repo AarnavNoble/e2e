@@ -420,7 +420,10 @@ const CLOCK_REPLAY = `function (call, at) {
       if (call.method === 'pauseAt') controller.setFixedTime(call.ms);
       // No timer is due yet, so a call that advances the clock has nothing to fire: it settles with nothing to report.
       controller[call.method](call.ms)?.catch(() => {});
-      if (call.method === 'pauseAt') replay.paused = true;
+      if (call.method === 'pauseAt') {
+        controller.setSystemTime(call.ms);
+        replay.paused = true;
+      }
       if (call.method === 'install') replay.paused = false;
     }
     if (!replay.paused && replay.realNow !== undefined) {

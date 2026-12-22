@@ -175,7 +175,6 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
       const current = now();
       if (ms < current) throw new Error("the time is before the clock's current time");
       paused = true;
-      fixed = undefined;
       origin = current - Math.floor(ticks);
       timeOrigin ??= current;
       return advance(ms - current, true);

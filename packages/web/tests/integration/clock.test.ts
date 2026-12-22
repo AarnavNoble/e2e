@@ -81,7 +81,7 @@ describe('context.clock', () => {
     });
   });
 
-  it('holds Date at a fixed time while timers keep running, and lets a paused clock resume', async () => {
+  it('holds Date at a fixed time while timers keep running, through pauseAt and runFor on an open page, and lets a paused clock resume', async () => {
     await inAttempt(async (engine, handle, clock) => {
       await clock.setFixedTime(T0);
       await open(engine, handle);
@@ -90,6 +90,8 @@ describe('context.clock', () => {
       expect(await read(handle)).toEqual({ loaded: iso(T0), now: T0, timer: 'fired' });
 
       await clock.pauseAt(T0 + HOUR);
+      await clock.runFor(2000);
+      expect((await read(handle)).now).toBe(T0);
       await open(engine, handle);
       await clock.resume();
       await expect.poll(() => page.evaluate(() => document.getElementById('timer')!.textContent), { timeout: 5_000 }).toBe('fired');
