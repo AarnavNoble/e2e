@@ -267,6 +267,7 @@ describe('a label or a button around a control', () => {
       <label data-testid="gift"><input type="checkbox" checked disabled> Gift</label>
       <label data-testid="password">Password <input type="password" value="hunter2"></label>
       <button disabled><span data-testid="save">Save</span></button>
+      <button role="checkbox"><span data-testid="flag">Flag question</span></button>
       <label>Plan <select><option>Any</option><option data-testid="sold-out" disabled>Sold out</option></select></label>
       <label><input type="checkbox" checked><span role="switch checkbox" aria-checked="false"><span data-testid="switch">Dark</span></span></label>
       <label>Country <div role="combobox" tabindex="0" data-testid="country">Japan</div><input value="Other"></label>
@@ -279,7 +280,8 @@ describe('a label or a button around a control', () => {
     expect(await read('quantity')).toEqual({ value: '4', checked: null, disabled: false, readonly: true });
     expect(await read('gift')).toEqual({ value: 'on', checked: true, disabled: true, readonly: false });
     expect((await read('password')).value).toBeNull();
-    expect((await read('save')).disabled).toBe(true);
+    expect(await read('save')).toEqual({ value: null, checked: null, disabled: true, readonly: null });
+    expect((await read('flag')).checked).toBe(false);
     expect(await read('sold-out')).toEqual({ value: null, checked: null, disabled: true, readonly: null });
     expect((await read('switch')).checked).toBe(false);
     expect((await read('country')).value).toBe('Japan');
@@ -288,6 +290,7 @@ describe('a label or a button around a control', () => {
     expect(await page.getByTestId('gift').isChecked()).toBe(true);
     expect(await page.getByTestId('gift').isDisabled()).toBe(true);
     expect(await page.getByTestId('save').isDisabled()).toBe(true);
+    expect(await page.getByTestId('flag').isChecked()).toBe(false);
     expect(await page.getByTestId('sold-out').isDisabled()).toBe(true);
   });
 });
