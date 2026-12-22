@@ -2045,16 +2045,11 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         current = '';
       }
     };
-    const walkImmediate = (parent: Node): void => {
-      for (let child = firstChildOf(parent); child !== null; child = nextSiblingOf(child)) {
-        if (nodeTypeOf(child) === 3) current += child.nodeValue ?? '';
-        else if (nodeTypeOf(child) === 1) flush();
-      }
-      flush();
-    };
-    walkImmediate(node);
-    const nodeShadow = nodeTypeOf(node) === 1 ? shadowOf(node as Element) : null;
-    if (nodeShadow !== null) walkImmediate(nodeShadow);
+    for (let child = firstChildOf(node); child !== null; child = nextSiblingOf(child)) {
+      if (nodeTypeOf(child) === 3) current += child.nodeValue ?? '';
+      else if (nodeTypeOf(child) === 1) flush();
+    }
+    flush();
     return runs;
   };
   const makeTextTest = (raw: string, mode: 'engine' | 'has-text' | 'text' | 'text-is' | 'text-matches'): ((node: Element | ShadowRoot) => boolean) => {

@@ -240,6 +240,7 @@ describe('Chromium CDP selector and role-query parity', () => {
     );
     await expectSameAsPlaywright('button:text-matches("^Save")', ['outer']);
     await expectSameAsPlaywright('text=/^Save/', ['outer', 'deep']);
+    await expectSameAsPlaywright('#shadow-text:text-is("Hello")', []);
     expect(await rawIds('text:light=/^Hello/')).toEqual([]);
   });
 
