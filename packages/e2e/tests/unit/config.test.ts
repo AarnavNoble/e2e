@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { discoverConfig } from '../../src/config/load.ts';
+import { digestTargets } from '../../src/config/targets.ts';
 import { isCiMode, resolveProjectConfig, type CliOverrides } from '../../src/config/project.ts';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
 import { ConfigurationError, defineEngine } from '@e2e-dev/core/lib/engine/index';
@@ -150,6 +151,24 @@ describe('resolveConfig', () => {
     expect(appErrors({ failOnAppError: false })).toEqual([false, true, false]);
     expect(() => resolve(invalid({ failOnAppError: 'true' }))).toThrow(/^failOnAppError must be a boolean/);
     expect(() => resolve(invalid({ targets: [{ ...WEB, failOnAppError: null }] }))).toThrow('target "web" failOnAppError must be a boolean');
+  });
+
+  it("resolves a target's own tests in place of the config's, and keeps the digest of a config with none", () => {
+    const config = resolve({ tests: 'tests/**/*.e2e.ts', targets: [{ ...WEB, tests: ['api/**/*.e2e.ts', '!api/wip/**'] }, { name: 'ui', engine: stubEngine('web') }] });
+    expect(config.targets.map((target) => target.tests)).toEqual([['api/**/*.e2e.ts', '!api/wip/**'], ['tests/**/*.e2e.ts']]);
+    expect(config.tests).toEqual(['tests/**/*.e2e.ts']);
+    const restated = resolve({ targets: [{ ...WEB, tests: 'tests/**/*.e2e.ts' }] });
+    expect(restated.targets.map((target) => target.tests)).toEqual([['tests/**/*.e2e.ts']]);
+    expect(restated.configDigest).toBe(resolve({}).configDigest);
+    expect(digestTargets(config.targets, config.tests).map((target) => 'tests' in target)).toEqual([true, false]);
+    expect(resolve({ targets: [{ ...WEB, grep: /smoke/ }] }).configDigest).not.toBe(resolve({}).configDigest);
+    expect(resolve({ targets: [{ ...WEB, grepInvert: /slow/ }] }).configDigest).not.toBe(resolve({}).configDigest);
+    expect(resolve({ targets: [{ ...WEB, tests: 'api/**/*.e2e.ts' }] }).configDigest).not.toBe(resolve({}).configDigest);
+    expect(() => resolve(invalid({ targets: [{ ...WEB, tests: [] }] }))).toThrow('target "web" tests must not be empty');
+    expect(() => resolve(invalid({ targets: [{ ...WEB, tests: [3] }] }))).toThrow('target "web" tests must be a glob or a list of globs relative to the project root, got 3 in the list');
+    const holed: RegExp[] = [];
+    holed.length = 1;
+    expect(() => resolve(invalid({ targets: [{ ...WEB, grep: holed }] }))).toThrow('target "web" grep must be a RegExp or a non-empty list of RegExps, got undefined in the list');
   });
 
   it('defaults each toPass and expect.toHaveScreenshot option independently, and maps expect.* aliases', () => {
@@ -1067,6 +1086,13 @@ describe('resolveConfig', () => {
       expect(refusal({ output: 'tests' })).toContain('holds tests, where the tests glob "tests/**/*.e2e.ts" finds test files');
       expect(refusal({ output: 'e2e', tests: ['e2e/smoke/**/*.e2e.ts'] })).toContain('holds e2e/smoke');
       expect(refusal({ output: 'e2e', tests: 'e2e/login.e2e.ts' })).toContain('holds e2e,');
+      expect(() => resolve({ output: 'api', targets: [{ ...WEB, tests: 'api/**/*.e2e.ts' }] })).toThrow('holds api, where the tests glob "api/**/*.e2e.ts" finds test files');
+      expect(() => resolve({ output: 'out', tests: 'out/results/**/*.e2e.ts', targets: [{ ...WEB, tests: 'live/*.e2e.ts' }] })).toThrow('holds out/results, where the tests glob "out/results/**/*.e2e.ts" finds test files');
+      for (const tests of [{}, { tests: 'tests/**/*.e2e.ts' }]) {
+        expect(() => resolve({ ...tests, output: 'tests', targets: [{ ...WEB, tests: 'live/**/*.e2e.ts' }] })).toThrow(
+          'holds tests, where the tests glob "tests/**/*.e2e.ts" finds test files',
+        );
+      }
       expect(refusal({ output: 'out', tests: 'out/..specs/**/*.e2e.ts' })).toContain('holds out/..specs');
       expect(refusal({ cache: { dir: '.e2e' } })).toBe(
         'output ".e2e" (the default) is the cache directory .e2e or inside it; keep results and the replay cache apart',

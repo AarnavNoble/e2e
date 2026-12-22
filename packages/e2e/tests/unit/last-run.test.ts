@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resultId } from '@e2e-dev/core/lib/internal/ids';
 import type { Report1Document } from '../../src/report/build.ts';
-import { carryForward, fileDurationKey, lastFailedIds, previousFileDurations, readLastRun, readWithReruns, reportArtifactPaths } from '../../src/run/last-run.ts';
+import { carryForward, fileDurationKey, lastFailedIds, previousFileDurations, readLastRun, readWithReruns, reportArtifactPaths, retainCollectedHistory } from '../../src/run/last-run.ts';
 
 const tempRoots: string[] = [];
 
@@ -276,6 +276,15 @@ describe('carryForward', () => {
     expect(carried?.serialGroups).toEqual([group]);
   });
 
+  it('keeps a carried hook failure owed by a member still there once the carried member retires', () => {
+    const skippedBySetup = inScope((id, extra) => ({ id, status: 'skipped', skip: { cause: 'setup-failed', reason: 'sign in failed' }, ...extra }));
+    const gone = failed('gone', { titlePath: ['teardown', 'gone'] });
+    const before = document([skippedBySetup], [], { carried: { results: [gone], errors: [afterAll] } });
+    const carried = carry(before, document([leftOut('in-scope')]));
+    expect(carriedIds(carried)).toEqual(['in-scope']);
+    expect(carried?.errors).toEqual([afterAll]);
+  });
+
   it('names every artifact file a report points at, its carried ones included', () => {
     const group = { id: 'group', attempts: [{ artifacts: [{ path: 'web/group/attempt-0/video.webm' }, { url: 'https://hosted.example/v.mp4' }] }] };
     const carried = { results: [failed('old')], serialGroups: [group] };
@@ -283,6 +292,117 @@ describe('carryForward', () => {
     expect([...paths].toSorted()).toEqual(['web/group/attempt-0/video.webm', 'web/new/attempt-0/failure.png', 'web/old/attempt-0/failure.png']);
   });
 
+});
+
+describe('retainCollectedHistory', () => {
+  const member = (testId: string, status: string, extra: Row = {}): Row => ({ id: `attempt:member:${testId}`, testId, status, steps: [], secondaryErrors: [], ...extra });
+  const artifact = (id: string): Row => ({ id, kind: 'screenshot', mediaType: 'image/png', producer: { kind: 'attempt' } });
+  const blocked = { skip: { cause: 'serial-predecessor-failed', reason: 'member 1 failed in this group attempt' } };
+  const retained = (...attempts: Row[]): Report1Document['run']['serialGroups'][number] | undefined => {
+    const last = attempts.at(-1)!;
+    const rows = (last['members'] as Row[]).map((entry) => ({ id: entry['testId'], status: entry['status'], serialGroupId: 'group', attempts: [] }));
+    const group = { id: 'group', status: last['status'], memberTestIds: rows.map((row) => row.id), attempts };
+    const collection = { testIds: new Set(['a']), uncollectedFiles: new Set<string>(), targetIds: new Set(['web']) };
+    return retainCollectedHistory(document(rows, [], { serialGroups: [group] }), collection).run.serialGroups[0];
+  };
+
+  it("drops a retired member's failure and artifacts, and keeps what the session recorded", () => {
+    const group = retained({
+      id: 'attempt',
+      status: 'failed',
+      error: { code: 'ERROR', message: 'failed b' },
+      members: [member('a', 'passed'), member('b', 'failed')],
+      artifacts: [artifact('attempt:member:b:artifact:0'), artifact('attempt:artifact:0')],
+    });
+    expect(group).toMatchObject({ status: 'passed', memberTestIds: ['a'], attempts: [{ status: 'passed', artifacts: [{ id: 'attempt:artifact:0' }] }] });
+    expect(group?.attempts[0]).not.toHaveProperty('error');
+  });
+
+  it('keeps the group failed when a retry failed on a remaining member after the retired one failed first', () => {
+    const group = retained(
+      { id: 'first', status: 'failed', error: { code: 'ERROR', message: 'failed b' }, members: [member('a', 'passed'), member('b', 'failed')], artifacts: [] },
+      { id: 'retry', status: 'failed', error: { code: 'ERROR', message: 'failed a' }, members: [member('a', 'failed'), member('b', 'skipped', blocked)], artifacts: [] },
+    );
+    expect(group).toMatchObject({ status: 'failed', attempts: [{ status: 'passed' }, { status: 'failed', error: { message: 'failed a' } }] });
+  });
+
+  it('reports the group flaky when a remaining member failed before the attempt only the retired one failed', () => {
+    const group = retained(
+      { id: 'first', status: 'failed', error: { code: 'ERROR', message: 'failed a' }, members: [member('a', 'failed'), member('b', 'skipped', blocked)], artifacts: [] },
+      { id: 'retry', status: 'failed', error: { code: 'ERROR', message: 'failed b' }, members: [member('a', 'passed'), member('b', 'failed')], artifacts: [] },
+    );
+    expect(group).toMatchObject({ status: 'flaky', attempts: [{ status: 'failed' }, { status: 'passed' }] });
+  });
+
+  it('gives a remaining member that passed the recomputed verdict of its group, and leaves the others their own', () => {
+    const skippedItself = { skip: { cause: 'explicit', reason: 'not today' } };
+    const failedB = { status: 'failed', error: { code: 'ERROR', message: 'failed b' }, artifacts: [] };
+    const history = (rows: Row[], attempts: Row[], status = 'failed') => {
+      const group = { id: 'group', file: 'tests/a.e2e.ts', targetId: 'web', status, memberTestIds: rows.map((row) => row['id']), attempts };
+      const collection = { testIds: new Set(['a', 'c']), uncollectedFiles: new Set<string>(), targetIds: new Set(['web']) };
+      const { results, summary } = retainCollectedHistory(document(rows.map((row) => ({ ...row, serialGroupId: 'group' })), [], { serialGroups: [group] }), collection).run;
+      return { results: results.map((result) => result.status), summary };
+    };
+    expect(
+      history(
+        [{ id: 'a', status: 'passed' }, { id: 'c', status: 'skipped', ...skippedItself }, { id: 'b', status: 'failed' }],
+        [
+          { ...failedB, id: 'first', error: { code: 'ERROR', message: 'failed a' }, members: [member('a', 'failed'), member('c', 'skipped', blocked), member('b', 'skipped', blocked)] },
+          { ...failedB, id: 'retry', members: [member('a', 'passed'), member('c', 'skipped', skippedItself), member('b', 'failed')] },
+        ],
+      ),
+    ).toMatchObject({ results: ['flaky', 'skipped'], summary: { flaky: 1, passed: 0 } });
+    expect(
+      history(
+        [{ id: 'a', status: 'passed' }, { id: 'c', status: 'failed' }, { id: 'b', status: 'skipped', ...blocked }],
+        [
+          { ...failedB, id: 'first', members: [member('a', 'passed'), member('c', 'passed'), member('b', 'failed')] },
+          { ...failedB, id: 'retry', error: { code: 'ERROR', message: 'failed c' }, members: [member('a', 'passed'), member('c', 'failed'), member('b', 'skipped', blocked)] },
+        ],
+      ),
+    ).toMatchObject({ results: ['passed', 'failed'] });
+    const settled = { id: 'only', status: 'passed', members: [member('a', 'passed'), member('b', 'passed')], artifacts: [] };
+    expect(history([{ id: 'a', status: 'flaky' }, { id: 'b', status: 'passed' }], [settled], 'passed')).toMatchObject({ results: ['flaky'] });
+  });
+
+  it('keeps a crash on the attempt while a remaining member never ran because of it', () => {
+    const crashed = { skip: { cause: 'infrastructure-unavailable', reason: 'worker crashed' } };
+    const attempt = { id: 'attempt', status: 'failed', error: { code: 'WORKER_CRASHED', message: 'worker crashed' }, members: [member('b', 'skipped', crashed), member('a', 'skipped', crashed)], artifacts: [] };
+    expect(retained(attempt)).toMatchObject({ status: 'failed', attempts: [{ status: 'failed', error: attempt.error }] });
+  });
+
+  it('takes the verdict of a later run that was interrupted, which is no retry', () => {
+    const group = retained(
+      { id: 'first', status: 'failed', cutRetry: false, error: { code: 'ERROR', message: 'failed b' }, members: [member('a', 'passed'), member('b', 'failed')], artifacts: [] },
+      { id: 'rerun', status: 'interrupted', cutRetry: false, members: [member('a', 'interrupted'), member('b', 'skipped')], artifacts: [] },
+    );
+    expect(group).toMatchObject({ status: 'interrupted' });
+  });
+
+  it('takes no verdict from an interrupted retry', () => {
+    const group = retained(
+      { id: 'first', status: 'failed', error: { code: 'ERROR', message: 'failed b' }, members: [member('a', 'passed'), member('b', 'failed')], artifacts: [] },
+      { id: 'retry', status: 'interrupted', members: [member('a', 'passed'), member('b', 'interrupted')], artifacts: [] },
+    );
+    expect(group).toMatchObject({ status: 'passed', attempts: [{ status: 'passed' }, { status: 'interrupted' }] });
+  });
+
+  it('clears a failure an earlier rerun kept for a blocked member once that member retires too', () => {
+    const group = retained({ id: 'attempt', status: 'failed', error: { code: 'ERROR', message: 'failed b' }, members: [member('a', 'passed'), member('c', 'skipped', blocked)], artifacts: [] });
+    expect(group).toMatchObject({ status: 'passed', attempts: [{ status: 'passed' }] });
+    expect(group?.attempts[0]).not.toHaveProperty('error');
+  });
+
+  it('keeps an interrupted attempt interrupted when the member it cut retires', () => {
+    const group = retained({ id: 'attempt', status: 'interrupted', members: [member('a', 'passed'), member('b', 'interrupted')], artifacts: [] });
+    expect(group).toMatchObject({ status: 'interrupted', attempts: [{ status: 'interrupted' }] });
+  });
+
+  it('keeps a suite hook failure on the attempt when a member that did not fail retires', () => {
+    const error = { code: 'HOOK_FAILED', phase: 'afterAll', message: 'afterAll failed' };
+    const group = retained({ id: 'attempt', status: 'failed', error, members: [member('a', 'passed'), member('b', 'passed')], artifacts: [] });
+    expect(group).toMatchObject({ status: 'failed', attempts: [{ status: 'failed', error }] });
+  });
 });
 
 describe('previousFileDurations', () => {

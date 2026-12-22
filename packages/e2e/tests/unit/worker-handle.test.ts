@@ -110,7 +110,6 @@ const BOOT_TEST: CollectedTest = {
   parallel: { declared: false, ordered: undefined, suiteHooks: false },
   serialId: undefined,
   selected: true,
-  focused: false,
 };
 
 async function bootedWorker(engine: Engine, host: Pick<TargetWorkerHost, 'fatal' | 'finished'> & { onShutdownDone?: () => void }): Promise<TargetWorker> {

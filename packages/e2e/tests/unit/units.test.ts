@@ -33,6 +33,9 @@ const target: ResolvedTarget = {
   video: { mode: 'off', source: 'default' },
   fullyParallel: false,
   failOnAppError: false,
+  tests: ['tests/**/*.e2e.ts'],
+  grep: undefined,
+  grepInvert: undefined,
 };
 
 function makeTest(
@@ -61,7 +64,6 @@ function makeTest(
     parallel: { declared: false, ordered: undefined, suiteHooks: false },
     serialId: undefined,
     selected: true,
-    focused: false,
     ...overrides,
   };
 }

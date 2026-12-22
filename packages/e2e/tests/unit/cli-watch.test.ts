@@ -84,7 +84,7 @@ describe('classifyChange and watchRoots', () => {
     scope = {
       projectRoot: root,
       configPath: path.join(root, 'e2e.config.ts'),
-      tests: ['tests/**/*.e2e.ts', '!tests/wip/**'],
+      tests: [['tests/**/*.e2e.ts', '!tests/wip/**']],
       written: [path.join(root, 'test-results'), path.join(root, 'tests', 'cache')],
       writtenFiles: [],
     };
@@ -92,7 +92,7 @@ describe('classifyChange and watchRoots', () => {
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   it('names a test file, a source file a test could import, the config, and nothing under node_modules, a dot directory, or what the run writes', () => {
-    const globs = compileGlobList(scope.tests);
+    const globs = scope.tests.map((list) => compileGlobList(list));
     const at = (...segments: string[]) => classifyChange(scope, globs, path.join(root, ...segments));
     expect(at('tests', 'agent', 'signup.e2e.ts')).toEqual({ kind: 'test', file: 'tests/agent/signup.e2e.ts' });
     expect(at('e2e.config.ts')).toEqual({ kind: 'config' });
@@ -107,15 +107,28 @@ describe('classifyChange and watchRoots', () => {
     expect(at('..', 'other', 'tests', 'x.e2e.ts')).toBeUndefined();
   });
 
+  it('names a test file any target takes, though another target excludes it, and watches every target list', () => {
+    mkdirSync(path.join(root, 'api'));
+    const split: WatchScope = { ...scope, tests: [['tests/**/*.e2e.ts', '!tests/api/**'], ['tests/api/**/*.e2e.ts', 'api/**/*.e2e.ts']] };
+    const globs = split.tests.map((list) => compileGlobList(list));
+    const at = (...segments: string[]) => classifyChange(split, globs, path.join(root, ...segments));
+    expect(at('tests', 'api', 'users.e2e.ts')).toEqual({ kind: 'test', file: 'tests/api/users.e2e.ts' });
+    expect(at('tests', 'ui', 'home.e2e.ts')).toEqual({ kind: 'test', file: 'tests/ui/home.e2e.ts' });
+    expect(at('api', 'health.e2e.ts')).toEqual({ kind: 'test', file: 'api/health.e2e.ts' });
+    const both: WatchScope = { ...split, tests: [['tests/**/*.e2e.ts', '!tests/wip/**'], ['tests/api/**/*.e2e.ts', '!tests/wip/**']] };
+    expect(classifyChange(both, both.tests.map((list) => compileGlobList(list)), path.join(root, 'tests', 'wip', 'draft.e2e.ts'))).toBeUndefined();
+    expect(watchRoots(split, globs).map((watched) => path.relative(root, watched.dir))).toEqual(['tests', 'api', '']);
+  });
+
   it('ignores the --timings file itself but not saves under a --timings path that names a directory', () => {
-    const globs = compileGlobList(scope.tests);
+    const globs = scope.tests.map((list) => compileGlobList(list));
     const file: WatchScope = { ...scope, writtenFiles: [path.join(root, 'timings.json')] };
     expect(classifyChange(file, globs, path.join(root, 'timings.json'))).toBeUndefined();
     const directory: WatchScope = { ...scope, writtenFiles: [path.join(root, 'tests')] };
     expect(classifyChange(directory, globs, path.join(root, 'tests', 'agent', 'signup.e2e.ts'))).toEqual({ kind: 'test', file: 'tests/agent/signup.e2e.ts' });
     mkdirSync(path.join(root, 'src'));
-    const wide: WatchScope = { ...directory, tests: ['**/*.e2e.ts'] };
-    expect(watchRoots(wide, compileGlobList(wide.tests))).toContainEqual({ dir: path.join(root, 'tests'), recursive: true });
+    const wide: WatchScope = { ...directory, tests: [['**/*.e2e.ts']] };
+    expect(watchRoots(wide, wide.tests.map((list) => compileGlobList(list)))).toContainEqual({ dir: path.join(root, 'tests'), recursive: true });
   });
 
   it('a glob from the project root watches the root flat and its directories, not node_modules or dot directories', () => {
@@ -123,8 +136,8 @@ describe('classifyChange and watchRoots', () => {
     mkdirSync(path.join(root, '.e2e'));
     mkdirSync(path.join(root, 'test-results'));
     mkdirSync(path.join(root, 'src'));
-    const wide: WatchScope = { ...scope, tests: ['**/*.e2e.ts'] };
-    expect(watchRoots(wide, compileGlobList(wide.tests))).toEqual([
+    const wide: WatchScope = { ...scope, tests: [['**/*.e2e.ts']] };
+    expect(watchRoots(wide, wide.tests.map((list) => compileGlobList(list)))).toEqual([
       { dir: root, recursive: false },
       { dir: path.join(root, 'src'), recursive: true },
       { dir: path.join(root, 'tests'), recursive: true },
@@ -132,24 +145,24 @@ describe('classifyChange and watchRoots', () => {
   });
 
   it('watches the literal prefix of each glob, climbed to the nearest existing directory, and the config directory flat', () => {
-    const two: WatchScope = { ...scope, tests: ['tests/later/**/*.e2e.ts', 'tests/agent/*.e2e.ts'] };
-    expect(watchRoots(two, compileGlobList(two.tests))).toEqual([
+    const two: WatchScope = { ...scope, tests: [['tests/later/**/*.e2e.ts', 'tests/agent/*.e2e.ts']] };
+    expect(watchRoots(two, two.tests.map((list) => compileGlobList(list)))).toEqual([
       { dir: path.join(root, 'tests'), recursive: true },
       { dir: root, recursive: false },
     ]);
-    const missing: WatchScope = { ...scope, tests: ['spec/**/*.e2e.ts'] };
-    expect(watchRoots(missing, compileGlobList(missing.tests))).toEqual([
+    const missing: WatchScope = { ...scope, tests: [['spec/**/*.e2e.ts']] };
+    expect(watchRoots(missing, missing.tests.map((list) => compileGlobList(list)))).toEqual([
       { dir: root, recursive: false },
       { dir: path.join(root, 'tests'), recursive: true },
     ]);
     mkdirSync(path.join(root, 'spec'));
-    const apart: WatchScope = { ...scope, configPath: undefined, tests: ['tests/agent/*.e2e.ts', 'spec/**/*.e2e.ts'] };
-    expect(watchRoots(apart, compileGlobList(apart.tests))).toEqual([
+    const apart: WatchScope = { ...scope, configPath: undefined, tests: [['tests/agent/*.e2e.ts', 'spec/**/*.e2e.ts']] };
+    expect(watchRoots(apart, apart.tests.map((list) => compileGlobList(list)))).toEqual([
       { dir: path.join(root, 'tests', 'agent'), recursive: true },
       { dir: path.join(root, 'spec'), recursive: true },
     ]);
-    const literal: WatchScope = { ...scope, configPath: undefined, tests: ['tests/agent/signup.e2e.ts'] };
-    expect(watchRoots(literal, compileGlobList(literal.tests))).toEqual([{ dir: path.join(root, 'tests', 'agent'), recursive: true }]);
+    const literal: WatchScope = { ...scope, configPath: undefined, tests: [['tests/agent/signup.e2e.ts']] };
+    expect(watchRoots(literal, literal.tests.map((list) => compileGlobList(list)))).toEqual([{ dir: path.join(root, 'tests', 'agent'), recursive: true }]);
   });
 
   it('triggerOf runs the files that still exist, a source change over them, and the config over everything', () => {
@@ -169,7 +182,7 @@ describe('ChangeWatcher', () => {
     vi.useFakeTimers();
     root = mkdtempSync(path.join(tmpdir(), 'e2e-watch-'));
     mkdirSync(path.join(root, 'tests'));
-    scope = { projectRoot: root, configPath: path.join(root, 'e2e.config.ts'), tests: ['tests/**/*.e2e.ts'], written: [], writtenFiles: [] };
+    scope = { projectRoot: root, configPath: path.join(root, 'e2e.config.ts'), tests: [['tests/**/*.e2e.ts']], written: [], writtenFiles: [] };
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -218,7 +231,7 @@ describe('ChangeWatcher', () => {
   it('a directory made under the flat root is watched from then on', () => {
     const listeners = new Map<string, (event: string, filename: string | null) => void>();
     const closed: string[] = [];
-    const wide: WatchScope = { ...scope, tests: ['**/*.e2e.ts'] };
+    const wide: WatchScope = { ...scope, tests: [['**/*.e2e.ts']] };
     const watcher = new ChangeWatcher(wide, () => undefined, () => undefined, fakeWatch(listeners, closed));
     expect(watcher.start()).toEqual([
       { dir: root, recursive: false },
@@ -289,7 +302,7 @@ describe('watchSession', () => {
   let root: string;
   let configPath: string;
   const loaded = (): RunOutcome['config'] =>
-    ({ projectRoot: root, configPath, tests: ['tests/**/*.e2e.ts'], reporters: ['list'], output: '.e2e', cache: { dir: path.join(root, '.e2e', 'cache') } }) as unknown as RunOutcome['config'];
+    ({ projectRoot: root, configPath, tests: ['tests/**/*.e2e.ts'], targets: [{ name: 'web', tests: ['tests/**/*.e2e.ts'] }], reporters: ['list'], output: '.e2e', cache: { dir: path.join(root, '.e2e', 'cache') } }) as unknown as RunOutcome['config'];
   const outcome = (exitCode: number, config: RunOutcome['config']): RunOutcome => ({ exitCode, config }) as unknown as RunOutcome;
   const passed = (exitCode = 0): RunOutcome => outcome(exitCode, loaded());
   const settle = () => vi.advanceTimersByTimeAsync(0);

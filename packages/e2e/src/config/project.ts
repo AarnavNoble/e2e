@@ -7,7 +7,7 @@ import { isStrictlyInside, onDiskPath } from '@e2e-dev/core/lib/internal/paths';
 import type { ScreenshotDefaults } from '@e2e-dev/core/lib/config/screenshot-tolerance';
 import { didYouMean } from '@e2e-dev/core/lib/internal/suggest';
 import { isRecordingMode, legacyTraceSpelling, RECORDING_MODES, type RecordingKind, type ResolvedRecording } from '../run/recording-modes.ts';
-import { compileGlob, compileGlobList, discoverFiles, literalPrefix } from '@e2e-dev/core/lib/internal/globs';
+import { compileGlob, discoverFiles, literalPrefix } from '@e2e-dev/core/lib/internal/globs';
 import { isRecord } from '@e2e-dev/core/lib/internal/objects';
 import { boundedInt, describeValue, optionalBoolean, timerMs } from '@e2e-dev/core/lib/config/validate';
 import type { ArtifactStore, ArtifactsConfig } from '../types/artifacts.ts';
@@ -18,6 +18,7 @@ import { isModelInstance, runLimits } from '@e2e-dev/core/lib/config/agent';
 import { isCiMode, resolveAgents, resolveAvailableSecrets, resolveCacheConfig, resolveSecrets, withProjectSecrets, type CacheDirSource, type ResolvedConfig as AutomationConfig } from '@e2e-dev/core/lib/config/resolve';
 import { resolveExpectConfig } from './expect-group.ts';
 import { digestTargets, resolveTargets, type ResolvedTarget } from './targets.ts';
+import { normalizeTests, titlePatterns } from './test-globs.ts';
 import { registerEngineRedactions, registerStaticSecrets } from '@e2e-dev/core/lib/run/secrecy';
 
 export { isCiMode, type ResolvedCredential, type ResolvedLimits } from '@e2e-dev/core/lib/config/resolve';
@@ -175,6 +176,7 @@ export function resolveProjectConfig(input: ProjectConfig, options: ConfigOption
 
   const recordings = runRecordings(raw, cli);
   const fullyParallel = optionalBoolean(raw.fullyParallel, 'fullyParallel');
+  const tests = normalizeTests(raw.tests, options.projectRoot);
   const failOnAppError = optionalBoolean(raw.failOnAppError, 'failOnAppError');
   const targets = resolveTargets(raw.targets, (target, where) => {
     const own = optionalBoolean(target.fullyParallel, `${where} fullyParallel`);
@@ -183,9 +185,11 @@ export function resolveProjectConfig(input: ProjectConfig, options: ConfigOption
       video: targetRecording(recordings.video, target.video, `${where} video`, 'video'),
       fullyParallel: cli.fullyParallel ?? own ?? fullyParallel ?? false,
       failOnAppError: optionalBoolean(target.failOnAppError, `${where} failOnAppError`) ?? failOnAppError ?? false,
+      tests: target.tests === undefined ? tests : normalizeTests(target.tests, options.projectRoot, `${where} tests`),
+      grep: titlePatterns(target.grep, `${where} grep`),
+      grepInvert: titlePatterns(target.grepInvert, `${where} grepInvert`),
     };
   });
-  const tests = normalizeTests(raw.tests, options.projectRoot);
 
   const timeout = timerMs(raw.timeout, 'timeout') ?? 120_000;
   const launchTimeout = timerMs(raw.launchTimeout, 'launchTimeout') ?? 60_000;
@@ -252,7 +256,7 @@ export function resolveProjectConfig(input: ProjectConfig, options: ConfigOption
     credentials,
     secrets,
     allSecrets,
-    configDigest: computeConfigDigest(raw, projectId, targets),
+    configDigest: computeConfigDigest(raw, projectId, targets, tests),
   };
   const where = cli.output === undefined ? 'output' : '--output';
   const value = cli.output ?? raw.output;
@@ -291,7 +295,7 @@ export function resolveOutputDir(
 }
 
 export function validateOutput(
-  { projectRoot, output, cache: { dir: cacheDir }, tests }: ResolvedConfig,
+  { projectRoot, output, cache: { dir: cacheDir }, tests, targets }: ResolvedConfig,
   mode: 'run' | 'inspect' | 'session' | 'bootstrap' | 'cleanup',
   named = `output ${JSON.stringify(output)}`,
   cacheSource: CacheDirSource | 'the cache' = 'the cache',
@@ -314,7 +318,7 @@ export function validateOutput(
   }
   if (isWithin(real, cache)) refuse(`is the cache directory ${path.relative(root, cache)} or inside it; keep results and the replay cache apart`);
   const ownedDirs = mode === 'session' ? ['results/mcp', 'videos'] : OUTPUT_OWNED_DIRS;
-  const testLists = [tests];
+  const testLists = guardedTestLists(tests, targets);
   for (const owned of ownedDirs) {
     const directory = onDiskPath(path.join(output, owned));
     if (isWithin(cache, directory)) {
@@ -341,6 +345,10 @@ export function validateOutput(
       refuse(`holds ${path.relative(projectRoot, scanned) || '.'}, where the tests glob ${JSON.stringify(pattern)} finds test files; name a directory outside it`);
     }
   }
+}
+
+function guardedTestLists(tests: readonly string[], targets: readonly ResolvedTarget[]): (readonly string[])[] {
+  return [...new Map([tests, ...targets.map((target) => target.tests)].map((list) => [JSON.stringify(list), list])).values()];
 }
 
 const ARTIFACTS_KEYS = new Set(['store']);
@@ -441,53 +449,6 @@ function isArtifactStore(value: unknown): value is ArtifactStore {
   );
 }
 
-function normalizeTests(tests: unknown, projectRoot: string): readonly string[] {
-  const patterns = tests === undefined ? ['tests/**/*.e2e.ts'] : tests;
-  const list = typeof patterns === 'string' ? [patterns] : patterns;
-  if (!Array.isArray(list)) {
-    throw new ConfigurationError(
-      'INVALID_CONFIG',
-      `tests must be a glob or a list of globs relative to the project root, got ${describeValue(list)}`,
-    );
-  }
-  if (list.length === 0) {
-    throw new ConfigurationError('INVALID_CONFIG', 'tests must not be empty');
-  }
-  const globs: string[] = [];
-  for (const glob of list) {
-    if (typeof glob !== 'string' || glob === '') {
-      throw new ConfigurationError(
-        'INVALID_CONFIG',
-        `tests must be a glob or a list of globs relative to the project root, got ${describeValue(glob)} in the list`,
-      );
-    }
-    globs.push(glob);
-  }
-  if (compileGlobList(globs).include.length === 0) {
-    throw new ConfigurationError(
-      'INVALID_CONFIG',
-      `tests has only "!" exclusions, which select nothing; add a glob that selects files, such as ["tests/**/*.e2e.ts", ${globs.map((glob) => JSON.stringify(glob)).join(', ')}]`,
-    );
-  }
-  for (const entry of globs) rejectDirectoryEntry(entry, projectRoot);
-  return [...new Set(globs)];
-}
-
-function rejectDirectoryEntry(entry: string, projectRoot: string): void {
-  const excluding = entry.startsWith('!');
-  const glob = compileGlob(excluding ? entry.slice(1) : entry);
-  const names = literalPrefix(glob);
-  if (names.length !== glob.segments.length) return;
-  if (statSync(path.join(projectRoot, ...names), { throwIfNoEntry: false })?.isDirectory() !== true) return;
-  const dir = names.join('/');
-  throw new ConfigurationError(
-    'INVALID_GLOB',
-    excluding
-      ? `tests entry ${JSON.stringify(entry)} names a directory, and a glob names files, so it excludes nothing; write "!${dir}/**" to exclude everything under it`
-      : `tests entry ${JSON.stringify(entry)} names a directory, and a glob names files, so it selects nothing; write "${dir}/**/*.e2e.ts" to select the test files under it`,
-  );
-}
-
 function resolveProjectId(explicit: string | undefined, projectRoot: string): string {
   if (explicit !== undefined) {
     if (explicit.length === 0 || explicit.length > 256) {
@@ -519,6 +480,7 @@ function computeConfigDigest(
   raw: ProjectConfig & { readonly reporters?: unknown; readonly filters?: unknown; readonly services?: unknown; readonly telemetry?: unknown },
   projectId: string,
   targets: readonly ResolvedTarget[],
+  tests: readonly string[],
 ): string {
   const {
     expect: matchers,
@@ -567,7 +529,7 @@ function computeConfigDigest(
       Object.keys(raw.secrets).map((name) => [name, { secretName: name }]),
     );
   }
-  sanitized['targets'] = digestTargets(targets);
+  sanitized['targets'] = digestTargets(targets, tests);
   const services = digestServices(raw.services);
   if (services !== undefined) sanitized['services'] = services;
   return canonicalDigest(sanitized);

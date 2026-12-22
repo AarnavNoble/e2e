@@ -6,7 +6,9 @@ import { resolveConfig, type ResolvedRunConfig, type RunCliOverrides } from '../
 import { collect, collectInMemory, collectSetups, type Collection } from '../collect/collect.ts';
 import type { FileSelection } from '../collect/selection.ts';
 import type { ModuleRegistration } from '../collect/registry.ts';
+import { emptyTargetNotices } from '../collect/no-tests.ts';
 import {
+  configPairs,
   consumesSession,
   repeatEach,
   select,
@@ -54,7 +56,7 @@ import { processSecrets, redactProviderKeys, registerProviderKeys, registerStati
 import { warnOfNodeDebug } from './node-debug.ts';
 import { nextRerunDir, pruneArtifacts } from './result-paths.ts';
 import { failedSkipIds, recordSinceLastRun, type SinceLastRun } from './since-last-run.ts';
-import { carryForward, fileDurationKey, lastFailedIds, readLastRun, readWithReruns, reportArtifactPaths, retainCollectedHistory, type RerunCollection } from './last-run.ts';
+import { carryForward, fileDurationKey, lastFailedIds, readLastRun, readWithReruns, reportArtifactPaths, rerunPairKey, retainCollectedHistory, type RerunCollection } from './last-run.ts';
 import { loadTimings, writeTimings } from './timings.ts';
 import { childProcessSpawner } from './worker/handle.ts';
 import { copyServiceValues, NO_SERVICES, servicesToStart, startServices, targetServiceViews, visibleServiceNames, type RunServices } from './services.ts';
@@ -822,12 +824,17 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
                 );
           const inputs = await selectionInputs(options, config);
           lastRun = inputs.lastRun;
+          const uncollectedTargets = new Map(
+            collection.uncollected.flatMap((entry) => (entry.targets === undefined ? [] : [[entry.file, entry.targets] as const])),
+          );
           rerunCollection = {
             testIds: new Set(collection.tests.map((test) => test.id)),
             uncollectedFiles: new Set(collection.uncollected.map((skipped) => skipped.file)),
             targetIds: new Set(config.targets.map((target) => target.name)),
+            uncollectedTargets,
           };
           if (lastRun !== undefined) {
+            rerunCollection = { ...rerunCollection, ...configPairs(collection, config, rerunPairKey) };
             const history = (await readWithReruns(outputLayout(config.output).withReruns, lastRun)) ?? lastRun;
             lastRuns = retainCollectedHistory(history, rerunCollection);
           }
@@ -880,6 +887,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
 
     for (const message of options.tests?.notices ?? []) notice({ source: { kind: 'run' }, level: 'info', message });
     for (const message of recordingNotices(selection.perTarget, { explore: options.tests?.explore !== undefined })) notice({ source: { kind: 'run' }, level: 'warning', message });
+    for (const message of emptyTargetNotices(selection)) notice({ source: { kind: 'run' }, level: 'warning', message });
 
     const workerConfigPath = options.rawConfig === undefined && options.tests === undefined ? config.configPath : undefined;
     const inProcess = workerConfigPath === undefined;

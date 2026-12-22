@@ -20,9 +20,15 @@ export interface ResolvedTarget extends AutomationTarget {
   readonly fullyParallel: boolean;
   /** Whether a test on the target fails when the app threw an error nothing caught: the target's `failOnAppError`, else the config's, else false. A test's own wins over it. */
   readonly failOnAppError: boolean;
+  /** The test file globs the target runs: its own `tests`, else the config's. */
+  readonly tests: readonly string[];
+  /** The target's `grep` patterns, a test's title path matching any of them; undefined when it sets none. */
+  readonly grep: readonly RegExp[] | undefined;
+  /** The target's `grepInvert` patterns, a test's title path matching none of them; undefined when it sets none. */
+  readonly grepInvert: readonly RegExp[] | undefined;
 }
 
-export const TARGET_KEYS: ReadonlySet<string> = new Set(['name', 'engine', 'identity', 'environment', 'needs', 'trace', 'video', 'fullyParallel', 'failOnAppError']);
+export const TARGET_KEYS: ReadonlySet<string> = new Set(['name', 'engine', 'identity', 'environment', 'needs', 'trace', 'video', 'fullyParallel', 'failOnAppError', 'tests', 'grep', 'grepInvert']);
 
 const SERVICES_INSTEAD =
   "Declare the process in services with server({ executable, args }) from e2e, then open it with web({ app: { service: 'frontend' } }) or list it in the target's needs";
@@ -42,7 +48,7 @@ function unknownTargetKey(where: string, key: string): ConfigurationError {
   if (removed !== undefined) return new ConfigurationError('INVALID_CONFIG', `${where} sets ${key}, which targets no longer accept. ${removed}`);
   return new ConfigurationError(
     'INVALID_CONFIG',
-    `${where} has unknown key "${key}"; a target is { name?, engine, identity?, environment?, needs?, trace?, video?, fullyParallel?, failOnAppError? }${didYouMean(key, [...TARGET_KEYS])}`,
+    `${where} has unknown key "${key}"; a target is { name?, engine, identity?, environment?, needs?, trace?, video?, fullyParallel?, failOnAppError?, tests?, grep?, grepInvert? }${didYouMean(key, [...TARGET_KEYS])}`,
   );
 }
 
@@ -56,7 +62,10 @@ function resolveNeeds(needs: unknown, service: string | undefined, where: string
 
 export function resolveTargets(
   declared: unknown,
-  settings: (target: Pick<Target, 'trace' | 'video' | 'fullyParallel' | 'failOnAppError'>, where: string) => Pick<ResolvedTarget, 'trace' | 'video' | 'fullyParallel' | 'failOnAppError'>,
+  settings: (
+    target: Pick<Target, 'trace' | 'video' | 'fullyParallel' | 'failOnAppError' | 'tests' | 'grep' | 'grepInvert'>,
+    where: string,
+  ) => Pick<ResolvedTarget, 'trace' | 'video' | 'fullyParallel' | 'failOnAppError' | 'tests' | 'grep' | 'grepInvert'>,
 ): readonly ResolvedTarget[] {
   if (declared === undefined) {
     throw new ConfigurationError(
@@ -134,12 +143,15 @@ export function resolveTargets(
   });
 }
 
-export function digestTargets(targets: readonly ResolvedTarget[]) {
-  return targets.map(({ name, platform, engine, identity, environment }) => obj({
+export function digestTargets(targets: readonly ResolvedTarget[], configTests: readonly string[]) {
+  return targets.map(({ name, platform, engine, identity, environment, tests, grep, grepInvert }) => obj({
     name,
     platform,
     identity,
     environment,
+    tests: sameTests(tests, configTests) ? undefined : tests,
+    grep: grep?.map(String),
+    grepInvert: grepInvert?.map(String),
     engine: obj({
       name: engine.name,
       version: engine.version,
@@ -149,4 +161,8 @@ export function digestTargets(targets: readonly ResolvedTarget[]) {
       service: engine.service,
     }),
   }));
+}
+
+export function sameTests(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((entry, index) => entry === b[index]);
 }

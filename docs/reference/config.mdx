@@ -149,6 +149,8 @@ tests: ['tests/**/*.e2e.ts', '!tests/wip/**'], // default: 'tests/**/*.e2e.ts'
   whatever the order of the list.
 - Discovery skips `node_modules` and ignores symlinks.
 - A dot directory is included only when a glob segment starts with a dot.
+- A target's own `tests` replaces this list for that target; see
+  [targets](#targets).
 - The default selects TypeScript only. For JavaScript tests, set
   `'tests/**/*.e2e.js'` ([JavaScript](#javascript)).
 
@@ -522,6 +524,39 @@ targets: [
   [`targets`](/reference/test#targets) leaves out its name, is skipped for
   it. A `test.setup` that a selected test depends on must be runnable there,
   or selection fails with `COLLECTION_ERROR`.
+- A target's `tests` takes the same globs as the top-level
+  [`tests`](#tests) and replaces them for that target, like a Playwright
+  project's `testMatch` and `testIgnore`. A test in a file they don't match
+  has no result on that target, in `e2e list` and in the report.
+- A target's `grep` and `grepInvert` work like Playwright's project `grep`
+  and `grepInvert`, on the title path `--grep` reads: the `describe` titles
+  and the test's own, joined by spaces. A test whose title matches none of
+  `grep`, or any of `grepInvert`, has no result on that target. A serial
+  group runs whole on a target when a member it keeps runs, as with
+  `--grep`, so a `--tag` or `--grep-invert` that leaves out every member it
+  keeps leaves the group out. Setup tests are not filtered, and `--grep` filters
+  further.
+- A `test.setup` that a selected test depends on must be in a file that
+  test's target matches, or selection fails with `COLLECTION_ERROR`. When
+  another target's globs find the setup file, the error names it.
+- A session name belongs to one setup test in the whole config, across
+  targets with their own `tests` too. Give each target's setup its own
+  session name.
+- `e2e run` imports every target's files, whichever targets `--target`
+  selects, so an import error in any of them fails the run, unless
+  positionals name other files. A `.only` on a test left out by every
+  selected target's `tests`, `grep`, or `grepInvert` doesn't focus the run,
+  nor narrows a `describe.only` around it, and CI doesn't reject it with
+  `ONLY_IN_CI`. A selected target whose own `tests`, `grep`, or `grepInvert`
+  match no ordinary test prints a notice naming it while another target
+  runs tests.
+
+```ts
+targets: [
+  { name: 'admin', engine: web({ app: { url: 'http://localhost:3001' } }), tests: ['tests/admin/**/*.e2e.ts', 'tests/setup/*.e2e.ts'] },
+  { name: 'shop', engine: web({ app: { url: 'http://localhost:3000' } }), tests: ['tests/**/*.e2e.ts', '!tests/admin/**'] },
+],
+```
 
 | Option | Type | Default |
 | --- | --- | --- |
@@ -533,6 +568,9 @@ targets: [
 | [`trace`](#trace) | `RecordingMode` | the config's `trace` |
 | [`video`](#video) | `RecordingMode` | the config's `video` |
 | [`fullyParallel`](#fullyparallel) | `boolean` | the config's |
+| [`tests`](#tests) | `string \| string[]` | the config's `tests` |
+| `grep` | `RegExp \| RegExp[]` | - |
+| `grepInvert` | `RegExp \| RegExp[]` | - |
 | [`failOnAppError`](#failonapperror) | `boolean` | the config's |
 
 <Fold>
@@ -2173,7 +2211,7 @@ CI mode is on unless `CI` is unset, blank, `0`, or `false`.
 | `retries` | `0` | `1` |
 | `workers` | half the cores | `1` |
 | `cache` | `read-write` | `read-only` when unset |
-| `test.only`, `describe.only` | allowed | `ONLY_IN_CI`, exit code 2 |
+| `test.only`, `describe.only` | allowed | `ONLY_IN_CI`, exit code 2, on a test a selected target's `tests` and `grep` include |
 | `server({ reuseExisting })` | honored | ignored, with a notice |
 
 ## Loading

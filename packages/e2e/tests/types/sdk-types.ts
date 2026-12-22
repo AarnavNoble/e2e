@@ -280,6 +280,14 @@ customExecutorObservation.keyboardVisible satisfies boolean | undefined;
 // @ts-expect-error telemetry is a boolean
 ({ targets, telemetry: 'off' }) satisfies E2EConfig;
 ({ targets: [{ engine, fullyParallel: false }], fullyParallel: true }) satisfies E2EConfig;
+({ targets: [{ engine, tests: 'tests/api/**/*.e2e.ts' }, { engine, name: 'ui', tests: ['tests/**/*.e2e.ts', '!tests/api/**'] }] }) satisfies E2EConfig;
+// @ts-expect-error a target's tests are globs, not a number
+({ targets: [{ engine, tests: 5 }] }) satisfies E2EConfig;
+({ targets: [{ engine, grep: /smoke/, grepInvert: [/slow/, /flaky/] }] }) satisfies E2EConfig;
+// @ts-expect-error a target's grep is a RegExp, not a string
+({ targets: [{ engine, grep: 'smoke' }] }) satisfies E2EConfig;
+// @ts-expect-error a target's grepInvert is a RegExp, not a string
+({ targets: [{ engine, grepInvert: 'slow' }] }) satisfies E2EConfig;
 ({ targets: [{ engine, failOnAppError: false }], failOnAppError: true }) satisfies E2EConfig;
 // @ts-expect-error failOnAppError is a boolean
 ({ targets, failOnAppError: 'on' }) satisfies E2EConfig;

@@ -8,7 +8,7 @@ import { explainModuleError } from '../config/diagnose.ts';
 import { collectFile } from './collect-file.ts';
 import { includedFiles, type FileSelection } from './selection.ts';
 import { realPath } from './real-path.ts';
-import type { ResolvedConfig } from '../config/project.ts';
+import type { ResolvedConfig, ResolvedTarget } from '../config/project.ts';
 import { staticSecretLedger } from '@e2e-dev/core/lib/run/secrecy';
 import { declarationSite } from './fixture-errors.ts';
 import {
@@ -28,7 +28,6 @@ export interface CollectedTest extends RegisteredTest, TestIdentity {
   readonly serialRoot: GroupNode | undefined;
   readonly parallel: ParallelPlacement;
   readonly selected: boolean;
-  readonly focused: boolean;
 }
 
 export function testIdentity(test: CollectedTest): TestIdentity {
@@ -54,6 +53,35 @@ export interface CollectedFile {
   readonly selected: boolean;
   readonly lines?: readonly number[];
   readonly declaredLines?: readonly number[];
+  readonly targets?: ReadonlySet<string>;
+}
+
+interface TargetGlobList {
+  readonly tests: readonly string[];
+  readonly targets: readonly string[];
+}
+
+export function targetGlobLists(targets: readonly ResolvedTarget[]): TargetGlobList[] {
+  const lists = new Map<string, { tests: readonly string[]; targets: string[] }>();
+  for (const target of targets) {
+    const key = JSON.stringify(target.tests);
+    const entry = lists.get(key) ?? { tests: target.tests, targets: [] };
+    entry.targets.push(target.name);
+    lists.set(key, entry);
+  }
+  return [...lists.values()];
+}
+
+function discoverForTargets(projectRoot: string, targets: readonly ResolvedTarget[]): { files: string[]; targetsOf: ReadonlyMap<string, ReadonlySet<string>> } {
+  const targetsOf = new Map<string, Set<string>>();
+  for (const list of targetGlobLists(targets)) {
+    for (const file of discoverFiles(projectRoot, list.tests)) {
+      const found = targetsOf.get(file) ?? new Set<string>();
+      for (const name of list.targets) found.add(name);
+      targetsOf.set(file, found);
+    }
+  }
+  return { files: [...targetsOf.keys()].toSorted(compareCodePoints), targetsOf };
 }
 
 export interface Collection {
@@ -68,6 +96,7 @@ export interface Collection {
 export interface UncollectedFile {
   readonly file: string;
   readonly reason: string;
+  readonly targets?: ReadonlySet<string>;
 }
 
 const NEAR_MISS_SUFFIXES = [
@@ -271,7 +300,6 @@ function toCollectedTests(
       selected &&
       (lines === undefined || (declaredIn(absolutePath, registered.source) && lines.includes(registered.source!.line))),
   );
-  const focused = focusedTests(registration.tests, isSelected);
   return registration.tests.map((registered, index) => {
     const serialRoot = serialRoots[index];
     return {
@@ -282,20 +310,7 @@ function toCollectedTests(
       parallel: placementOf(groupChain(registered.group)),
       serialId: serialRoot === undefined ? undefined : serialIds.get(serialRoot),
       selected: isSelected[index]!,
-      focused: focused[index]!,
     };
-  });
-}
-
-function focusedTests(tests: readonly RegisteredTest[], isSelected: readonly boolean[]): boolean[] {
-  const markers = tests.map((test, index) => isSelected[index] ? [
-    ...groupChain(test.group).filter((group) => group.options.only === true),
-    ...(test.options.only === true ? [test] : []),
-  ] : []);
-  const narrowed = new Set(markers.flatMap((onPath) => onPath.slice(0, -1)));
-  return tests.map((test, index) => {
-    const innermost = markers[index]!.at(-1);
-    return innermost === test || (innermost !== undefined && !narrowed.has(innermost));
   });
 }
 
@@ -461,8 +476,8 @@ export function collectInMemory(
 }
 
 export async function collectSetups(config: ResolvedConfig): Promise<Collection> {
-  const discovered = discoverFiles(config.projectRoot, config.tests);
-  const { files, uncollected } = await collectFiles(config, discovered, () => false, true, new Map(), undefined);
+  const { files: discovered, targetsOf } = discoverForTargets(config.projectRoot, config.targets);
+  const { files, uncollected } = await collectFiles(config, discovered, targetsOf, () => false, () => true, new Map(), undefined);
   return { files, tests: files.flatMap((entry) => entry.tests), nearMisses: [], unmatchedPositionals: [], uncollected };
 }
 
@@ -472,17 +487,22 @@ export async function collect(
   graph?: string,
   selection?: FileSelection,
 ): Promise<Collection> {
-  const discovered = discoverFiles(config.projectRoot, config.tests);
+  const { files: discovered, targetsOf } = discoverForTargets(config.projectRoot, config.targets);
   const included = selection === undefined ? undefined : await includedFiles(selection, config.projectRoot, discovered);
   const { files: selectedFiles, unmatched, lines } = selectPositionals(config.projectRoot, discovered, positionals);
   const selected = new Set(selectedFiles);
   const isSelected = (file: string): boolean => selected.has(file) && (included === undefined || included.has(file));
-  const { files, uncollected } = await collectFiles(config, discovered, isSelected, positionals.length > 0 || included !== undefined, lines, graph);
+  const narrowed = positionals.length > 0 || included !== undefined;
+  const skippable = (file: string): boolean => narrowed && !isSelected(file);
+  const { files, uncollected } = await collectFiles(config, discovered, targetsOf, isSelected, skippable, lines, graph);
   return {
     files,
     ...(included === undefined ? {} : { includedFiles: included }),
     tests: files.flatMap((file) => file.tests),
-    nearMisses: discovered.length === 0 ? findNearMissTestFiles(config.projectRoot, config.tests) : [],
+    nearMisses:
+      discovered.length === 0
+        ? [...new Set(targetGlobLists(config.targets).flatMap((list) => findNearMissTestFiles(config.projectRoot, list.tests)))].toSorted(compareCodePoints)
+        : [],
     unmatchedPositionals: unmatched,
     uncollected,
   };
@@ -495,8 +515,9 @@ function isCollectionError(cause: unknown): cause is Error {
 async function collectFiles(
   config: ResolvedConfig,
   discovered: readonly string[],
+  targetsOf: ReadonlyMap<string, ReadonlySet<string>>,
   isSelected: (file: string) => boolean,
-  narrowed: boolean,
+  isSkippable: (file: string) => boolean,
   lines: ReadonlyMap<string, readonly number[]>,
   graph: string | undefined,
 ): Promise<{ files: CollectedFile[]; uncollected: UncollectedFile[] }> {
@@ -505,7 +526,8 @@ async function collectFiles(
   const { redact } = staticSecretLedger(config.allSecrets);
   for (const file of discovered) {
     const absolutePath = path.join(config.projectRoot, file);
-    const skippable = narrowed && !isSelected(file);
+    const skippable = isSkippable(file);
+    const targets = targetsOf.get(file)!;
     let registration: ModuleRegistration;
     try {
       registration = await collectFile(absolutePath, 'collect', redact, graph, config);
@@ -514,7 +536,7 @@ async function collectFiles(
         throw cause instanceof ConfigurationError ? cause : new ConfigurationError(cause.code, cause.message, { cause });
       }
       if (skippable) {
-        uncollected.push({ file, reason: isCollectionError(cause) ? cause.message : explainModuleError(cause, absolutePath) });
+        uncollected.push({ file, reason: isCollectionError(cause) ? cause.message : explainModuleError(cause, absolutePath), targets });
         continue;
       }
       if (isE2EError(cause) && cause.code === 'TYPESCRIPT_COMPILER_UNAVAILABLE') throw cause;
@@ -525,10 +547,10 @@ async function collectFiles(
       );
     }
     try {
-      files.push(collectFromRegistration(config.projectRoot, absolutePath, registration, isSelected(file), lines.get(file)));
+      files.push({ ...collectFromRegistration(config.projectRoot, absolutePath, registration, isSelected(file), lines.get(file)), targets });
     } catch (cause) {
       if (!skippable || !isCollectionError(cause)) throw cause;
-      uncollected.push({ file, reason: cause.message });
+      uncollected.push({ file, reason: cause.message, targets });
     }
   }
   return { files, uncollected };

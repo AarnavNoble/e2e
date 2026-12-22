@@ -148,6 +148,16 @@ describe('e2e explore', () => {
     expect(paths.map((entry) => entry!.split('/').at(-1)).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['finding-1.png', 'finding-2.png']);
   });
 
+  it('explores on a target whose grep and grepInvert would drop the goal, which is no test file', async () => {
+    const model = installExploreModel({
+      plan: () => ({ decision: 'finish', summary: 'Nothing to report.' }),
+      loop: () => [{ toolName: 'complete_step', input: { status: 'passed', summary: 'Looked' } }],
+    });
+    const outcome = await runExplore(project, { ...webTarget('web', app.url), grep: /checkout/, grepInvert: /home/ }, model);
+    expect(outcome.report.run.errors).toEqual([]);
+    expect(outcome.report.run.explore).toMatchObject({ ended: 'finished', summary: 'Nothing to report.' });
+  });
+
   it('keeps its own timeout and ignores the config\'s maxDuration', async () => {
     const model = installExploreModel({
       plan: () => ({ decision: 'finish', summary: 'Nothing to report.' }),

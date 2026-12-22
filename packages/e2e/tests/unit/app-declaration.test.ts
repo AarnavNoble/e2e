@@ -33,7 +33,7 @@ describe('target app fields', () => {
   it('names every key a target takes when one is unknown', () => {
     expect(refusal({ need: ['backend'] })).toMatchObject({
       code: 'INVALID_CONFIG',
-      message: expect.stringContaining('a target is { name?, engine, identity?, environment?, needs?, trace?, video?, fullyParallel?, failOnAppError? }; did you mean "needs"?'),
+      message: expect.stringContaining('a target is { name?, engine, identity?, environment?, needs?, trace?, video?, fullyParallel?, failOnAppError?, tests?, grep?, grepInvert? }; did you mean "needs"?'),
     });
   });
 
