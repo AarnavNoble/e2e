@@ -135,6 +135,17 @@ describe('web({ headers }) and app.basicAuth', () => {
     }, PROTECTED_CREDENTIAL);
   });
 
+  it('turns the HTTP cache off under basicAuth, so a fresh entry does not answer a later fetch', async () => {
+    await withContext(web(), app, async (context) => {
+      await context.handle.navigate({ url: app.url }, operation());
+      const page = await testPage(context.handle);
+      const answered = () => page.evaluate(() => fetch('/fresh').then((response) => response.ok, () => false));
+      expect(await answered()).toBe(true);
+      await driverOf(context.handle).setNetwork('offline');
+      expect(await answered()).toBe(false);
+    }, PROTECTED_CREDENTIAL);
+  });
+
   it('reports the configured user agent to the page, after a context reset too', async () => {
     await withContext(web({ userAgent: 'Mozilla/5.0 e2e-probe playwright' }), app, async (context) => {
       await context.handle.navigate({ url: app.url }, operation());

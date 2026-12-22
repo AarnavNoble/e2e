@@ -399,6 +399,10 @@ becomes are redacted like any configured secret. Type the credentials with
 | `INVALID_CONFIG` | `basicAuth` passed to `web()`. |
 
 <Note>
+In Chromium, `basicAuth` disables the browser's HTTP cache.
+</Note>
+
+<Note>
 WebKit can't scope a credential to an origin on its scheme's default port
 (`https://staging.example.com`) or with an IPv6 host. When the app's origin
 or one in `credentialOrigins` is such an origin, WebKit answers a `401` from

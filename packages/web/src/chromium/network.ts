@@ -715,17 +715,16 @@ export class CdpNetworkManager {
   private configure(session: Session, state: SessionState, detach = false): Promise<void> {
     if (!detach && state.activeRoutes > 0 && !this.routes.length) return Promise.resolve();
     const bypass = !detach && this.headers !== undefined && !state.serviceWorker;
-    const disableCache = bypass || (!detach && this.routes.length > 0);
     const handleAuthRequests = !detach && this.settings.basicAuth !== undefined;
-    const intercept = disableCache || handleAuthRequests;
+    const intercept = bypass || handleAuthRequests || (!detach && this.routes.length > 0);
     if (state.worker) {
       state.intercepting = intercept;
       return Promise.resolve();
     }
     const apply = async () => {
       const changes: Promise<void>[] = [];
-      if (state.cacheDisabled !== disableCache) {
-        changes.push(session.send('Network.setCacheDisabled', { cacheDisabled: disableCache }).then(() => { state.cacheDisabled = disableCache; }));
+      if (state.cacheDisabled !== intercept) {
+        changes.push(session.send('Network.setCacheDisabled', { cacheDisabled: intercept }).then(() => { state.cacheDisabled = intercept; }));
       }
       if (state.bypassing !== bypass) {
         changes.push(session.send('Network.setBypassServiceWorker', { bypass }).then(() => { state.bypassing = bypass; }));
