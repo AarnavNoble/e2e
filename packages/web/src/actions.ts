@@ -238,7 +238,7 @@ function checkControl(node: Element, roles: readonly string[]): Element {
 function checkedState(control: Element, roles: readonly string[]): CheckedState {
   if (!control.isConnected) return 'detached';
   if (control instanceof HTMLInputElement && (control.type === 'checkbox' || control.type === 'radio')) {
-    return { checked: control.checked, radio: control.type === 'radio' ? 'native' : null, native: true };
+    return { checked: Reflect.get(HTMLInputElement.prototype, 'checked', control) === true, radio: control.type === 'radio' ? 'native' : null, native: true };
   }
 
   const attr = (element: Element, name: string): string | null => Element.prototype.getAttribute.call(element, name);
@@ -264,7 +264,7 @@ function watchChange(control: Element, ms: number): ChangeWatch | null {
     resolve(state);
   };
   const changed = (event: Event): void => {
-    if (event.isTrusted && event.target === input) done(input.checked);
+    if (event.isTrusted && event.target === input) done(Reflect.get(HTMLInputElement.prototype, 'checked', input) === true);
   };
   scope.addEventListener('change', changed);
   const timer = timers.setTimeout(() => done(null), ms);

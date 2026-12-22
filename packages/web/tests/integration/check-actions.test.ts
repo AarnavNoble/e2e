@@ -107,6 +107,17 @@ describe.each(KINDS)('through the %s target', (kind) => {
     expect(await clicks(page)).toBe(2);
   });
 
+  test('reads the native checked state, not a checked getter the page defines on the box', async ({ page }) => {
+    await page.setContent(`<label><input type="checkbox" id="all">Select all</label><script>
+      const all = document.getElementById('all');
+      all.indeterminate = true;
+      const { get, set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
+      Object.defineProperty(all, 'checked', { set, get() { return this.indeterminate || get.call(this); } });
+    </script>`);
+    expect(await perform(await targetOf(page, kind, '#all'), { kind: 'check' })).toBeUndefined();
+    expect(await page.isChecked('#all')).toBe(true);
+  });
+
   test('checks an ARIA checkbox', async ({ page }) => {
     await page.setContent(`
       <div role="checkbox" id="box" aria-checked="false" tabindex="0"

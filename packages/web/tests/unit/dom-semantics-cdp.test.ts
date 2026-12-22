@@ -242,4 +242,30 @@ describe('DOM semantics in-page reader and mask guards under direct Chromium', (
       await own.close();
     }
   });
+
+  it('reads control values and checked state through native accessors, not ones the page defines on the element', async () => {
+    const own = await tab();
+    try {
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `(() => {
+          document.body.innerHTML = '<input data-testid="phone" value="(555) 123-4567"><select data-testid="plan"><option value="basic">Basic</option><option value="pro" selected>Pro</option></select><input type="checkbox" data-testid="all">';
+          const phone = document.querySelector('[data-testid=phone]');
+          const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+          Object.defineProperty(phone, 'value', { configurable: true, get() { return native.get.call(this).replace(/\\D/g, ''); } });
+          Object.defineProperty(document.querySelector('[data-testid=plan]'), 'value', { configurable: true, get() { return 'page'; } });
+          Object.defineProperty(document.querySelector('[data-testid=all]'), 'checked', { configurable: true, get() { return true; } });
+        })()`,
+      );
+      const reg = new CdpRefRegistry();
+      const settings: ReadSettings = { testIdAttribute: 'data-testid', site: undefined, base64Transfer: true };
+      const read = async (testId: string) =>
+        (await locate(own, { kind: 'query', query: { kind: 'testId', value: { kind: 'string', value: testId, exact: true } } }, { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes[0];
+      expect((await read('phone'))?.value).toBe('(555) 123-4567');
+      expect((await read('plan'))?.value).toBe('pro');
+      expect((await read('all'))?.states?.['checked']).toBe(false);
+    } finally {
+      await own.close();
+    }
+  });
 });

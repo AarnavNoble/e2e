@@ -72,6 +72,15 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const rawGetCTM = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getCTM : undefined;
   const rawGetBBox = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getBBox : undefined;
   const rawCheckVisibility = typeof Element.prototype.checkVisibility === 'function' ? Element.prototype.checkVisibility : undefined;
+  const valueGetter = (prototype: object): ((this: Element) => string) | undefined => Object.getOwnPropertyDescriptor(prototype, 'value')?.get;
+  const rawValues = new Map([
+    ['input', valueGetter(HTMLInputElement.prototype)],
+    ['textarea', valueGetter(HTMLTextAreaElement.prototype)],
+    ['select', valueGetter(HTMLSelectElement.prototype)],
+    ['option', valueGetter(HTMLOptionElement.prototype)],
+  ]);
+  const rawChecked: ((this: HTMLInputElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.get;
+  const rawSelected: ((this: HTMLOptionElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'selected')?.get;
   const tagOf = (el: Element): string => (rawTagName !== undefined ? rawTagName.call(el) : el.tagName);
   const localOf = (el: Element): string => (rawLocalName !== undefined ? rawLocalName.call(el) : el.localName);
   const namespaceOf = (el: Element): string | null => (rawNamespaceURI !== undefined ? rawNamespaceURI.call(el) : el.namespaceURI);
@@ -105,6 +114,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const getAttr = (el: Element, name: string): string | null => rawGetAttribute.call(el, name);
   const rootNodeOf = (node: Node): Node => (typeof rawGetRootNode === 'function' ? rawGetRootNode.call(node) : node.getRootNode());
   const elMatches = (el: Element, selector: string): boolean => rawMatches.call(el, selector);
+  const valueOf = (el: Element & { readonly value: string }): string => {
+    const read = rawValues.get(localOf(el));
+    return read !== undefined ? read.call(el) : el.value;
+  };
+  const checkedOf = (el: HTMLInputElement): boolean => (rawChecked !== undefined ? rawChecked.call(el) : el.checked);
+  const selectedOf = (el: HTMLOptionElement): boolean => (rawSelected !== undefined ? rawSelected.call(el) : el.selected);
   const SKIP_TAGS = [
     'script',
     'style',
@@ -1099,7 +1114,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (el.id !== '' && (getAttr(el, 'aria-labelledby') ?? '').trim().split(/\s+/).indexOf(el.id) !== -1) return null;
     if (elMatches(el, options.secureFieldSelector)) return '';
     if (role === 'textbox' || role === 'searchbox') {
-      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : textContentOf(el);
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? valueOf(el) : textContentOf(el);
     }
     if (role === 'combobox' || role === 'listbox') {
       let selected: Element[];
@@ -1112,7 +1127,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           ? []
           : ariaOwnedOf(listbox).filter((owned) => ariaBoolean(owned, 'aria-selected') === true && implicitRole(owned) === 'option');
       }
-      if (selected.length === 0 && el instanceof HTMLInputElement) return el.value;
+      if (selected.length === 0 && el instanceof HTMLInputElement) return valueOf(el);
       return selected.map((option) => contentNameOf(option, styleOf(option), walk)).join(' ');
     }
     if (RANGE_ROLES.indexOf(role ?? '') !== -1) {
@@ -1157,7 +1172,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const optionLabel = optionLabelOf(el);
     if (optionLabel !== null) return optionLabel;
     if (isButtonInput(el) && !elMatches(el, options.secureFieldSelector)) {
-      if (el.value.trim() !== '') return el.value.trim();
+      if (valueOf(el).trim() !== '') return valueOf(el).trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
       const title = getAttr(el, 'title');
@@ -1361,7 +1376,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         return full;
       }
       if (el instanceof HTMLInputElement && (el.type === 'submit' || el.type === 'button' || el.type === 'reset')) {
-        full = el.value;
+        full = valueOf(el);
         textCache.set(root, full);
         return full;
       }
@@ -1480,7 +1495,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const ariaLabel = getAttr(el, 'aria-label');
     if (ariaLabel !== null && ariaLabel.trim() !== '') return ariaLabel.trim();
     if (accnameOnly && isButtonInput(el)) {
-      if (el.value.trim() !== '') return el.value.trim();
+      if (valueOf(el).trim() !== '') return valueOf(el).trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
       const btnTitle = getAttr(el, 'title');
@@ -1518,7 +1533,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (summary !== null && summary !== '') return summary.trim();
     }
     if (isButtonInput(el)) {
-      if (el.value.trim() !== '') return el.value.trim();
+      if (valueOf(el).trim() !== '') return valueOf(el).trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
     }
@@ -1583,7 +1598,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const start = el.selectionStart;
       const end = el.selectionEnd;
       if (start === null || end === null || start === end) return null;
-      return el.value.slice(Math.min(start, end), Math.max(start, end));
+      return valueOf(el).slice(Math.min(start, end), Math.max(start, end));
     }
     if (!isEditingHost(el)) return null;
     const selection = ownerDocOf(el).getSelection();
@@ -2129,7 +2144,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const emptyOf = (el: Element, secure: boolean): boolean | null => {
     if (secure) return null;
     if (isHtml(el) && (localOf(el) === 'input' || localOf(el) === 'textarea')) {
-      return (el as HTMLInputElement | HTMLTextAreaElement).value === '';
+      return valueOf(el as HTMLInputElement | HTMLTextAreaElement) === '';
     }
     return textContentOf(el).trim() === '';
   };
@@ -2176,13 +2191,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (control === 'input') {
       const input = el as HTMLInputElement;
       const checkable = input.type === 'checkbox' || input.type === 'radio';
-      if (checkable) checked = input.checked;
-      if (!checkable || projection.checkableValue) value = input.value;
+      if (checkable) checked = checkedOf(input);
+      if (!checkable || projection.checkableValue) value = valueOf(input);
     } else if (control === 'textarea' || control === 'select') {
-      value = (el as HTMLTextAreaElement | HTMLSelectElement).value;
+      value = valueOf(el as HTMLTextAreaElement | HTMLSelectElement);
     } else if (control === 'option') {
-      selectedState = (el as HTMLOptionElement).selected;
-      if (projection.optionValue) value = (el as HTMLOptionElement).value;
+      selectedState = selectedOf(el as HTMLOptionElement);
+      if (projection.optionValue) value = valueOf(el as HTMLOptionElement);
     } else if (isEditingHost(el)) {
       const rendered = textOf(el).replace(/﻿/g, '');
       const text = textContentOf(el).replace(/﻿/g, '');

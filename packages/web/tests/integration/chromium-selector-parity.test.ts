@@ -118,6 +118,20 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(await expandedIds(false)).toEqual(['closed']);
   });
 
+  it('aligns raw role= checked and selected states when the page defines its own getters on the control', async () => {
+    await setBoth(
+      '<input type="checkbox" aria-label="Box" data-testid="box"><select size="2" aria-label="Plan"><option data-testid="basic">Basic</option><option selected data-testid="pro">Pro</option></select>',
+      () => {
+        Object.defineProperty(document.querySelector('[data-testid=box]'), 'checked', { configurable: true, get: () => true });
+        Object.defineProperty(document.querySelector('[data-testid=basic]'), 'selected', { configurable: true, get: () => true });
+      },
+    );
+    expect(await pwPage.locator('role=checkbox[checked=true]').count()).toBe(0);
+    expect(await rawIds('role=checkbox[checked=true]')).toEqual([]);
+    expect(await pwPage.locator('role=option[selected=true]').count()).toBe(1);
+    expect(await rawIds('role=option[selected=true]')).toEqual(['pro']);
+  });
+
   it('finds a native optgroup by the name its label attribute gives, as Playwright does', async () => {
     await setBoth(`
       <select multiple aria-label="Sessions">

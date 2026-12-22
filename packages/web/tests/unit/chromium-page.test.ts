@@ -940,6 +940,32 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('checks and selects through native accessors, not ones the page defines on the control', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        document.body.innerHTML = '<input type="checkbox" id="all"><select id="plan"><option>Basic</option><option id="pro" value="pro">Pro</option></select>';
+        const all = document.querySelector('#all');
+        all.indeterminate = true;
+        const checked = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
+        Object.defineProperty(all, 'checked', { configurable: true, set: checked.set, get() { return this.indeterminate || checked.get.call(this); } });
+        const index = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+        window.indexWrites = 0;
+        Object.defineProperty(document.querySelector('#plan'), 'selectedIndex', { configurable: true, get: index.get, set(i) { window.indexWrites++; index.set.call(this, i); } });
+        Object.defineProperty(document.querySelector('#pro'), 'value', { configurable: true, get() { return { code: this.getAttribute('value') }; } });
+      })()`);
+      await performOnNode(own, registry, (await onlyNode(own, '#all')).ref, { kind: 'check' }, call());
+      await performOnNode(own, registry, (await onlyNode(own, '#plan')).ref, { kind: 'selectOption', value: { value: 'pro' } }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `[
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked').get.call(document.querySelector('#all')),
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex').get.call(document.querySelector('#plan')),
+        window.indexWrites,
+      ]`)).toEqual([true, 1, 0]);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('refuses to select from an option inside a label-wrapped select rather than following the label to its select', async () => {
     const own = await tab('/plain');
     try {
