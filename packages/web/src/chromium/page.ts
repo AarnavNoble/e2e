@@ -1470,7 +1470,7 @@ export class CdpPage {
       options.signal,
     );
     const ended = this.frameStates.get(this.mainFrameId);
-    if (ended?.unreachableUrl !== undefined) {
+    if (ended?.unreachableUrl !== undefined && this.documents === beforeCommit + 1) {
       const stayedOffline = wasErrorPage && ended.loadError === 'net::ERR_INTERNET_DISCONNECTED';
       if (!stayedOffline) this.throwIfErrorPage();
     }
@@ -1551,7 +1551,7 @@ export class CdpPage {
         return entries[currentIndex]?.id === targetEntry;
       },
     );
-    if (this.documents !== documents) this.throwIfErrorPage();
+    if (this.documents === documents + 1) this.throwIfErrorPage();
   }
 
   private async sendActivePage<T>(

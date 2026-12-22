@@ -55,6 +55,7 @@ const PAGES: Readonly<Record<string, string>> = {
     <button popovertarget="menu">Options</button><div popover id="menu">CSV</div>
   </body>`,
   '/plain': '<!doctype html><body><p>Plain</p></body>',
+  '/expiring': `<!doctype html><body><h1>Account</h1><script>if (sessionStorage.expired) location.replace('/signin-down');</script></body>`,
   '/worker': `<!doctype html><body><p>Worker</p><script>
     const source = "fetch('" + location.origin + "/slow').then((response) => response.text()).then(postMessage)";
     new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))).onmessage = (event) => { globalThis.worker = event.data; };
@@ -369,6 +370,10 @@ beforeAll(async () => {
     if (request.url === '/streamed') {
       response.setHeader('content-type', 'text/html');
       response.write(`<!doctype html><body><button id="buy" onclick="this.textContent = 'Added'">Add to bag</button>${' '.repeat(2048)}`);
+      return;
+    }
+    if (request.url === '/signin-down') {
+      request.socket.destroy();
       return;
     }
     if (request.url === '/slow') {
@@ -1624,6 +1629,24 @@ describe('CdpPage regressions on real Chromium', () => {
       expect(events).toEqual(['next uploads']);
     } finally {
       await own.close();
+    }
+  });
+
+  it('resolves reload() and back() to a page that loads and then fails its own script redirect', async () => {
+    const reloaded = await tab('/expiring');
+    const traversed = await tab('/expiring');
+    try {
+      await reloaded.evaluateMainWorld(reloaded.mainFrame, 'sessionStorage.expired = "1"');
+      await reloaded.reload({ timeoutMs: 10_000 });
+      await expect.poll(() => reloaded.url()).toBe('chrome-error://chromewebdata/');
+      await traversed.navigate(`${origin}/plain`, { timeoutMs: 10_000, waitUntil: 'load' });
+      await traversed.evaluateMainWorld(traversed.mainFrame, 'sessionStorage.expired = "1"');
+      await traversed.back({ timeoutMs: 10_000 });
+      await expect.poll(() => traversed.url()).toBe('chrome-error://chromewebdata/');
+      await expect(traversed.reload({ timeoutMs: 10_000 })).rejects.toThrow(`net::ERR_EMPTY_RESPONSE at ${origin}/signin-down`);
+    } finally {
+      await reloaded.close();
+      await traversed.close();
     }
   });
 
