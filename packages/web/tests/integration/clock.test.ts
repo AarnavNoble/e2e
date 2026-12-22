@@ -99,6 +99,19 @@ describe('context.clock', () => {
     });
   });
 
+  it('lets the page replace Date.now and performance.now on the fake clock', async () => {
+    await inAttempt(async (engine, handle, clock) => {
+      await clock.setFixedTime(T0);
+      await open(engine, handle);
+      expect(await (await testPage(handle)).evaluate(() => {
+        const localNow = Date.now;
+        Date.now = () => localNow() + 120_000;
+        const assigned = Reflect.set(performance, 'now', () => -1);
+        return { date: Date.now(), assigned, perf: performance.now() };
+      })).toEqual({ date: T0 + 120_000, assigned: true, perf: -1 });
+    });
+  });
+
   it('keeps the clock through app.open({ restart: true }), context.storage.clear(), and in a tab the app opens', async () => {
     await inAttempt(async (engine, handle, clock) => {
       const paused = Date.now() + 24 * HOUR;

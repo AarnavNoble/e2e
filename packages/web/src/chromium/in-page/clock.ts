@@ -29,6 +29,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   }
 
   const NativeDate = Date;
+  const nativeDateNow = NativeDate.now;
   const nativePerfNow = performance.now.bind(performance);
   const realNow = (): number => Math.ceil(nativePerfNow());
   const builtins = {
@@ -204,10 +205,13 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   window.Date = new Proxy(NativeDate, {
     apply: () => new NativeDate(now()).toString(),
     construct: (target, args, constructor): object => Reflect.construct(target, args.length === 0 ? [now()] : args, constructor) as Date,
-    get: (target, key, receiver): unknown => key === 'now' ? now : Reflect.get(target, key, receiver),
+    get: (target, key, receiver): unknown => {
+      const value: unknown = Reflect.get(target, key, receiver);
+      return key === 'now' && value === nativeDateNow ? now : value;
+    },
   });
   Object.defineProperties(performance, {
-    now: { value: elapsed, configurable: true },
+    now: { value: elapsed, writable: true, configurable: true },
     timeOrigin: { get: () => timeOrigin ?? 0, configurable: true },
   });
   if (typeof Event === 'function') {
