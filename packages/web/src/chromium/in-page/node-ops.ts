@@ -3006,12 +3006,24 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (textContentOf(el) ?? '');
       }
       if (role === 'combobox' || role === 'listbox') {
+        let selected: Element[];
         if (el instanceof HTMLSelectElement) {
-          const selected = Array.from(el.selectedOptions);
+          selected = Array.from(el.selectedOptions);
           if (selected.length === 0 && el.options.length > 0) selected.push(el.options[0]!);
-          return selected.map((opt) => rawAccTextOf(opt, visited, inReference, hiddenAllowed, true)).join(' ');
+        } else {
+          const listbox = role === 'combobox' ? ariaOwnedOf(el).find((owned) => implicitRoleOf(owned) === 'listbox') : el;
+          selected = listbox === undefined
+            ? []
+            : ariaOwnedOf(listbox).filter((owned) => getAttr(owned, 'aria-selected')?.toLowerCase() === 'true' && implicitRoleOf(owned) === 'option');
         }
-        if (el instanceof HTMLInputElement) return el.value;
+        if (selected.length === 0 && el instanceof HTMLInputElement) return el.value;
+        return selected
+          .map((opt) => {
+            if (hiddenAllowed || !isAriaHidden(opt)) return rawAccTextOf(opt, visited, inReference, hiddenAllowed, true);
+            visited.add(opt);
+            return '';
+          })
+          .join(' ');
       }
       if (RANGE_ROLES.has(role)) {
         if (hasAttr(el, 'aria-valuetext')) return getAttr(el, 'aria-valuetext') ?? '';
@@ -3019,6 +3031,27 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         return getAttr(el, 'value') ?? '';
       }
       return null;
+    };
+    const ariaOwnedOf = (el: Element): Element[] => {
+      const owned: Element[] = [];
+      const collect = (parent: Element): void => {
+        for (let child = firstElChild(parent); child !== null; child = nextElSibling(child)) {
+          owned.push(child);
+          collect(child);
+        }
+      };
+      collect(el);
+      const owns = getAttr(el, 'aria-owns');
+      if (owns !== null && owns.trim() !== '') {
+        const root = rootNodeOf(el) as Document | ShadowRoot;
+        for (const id of owns.trim().split(/\s+/)) {
+          const target = 'getElementById' in root ? root.getElementById(id) : ownerDocOf(el).getElementById(id);
+          if (target === null) continue;
+          owned.push(target);
+          collect(target);
+        }
+      }
+      return owned;
     };
     const labelledByTargetsOf = (el: Element): readonly Element[] => {
       const reflected = (el as Element & { ariaLabelledByElements?: readonly Element[] | null }).ariaLabelledByElements;
@@ -3050,6 +3083,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     };
     const visibilityHidesFromName = (element: Element, style: CSSStyleDeclaration): boolean =>
       style.display !== 'contents' && style.visibility !== 'visible' && !(element instanceof HTMLOptionElement && elClosest(element, 'select') !== null);
+    const hiddenFromName = (element: Element, style: CSSStyleDeclaration): boolean =>
+      getAttr(element, 'aria-hidden')?.toLowerCase() === 'true' || style.display === 'none' || visibilityHidesFromName(element, style);
     const rawAccTextOf = (el: Element, visited: Set<Element>, inReference = false, hiddenAllowed = false, embedded = false, fromContent = false): string => {
       if (skipForText(el) || visited.has(el)) return '';
       visited.add(el);
@@ -3084,6 +3119,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         if (el.type === 'reset') return 'Reset';
         const btnTitle = getAttr(el, 'title');
         return btnTitle === null ? '' : btnTitle.trim();
+      }
+      if (embedded) {
+        const native = nativeControlTextOf(el, visited);
+        if (native !== null) return native;
       }
       const svgTitle = presentational ? null : svgTitleOf(el);
       if (svgTitle !== null) return svgTitle;
@@ -3180,9 +3219,9 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           const childEl = child as Element;
           if (childEl instanceof SVGTitleElement || childEl instanceof SVGDescElement) continue;
           const childStyle = getComputedStyle(childEl);
-          if (!hiddenAllowed) {
-            if (getAttr(childEl, 'aria-hidden')?.toLowerCase() === 'true') continue;
-            if (childStyle.display === 'none' || visibilityHidesFromName(childEl, childStyle)) continue;
+          if (!hiddenAllowed && hiddenFromName(childEl, childStyle)) {
+            visited.add(childEl);
+            continue;
           }
           appendDescendant(childEl, childStyle);
         }
@@ -3194,10 +3233,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           const owned = 'getElementById' in root ? root.getElementById(id) : ownerDocOf(el).getElementById(id);
           if (owned === null || visited.has(owned)) continue;
           const ownedStyle = getComputedStyle(owned);
-          if (!hiddenAllowed) {
-            if (getAttr(owned, 'aria-hidden')?.toLowerCase() === 'true') continue;
-            if (ownedStyle.display === 'none' || visibilityHidesFromName(owned, ownedStyle)) continue;
-          }
+          if (!hiddenAllowed && hiddenFromName(owned, ownedStyle)) continue;
           appendDescendant(owned, ownedStyle);
         }
       }
@@ -3233,6 +3269,20 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       'caption', 'code', 'definition', 'deletion', 'emphasis', 'generic', 'insertion', 'mark', 'none', 'paragraph', 'presentation', 'strong', 'subscript', 'superscript', 'term', 'time',
     ]);
     const PLACEHOLDER_INPUT_TYPES = new Set(['text', 'password', 'number', 'search', 'tel', 'email', 'url']);
+    const NATIVE_CONTROL_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'METER', 'PROGRESS']);
+    const nativeControlTextOf = (el: Element, visited: Set<Element>): string | null => {
+      if (isPresentationalRole(implicitRoleOf(el))) return null;
+      const labels = labelsOf(el);
+      if (labels.length > 0) {
+        return labels.map((label) => normalizeText(rawAccTextOf(label, visited, false, includeHidden || isAriaHidden(label), false))).filter(Boolean).join(' ');
+      }
+      if (namespaceOf(el) !== 'http://www.w3.org/1999/xhtml' || !NATIVE_CONTROL_TAGS.has(tagOf(el))) return null;
+      if (el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
+      const title = (getAttr(el, 'title') ?? '').trim();
+      const placeholderNamed = tagOf(el) === 'TEXTAREA' || (el instanceof HTMLInputElement && PLACEHOLDER_INPUT_TYPES.has(el.type));
+      if (title !== '' || !placeholderNamed) return title;
+      return (getAttr(el, 'placeholder') ?? '').trim();
+    };
     const accTextOf = (el: Element, inReference = false, fromContent = false): string => normalizeText(rawAccTextOf(el, new Set(), inReference, includeHidden, false, fromContent));
     const nameOf = (el: Element, role: string): string => {
       if (NAME_PROHIBITED_ROLES.has(role)) return '';

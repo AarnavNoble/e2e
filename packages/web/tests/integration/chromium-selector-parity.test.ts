@@ -240,6 +240,24 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=button[include-hidden=true][name="Help FAQ"]', ['inc-hidden']);
   });
 
+  it('aligns raw role= row names that hold a custom listbox, a hidden placeholder, a file input, a labelled button, and a hidden labelledby target', async () => {
+    await setBoth(`
+      <table>
+        <tr data-testid="cy"><td>Cy</td><td><div role="listbox" aria-label="Plan"><div role="option" aria-selected="true">Pro</div><div role="option">Free</div></div></td></tr>
+        <tr data-testid="ben"><td>Ben</td><td><select><option hidden selected>Select plan</option><option>Pro</option></select></td></tr>
+        <tr data-testid="ada"><td>Ada</td><td><input type="file" accept=".csv"></td></tr>
+        <tr data-testid="dan"><td>Dan</td><td><button id="mail">Send</button></td></tr>
+        <tr data-testid="eva"><td>Eva</td><td><span hidden id="hint">Manage</span><button aria-labelledby="hint">Edit</button></td></tr>
+      </table>
+      <label for="mail">Notify</label>
+    `);
+    await expectSameAsPlaywright('role=row[name="Cy Pro"s]', ['cy']);
+    await expectSameAsPlaywright('role=row[name="Ben"s]', ['ben']);
+    await expectSameAsPlaywright('role=row[name="Ada Choose File"s]', ['ada']);
+    await expectSameAsPlaywright('role=row[name="Dan Notify"s]', ['dan']);
+    await expectSameAsPlaywright('role=row[name="Eva Edit"s]', ['eva']);
+  });
+
   it('aligns raw role= accname descendant exclusions, table/figure captions, aria-owns, block separators, placeholder types, and prohibited roles', async () => {
     await setBoth(`
       <style>.show-og[hidden] { display: block !important; }</style>
