@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { EngineCall, LocatorExpression, SemanticNode } from '@e2e-dev/core/engine';
 import { dispatchTypeText as typeText, performAtPoint, performOnNode } from '../../src/chromium/actions.ts';
 import { captureScreenshot } from '../../src/chromium/capture.ts';
@@ -147,6 +147,9 @@ const PAGES: Readonly<Record<string, string>> = {
   </script></body></html>`,
   '/disables-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.disabled = true">Save</button><script>globalThis.taps = 0;</script></body>`,
   '/flees-pointer': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.style.marginLeft = this.style.marginLeft === '' ? '300px' : ''">Save</button><button onclick="globalThis.taps += 1">Other</button><script>globalThis.taps = 0;</script></body>`,
+  '/uncovers-frame': `<!doctype html><body style="margin:0"><style>iframe, button { position: absolute; left: 0; top: 0; width: 200px; height: 60px; border: 0 }</style>
+    <iframe srcdoc="<body style='margin:0'><button style='width:200px;height:60px' onmousedown='parent.taps += 1; frameElement.remove()'>Delete</button></body>"></iframe>
+    <button onclick="globalThis.taps += 1" onpointerenter="this.style.left = '300px'">Save</button><script>globalThis.taps = 0;</script></body>`,
   '/checks-on-hover': `<!doctype html><body><input id="box" type="checkbox" aria-label="Agree" onpointerenter="this.checked = true; this.style.marginLeft = '300px'"></body>`,
   '/tracks-pointer': `<!doctype html><body><div id="board" style="width:300px;height:200px">Board</div><script>
     let last = null;
@@ -899,6 +902,82 @@ describe('CdpPage regressions on real Chromium', () => {
       expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps')).toBe(0);
       expect(own.mouse.pressed()).toEqual([]);
     } finally {
+      await own.close();
+    }
+  });
+
+  it.each(['tap', 'doubleTap'] as const)('does not repeat a %s whose first press landed in a frame the button uncovered', async (kind) => {
+    const own = await tab('/uncovers-frame');
+    try {
+      const [button] = await nodesOn(own, role('button', 'Save'));
+      await expect(performOnNode(own, registry, button!.ref, { kind }, call())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps')).toBe(1);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it.each(['before', 'while'] as const)('does not repeat a tap that landed in a frame when another tap, sent %s the first was prepared, was blocked', async (sent) => {
+    const own = await tab('/uncovers-frame');
+    const send = own.session.send.bind(own.session) as (method: string, params?: unknown) => Promise<unknown>;
+    const prepare = own.callNodeOpForObject.bind(own);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    try {
+      const [button] = await nodesOn(own, role('button', 'Save'));
+
+      own.session.send = ((method: string, params?: unknown) => (method.startsWith('Input.') ? held.then(() => send(method, params)) : send(method, params))) as typeof own.session.send;
+      let other = sent === 'before' ? own.mouse.click(500, 500) : undefined;
+      own.callNodeOpForObject = async (...args) => {
+        const result = await prepare(...args);
+        if (args[2] !== 'guardPress') return result;
+        release();
+        await (other ??= own.mouse.click(500, 500));
+        return result;
+      };
+
+      await expect(performOnNode(own, registry, button!.ref, { kind: 'tap' }, call())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps')).toBe(1);
+    } finally {
+      release();
+      await own.close();
+    }
+  });
+
+  it.each([
+    { press: 'a tap the page never got', route: '/flees-pointer', name: 'Save', kind: 'tap', code: 'NOT_ACTIONABLE', taps: 0, wait: 1, another: false },
+    { press: 'a tap that landed', route: '/flees-pointer', name: 'Other', kind: 'tap', code: 'ACTION_MAY_HAVE_COMMITTED', taps: 1, wait: 1, another: false },
+    { press: 'a double tap whose first press landed in a frame', route: '/uncovers-frame', name: 'Save', kind: 'doubleTap', code: 'ACTION_MAY_HAVE_COMMITTED', taps: 1, wait: 1, another: false },
+    { press: 'a tap that landed in a frame as another tap was blocked', route: '/uncovers-frame', name: 'Save', kind: 'tap', code: 'ACTION_MAY_HAVE_COMMITTED', taps: 1, wait: 2, another: true },
+  ] as const)('reports $press as $code when its timeout ends in the wait after it', async ({ route, name, kind, code, taps, wait, another }) => {
+    const own = await tab(route);
+    const send = own.session.send.bind(own.session) as (method: string, params?: unknown) => Promise<unknown>;
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let waits = 0;
+    let other: Promise<unknown> | undefined;
+
+    onTestFinished(() => void vi.useRealTimers());
+
+    try {
+      const [button] = await nodesOn(own, role('button', name));
+
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      own.session.send = ((method: string, params?: unknown) => {
+        if (method !== 'Page.enable') return send(method, params);
+        waits += 1;
+        if (waits === wait) queueMicrotask(() => vi.advanceTimersByTime(9_800));
+        else if (another) other = performAtPoint(own, { x: 500, y: 500 }, { kind: 'tap' }, call()).catch(() => undefined);
+        else return send(method, params);
+        return held.then(() => send(method, params));
+      }) as typeof own.session.send;
+
+      await expect(performOnNode(own, registry, button!.ref, { kind }, call(10_000))).rejects.toMatchObject({ code });
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps')).toBe(taps);
+    } finally {
+      release();
+      vi.useRealTimers();
+      await other;
       await own.close();
     }
   });

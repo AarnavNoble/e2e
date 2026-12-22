@@ -278,6 +278,8 @@ export class Mouse {
   private moveSeq = 0;
   private dragData: Protocol.Input.DragData | undefined;
   private readonly buttons: MouseButton[] = [];
+  pressInputsSent = 0;
+  pressInputsSettled = 0;
 
   constructor(
     private readonly session: Session,
@@ -286,6 +288,15 @@ export class Mouse {
     private readonly dragProbe?: DragProbe,
   ) {
     keyboard.cancelsDrag(() => this.cancelDrag());
+  }
+
+  async sendPressInput(send: () => Promise<unknown>): Promise<void> {
+    this.pressInputsSent += 1;
+    try {
+      await send();
+    } finally {
+      this.pressInputsSettled += 1;
+    }
   }
 
   pressed(): readonly MouseButton[] {
@@ -411,7 +422,7 @@ export class Mouse {
     if (!previous) this.buttons.push(button);
     this.held.mice.add(this);
     try {
-      await this.session.send('Input.dispatchMouseEvent', { type: 'mousePressed', button, clickCount, ...this.state() });
+      await this.sendPressInput(() => this.session.send('Input.dispatchMouseEvent', { type: 'mousePressed', button, clickCount, ...this.state() }));
     } catch (cause) {
       if (!previous && this.holds(button)) {
         this.drop(button);
@@ -444,12 +455,12 @@ export class Mouse {
     const state = this.state(button);
     if (data !== undefined) {
       this.dragData = undefined;
-      await this.session.send('Input.dispatchDragEvent', { type: cancel ? 'dragCancel' : 'drop', x: state.x, y: state.y, data, modifiers: state.modifiers });
+      await this.sendPressInput(() => this.session.send('Input.dispatchDragEvent', { type: cancel ? 'dragCancel' : 'drop', x: state.x, y: state.y, data, modifiers: state.modifiers }));
     } else if (cancel) {
-      await this.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button, clickCount, ...state, x: -1, y: -1 });
+      await this.sendPressInput(() => this.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button, clickCount, ...state, x: -1, y: -1 }));
       this.clearPlaced();
     } else {
-      await this.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button, clickCount, ...state });
+      await this.sendPressInput(() => this.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button, clickCount, ...state }));
     }
     this.drop(button);
   }
@@ -547,11 +558,11 @@ export class Touchscreen {
   }
 
   private async send(type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', touchPoints: Protocol.Input.TouchPoint[], at?: number): Promise<void> {
-    await this.session.send('Input.dispatchTouchEvent', {
+    await this.mouse.sendPressInput(() => this.session.send('Input.dispatchTouchEvent', {
       type,
       touchPoints,
       modifiers: this.keyboard.mask(),
       ...(at === undefined || this.remote ? {} : { timestamp: at / 1_000 }),
-    });
+    }));
   }
 }

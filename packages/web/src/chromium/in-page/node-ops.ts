@@ -6,6 +6,8 @@ declare const SECURE_FIELD_SELECTOR: typeof Dom.SECURE_FIELD_SELECTOR;
 
 export type Readiness = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly final?: true };
 
+export type PressVerdict = Readiness & { readonly blocked: number };
+
 export interface WantedOption {
   readonly label?: string;
   readonly value?: string;
@@ -92,7 +94,7 @@ export interface NodeOps {
   touchLanded(): TouchLanding;
   unwatchTouch(): TouchLanding;
   guardPress(): Element;
-  pressGuarded(): Readiness;
+  pressGuarded(): PressVerdict;
   stableBox(wait?: boolean): Promise<{ readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null; readonly moving: boolean }>;
   scrollIntoViewIfNeeded(label?: boolean): boolean;
   selectAll(): boolean;
@@ -163,11 +165,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     Reflect.set(globalThis, key, created);
     return created;
   };
-  const pressGuards = (): WeakMap<Element, { verdict: Readiness | undefined; readonly stop: () => void }> => {
+  const pressGuards = (): WeakMap<Element, { verdict: Readiness | undefined; blocked: number; readonly stop: () => void }> => {
     const key = Symbol.for('e2e.pressGuards');
-    const known = Reflect.get(globalThis, key) as WeakMap<Element, { verdict: Readiness | undefined; readonly stop: () => void }> | undefined;
+    const known = Reflect.get(globalThis, key) as WeakMap<Element, { verdict: Readiness | undefined; blocked: number; readonly stop: () => void }> | undefined;
     if (known !== undefined) return known;
-    const created = new WeakMap<Element, { verdict: Readiness | undefined; readonly stop: () => void }>();
+    const created = new WeakMap<Element, { verdict: Readiness | undefined; blocked: number; readonly stop: () => void }>();
     Reflect.set(globalThis, key, created);
     return created;
   };
@@ -1242,8 +1244,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const guards = pressGuards();
       guards.get(element)?.stop();
       const types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu'];
-      const guard: { verdict: Readiness | undefined; readonly stop: () => void } = {
+      const guard: { verdict: Readiness | undefined; blocked: number; readonly stop: () => void } = {
         verdict: undefined,
+        blocked: 0,
         stop: () => {
           for (const type of types) EventTarget.prototype.removeEventListener.call(view, type, judge, true);
         },
@@ -1256,6 +1259,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           guard.verdict = ready.ok ? hitTestFor(element, clientX, clientY) : ready;
         }
         if (guard.verdict.ok) return;
+        if (event.type === 'pointerdown' || event.type === 'pointerup') guard.blocked += 1;
         event.preventDefault();
         event.stopImmediatePropagation();
       };
@@ -1268,7 +1272,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const guard = owner === null ? undefined : guards.get(owner);
       guard?.stop();
       if (owner !== null) guards.delete(owner);
-      return guard?.verdict ?? { ok: true };
+      return { ...(guard?.verdict ?? { ok: true }), blocked: guard?.blocked ?? 0 };
     },
     dragTargetPreview() {
       const element = live();

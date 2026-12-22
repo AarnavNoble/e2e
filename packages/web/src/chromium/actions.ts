@@ -33,7 +33,7 @@ import { actionableTarget, beforeDeadline, confirmUnderPointer, ENDED, hundredth
 import type { Session } from './cdp/connection.ts';
 import type { MouseButton } from './cdp/input.ts';
 import { classifyCdpActionError, classifyCdpInputError, isDisconnectedError, isPreMutationDetached, isStaleProtocolError, lostFocus, notActionable, stale } from './errors.ts';
-import { nextFrame, reportChecked, type NodeOps, type Readiness } from './in-page/node-ops.ts';
+import { nextFrame, reportChecked, type NodeOps, type PressVerdict } from './in-page/node-ops.ts';
 import { locate } from './locate.ts';
 import { newObjectGroup, WORLD_NAME, type CdpPage } from './page.ts';
 import { ROOT_NODE_ID, unchangedSinceLocate, type CdpRefRegistry, type RefHome } from './read.ts';
@@ -924,17 +924,25 @@ async function clickNode(step: Step, target: ActionableTarget, options: ClickOpt
       }
       let missed = await missedUnderPointer(step, at, true, true);
       if (missed === undefined) {
+        const settledBefore = page.mouse.pressInputsSettled;
         const guarded = await guardPress(step);
         const first = !budget.sent;
-        let verdict: Readiness = { ok: true };
+        const inputs = 2 * (options.clickCount ?? 1);
+        let verdict: PressVerdict = { ok: true, blocked: 0 };
+        let timeout: EngineError | undefined;
         try {
           await click(page, budget, at.point, { ...options, modifiers: [] });
+        } catch (cause) {
+          if (!(cause instanceof EngineError) || cause.code !== 'OPERATION_TIMEOUT') throw cause;
+          timeout = cause;
         } finally {
           verdict = await guarded();
         }
+        const mayHaveLanded = verdict.blocked < inputs || page.mouse.pressInputsSent - settledBefore !== inputs;
+        if (timeout !== undefined && (verdict.ok || mayHaveLanded)) throw timeout;
         if (verdict.ok) return;
         missed = `the element moved, was covered, or stopped taking the action as the pointer pressed it: ${verdict.reason}`;
-        if (!first) throw stale(missed);
+        if (!first || mayHaveLanded) throw stale(missed);
         budget.withdraw();
       }
       if (step.deadline.expired()) throw notActionable(`the element cannot take the action: ${missed}`);
@@ -946,7 +954,7 @@ async function clickNode(step: Step, target: ActionableTarget, options: ClickOpt
   await page.keyboard.withModifiers(modifiers, gesture(budget), run, true);
 }
 
-async function guardPress(step: Step): Promise<() => Promise<Readiness>> {
+async function guardPress(step: Step): Promise<() => Promise<PressVerdict>> {
   const group = newObjectGroup();
   const release = (): void => step.page.releaseGroup(step.frameId, group);
   const objectId = await step.page.callNodeOpForObject(step.frameId, { registryId: step.registryId }, 'guardPress', group).catch((cause: unknown) => {
@@ -959,8 +967,8 @@ async function guardPress(step: Step): Promise<() => Promise<Readiness>> {
   }
   const guarded = { page: step.page, frameId: step.frameId, objectId };
   return () => {
-    const read = op(guarded, 'pressGuarded').catch((): Readiness => ({ ok: true })).finally(release);
-    return step.page.hasOpenDialog() ? Promise.resolve({ ok: true }) : read;
+    const read = op(guarded, 'pressGuarded').catch((): PressVerdict => ({ ok: true, blocked: 0 })).finally(release);
+    return step.page.hasOpenDialog() ? Promise.resolve({ ok: true, blocked: 0 }) : read;
   };
 }
 
