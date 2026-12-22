@@ -112,6 +112,19 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=button[name="Save"]', ['pres-svg']);
   });
 
+  it('leaves out raw role= cells of a presentational row or row group, but not of a table nested in one', async () => {
+    await setBoth(`
+      <table>
+        <tr><th scope="col">Item</th><th scope="col">Available</th></tr>
+        <tr><td data-testid="coffee">Coffee</td><td data-testid="stock">14</td></tr>
+        <tr role="presentation"><td colspan="2">Last synced 09:30</td></tr>
+        <tbody role="none"><tr><td>Archived</td></tr></tbody>
+        <tr role="presentation"><td><table><tr><td data-testid="nested">Tea</td></tr></table></td></tr>
+      </table>
+    `);
+    await expectSameAsPlaywright('role=cell', ['coffee', 'stock', 'nested']);
+  });
+
   it('aligns raw role= names that any SVG element takes from its child title, not only an <svg>', async () => {
     await setBoth(`
       <svg width="100" height="40">

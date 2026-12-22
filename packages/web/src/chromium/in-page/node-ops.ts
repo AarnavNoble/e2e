@@ -2764,6 +2764,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     const SECTIONING_ROLES = new Set(['article', 'complementary', 'main', 'navigation', 'region']);
     const focusableControls = new Set(['button', 'input', 'select', 'textarea', 'summary']);
     const tableRoles = new Set(['rowgroup', 'row', 'cell', 'gridcell', 'columnheader', 'rowheader']);
+    const tablePresentationParents = new Map([
+      ['td', ['tr']], ['th', ['tr']], ['tr', ['thead', 'tbody', 'tfoot', 'table']],
+      ['thead', ['table']], ['tbody', ['table']], ['tfoot', ['table']],
+    ]);
     const globalAriaAttributes = [
       'aria-atomic', 'aria-busy', 'aria-controls', 'aria-current', 'aria-describedby', 'aria-details', 'aria-dropeffect',
       'aria-flowto', 'aria-grabbed', 'aria-hidden', 'aria-keyshortcuts', 'aria-label', 'aria-labelledby', 'aria-live',
@@ -2893,8 +2897,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         return parent !== null && tagOf(parent) === 'DL' && isPresentationalRole(explicitRoleOf(parent));
       }
       if (tableRoles.has(nativeRole)) {
-        const table = elClosest(el, 'table');
-        return table !== null && isPresentationalRole(explicitRoleOf(table));
+        for (let at = el, parent = parentElOf(el); parent !== null; at = parent, parent = parentElOf(parent)) {
+          if (!tablePresentationParents.get(tagOf(at).toLowerCase())?.includes(tagOf(parent).toLowerCase())) return false;
+          if (isPresentationalRole(explicitRoleOf(parent))) return true;
+        }
       }
       return false;
     };
