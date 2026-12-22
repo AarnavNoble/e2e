@@ -448,6 +448,24 @@ describe('CDP input', () => {
     expect(commands.at(-1)).toMatchObject({ method: 'Input.insertText', params: { text: '💡' } });
   });
 
+  it.each(['KeyA', 'KeyB'])('does not release a newer hold on %s when a cancelled chord unwinds', async (key) => {
+    const abort = new AbortController();
+    let hold: Promise<void> | undefined;
+    const { commands, connection } = wire(({ params }) => {
+      if (params.code === 'KeyB' && params.type === 'keyDown' && !abort.signal.aborted) {
+        abort.abort();
+        hold = keyboard.down(key);
+      }
+      return {};
+    });
+    const keyboard = new Keyboard(connection.root);
+    await expect(keyboard.press('KeyA+KeyB', { signal: abort.signal })).rejects.toThrow('aborted');
+    await hold;
+    expect(commands.filter(({ params }) => params.type === 'keyUp').map(({ params }) => params.code)).toEqual([key === 'KeyA' ? 'KeyB' : 'KeyA']);
+    await keyboard.down(key);
+    expect(commands.at(-1)?.params).toMatchObject({ code: key, autoRepeat: true });
+  });
+
   it('unwinds cancelled clicks and failed chords while preserving earlier holds', async () => {
     const abort = new AbortController();
     const { commands, connection } = wire(({ params }) => {
@@ -459,7 +477,8 @@ describe('CDP input', () => {
     await keyboard.down('Shift');
     await expect(mouse.click(2, 3, { modifiers: ['Alt', 'Shift'], signal: abort.signal })).rejects.toThrow();
     expect(commands.map(({ params }) => params)).toContainEqual(expect.objectContaining({ type: 'mouseReleased', buttons: 0, modifiers: 9 }));
-    await expect(keyboard.press('Control+KeyA')).rejects.toThrow('failed');
+    await expect(keyboard.press('Control+KeyB+KeyA')).rejects.toThrow('failed');
+    expect(commands.at(-2)?.params).toMatchObject({ type: 'keyUp', code: 'KeyB', modifiers: 10 });
     await mouse.move(10, 7, { steps: 2 });
     expect(commands.at(-2)?.params).toMatchObject({ type: 'mouseMoved', x: 6, y: 5, buttons: 0, modifiers: 8 });
     await keyboard.held.release();
