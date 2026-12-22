@@ -1,5 +1,5 @@
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
-import { ConfigurationError, isE2EError } from '@e2e-dev/core/lib/internal/errors';
+import { ConfigurationError, isE2EError, translateEngineError } from '@e2e-dev/core/lib/internal/errors';
 import { clipBox, cropImage, cropPngToRgba, decodePng, decodePngResized, paintBoxes, type ImageBox, type ImageSize, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
 import { clipOutsideViewport, describeClip, type ScreenshotRegion } from '@e2e-dev/core/lib/internal/screenshot-region';
 import type { ReadWindow } from '@e2e-dev/core/lib/internal/time';
@@ -41,25 +41,46 @@ interface Cut {
 
 interface Keep {
   readonly box: ImageBox;
+  readonly scrolls: boolean;
   outside(size: ImageSize): Capture;
 }
 
+interface CaptureState {
+  scrolled: boolean;
+  wholePage: boolean | undefined;
+}
+
 export function screenshotCapturer(context: ScreenContext, request: CaptureRequest, reads: ReadWindow): () => Promise<Capture> {
-  const state = { scrolled: !context.engine.session.actions.has('scrollIntoView') };
+  const state: CaptureState = { scrolled: !context.engine.session.actions.has('scrollIntoView'), wholePage: undefined };
   return () => captureOnce(context, request, reads, state);
 }
 
-async function captureOnce(context: ScreenContext, request: CaptureRequest, reads: ReadWindow, state: { scrolled: boolean }): Promise<Capture> {
+async function captureOnce(context: ScreenContext, request: CaptureRequest, reads: ReadWindow, state: CaptureState): Promise<Capture> {
   const { engine } = context;
   const { target } = request;
-  const cut = target.kind === 'locator' ? await matchCut(context, target.expression, reads, state) : regionCut(request.api, target.region);
-  if ('missing' in cut) return cut;
-  const observation = await reads.read((timeoutMs) => engine.session.observe(engine.readOperation(timeoutMs), {
-    pixels: true,
-    comparable: true,
-    ...(cut.fullPage ? { fullPage: true } : {}),
-    ...(request.scale === 'device' ? { scale: 'device' as const } : {}),
-  }));
+  const first = target.kind === 'locator' ? await matchCut(context, target.expression, reads, state) : regionCut(request.api, target.region);
+  if ('missing' in first) return first;
+  let cut: Cut = first;
+  let observation;
+  try {
+    observation = await observePixels(context, request, reads, cut.fullPage);
+  } catch (cause) {
+    if (!cut.fullPage || target.kind !== 'locator' || !refused(cause)) throw cause;
+    state.wholePage = false;
+    return captureOnce(context, request, reads, state);
+  }
+  if (target.kind === 'locator' && state.wholePage === undefined && cut.keep !== undefined && exceeds(cut.keep.box, observation.viewport)) {
+    state.wholePage = true;
+    const whole = await matchCut(context, target.expression, reads, state);
+    if ('missing' in whole) return whole;
+    try {
+      observation = await observePixels(context, request, reads, true);
+      cut = whole;
+    } catch (cause) {
+      if (!refused(cause)) throw cause;
+      state.wholePage = false;
+    }
+  }
   if (observation.kind === 'semantic' && observation.pixelsWithheld !== undefined) {
     throw new ConfigurationError('POLICY_DENIED', `${request.api} could not prove every secure field on screen was masked, so the screenshot is not kept`);
   }
@@ -83,7 +104,8 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
   let corner = { x: 0, y: 0 };
   if (native) {
     if (cut.keep !== undefined) {
-      const kept = clipBox(pixels, boxScale === 1 ? cut.keep.box : scaleBox(cut.keep.box, boxScale));
+      const box = keptBox(cut.keep, scroll);
+      const kept = clipBox(pixels, boxScale === 1 ? box : scaleBox(box, boxScale));
       if (kept === undefined) return cut.keep.outside(logicalSize(pixels, pixelScale));
       image = await cropPngToRgba(pixels.data, kept);
       corner = kept;
@@ -97,7 +119,7 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
       pixels,
     );
     if (cut.keep !== undefined) {
-      const kept = clipBox(image, cut.keep.box);
+      const kept = clipBox(image, keptBox(cut.keep, scroll));
       if (kept === undefined) return cut.keep.outside(image);
       image = cropImage(image, kept);
       corner = kept;
@@ -111,6 +133,10 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
     height: rect.height * boxScale,
   }));
   return { image: decodedImage(paintBoxes(image, boxes, request.maskColor)) };
+}
+
+function keptBox({ box, scrolls }: Keep, scroll: { readonly x: number; readonly y: number }): ImageBox {
+  return scrolls ? { ...box, x: box.x + scroll.x, y: box.y + scroll.y } : box;
 }
 
 function scaleBox(box: ImageBox, factor: number): ImageBox {
@@ -143,6 +169,7 @@ function regionCut(api: string, { fullPage, clip }: ScreenshotRegion): Cut {
     fullPage,
     keep: {
       box: clip,
+      scrolls: false,
       outside: (image) => {
         if (!fullPage) throw clipOutsideViewport(api, clip, image);
         return { missing: `clip ${describeClip(clip)} is outside the ${image.width}x${image.height} page` };
@@ -151,7 +178,25 @@ function regionCut(api: string, { fullPage, clip }: ScreenshotRegion): Cut {
   };
 }
 
-async function matchCut(context: ScreenContext, expression: LocatorExpression, reads: ReadWindow, state: { scrolled: boolean }): Promise<Cut | { readonly missing: string }> {
+function observePixels(context: ScreenContext, request: CaptureRequest, reads: ReadWindow, fullPage: boolean) {
+  const { engine } = context;
+  return reads.read((timeoutMs) => engine.session.observe(engine.readOperation(timeoutMs), {
+    pixels: true,
+    comparable: true,
+    ...(fullPage ? { fullPage: true } : {}),
+    ...(request.scale === 'device' ? { scale: 'device' as const } : {}),
+  }));
+}
+
+function refused(cause: unknown): boolean {
+  return translateEngineError(cause).code === 'UNSUPPORTED_CAPABILITY';
+}
+
+function exceeds(box: ImageBox, viewport: ImageSize): boolean {
+  return box.width > viewport.width || box.height > viewport.height;
+}
+
+async function matchCut(context: ScreenContext, expression: LocatorExpression, reads: ReadWindow, state: CaptureState): Promise<Cut | { readonly missing: string }> {
   const { engine } = context;
   const shown = describeExpression(expression);
   let { node } = await engine.tryRead(expression, reads);
@@ -166,5 +211,6 @@ async function matchCut(context: ScreenContext, expression: LocatorExpression, r
   }
   if (node === null) return { missing: `no node matches ${shown}` };
   if (!isNodeVisible(node) || node.rect === undefined) return { missing: `${shown} is not visible` };
-  return { fullPage: false, keep: { box: node.rect, outside: () => ({ missing: `${shown} is outside the viewport` }) } };
+  const wholePage = state.wholePage === true;
+  return { fullPage: wholePage, keep: { box: node.rect, scrolls: wholePage, outside: () => ({ missing: `${shown} is outside the ${wholePage ? 'page' : 'viewport'}` }) } };
 }

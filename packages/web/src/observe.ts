@@ -1,5 +1,5 @@
 import type { Locator, Page } from 'playwright-core';
-import type { ObservationPixels, EngineCall, ScreenshotScale } from '@e2e-dev/core/engine';
+import { EngineError, type ObservationPixels, type EngineCall, type ScreenshotScale } from '@e2e-dev/core/engine';
 import { CaptureScope } from './capture-scope.ts';
 import { CLOSED_SHADOW_SELECTOR_ENGINE } from './closed-shadow.ts';
 import { readableFrames } from './frame-document.ts';
@@ -41,6 +41,8 @@ export interface PixelCapture {
   readonly maskingProven: boolean;
 }
 
+const TOO_LARGE = /Cannot take screenshot larger than (\d+)/;
+
 export async function capturePixels(
   page: Page,
   operation: EngineCall,
@@ -65,6 +67,10 @@ export async function capturePixels(
       ...(fullPage ? { fullPage: true } : {}),
       timeout: Math.max(1, Math.min(deadline - Date.now(), PIXEL_CAPTURE_TIMEOUT_MS)),
       ...maskOptions(masks),
+    }).catch((cause: unknown) => {
+      const limit = fullPage && cause instanceof Error ? TOO_LARGE.exec(cause.message) : null;
+      if (limit === null) throw cause;
+      throw new EngineError('UNSUPPORTED_CAPABILITY', `the page is past the ${limit[1]} pixels on a side the browser paints in one full-page screenshot`, { retryable: false, cause });
     })));
     return {
       pixels: {

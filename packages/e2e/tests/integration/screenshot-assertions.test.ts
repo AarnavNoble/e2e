@@ -634,6 +634,44 @@ test('masked button', async ({ screen }) => {
   );
 
   it(
+    'compares the whole box of a locator taller than the viewport on an engine that captures the page, and its part on screen elsewhere',
+    async () => {
+      const tall = { x: 50, y: -200, width: 200, height: 800 };
+      const tree: SemanticNode = { ...TREE, children: [{ ...TREE.children![0]!, rect: tall }, TREE.children![1]!] };
+      const rgba = new Uint8Array(WIDTH * 1200 * 4);
+      for (let y = 0; y < 1200; y += 1) {
+        for (let x = 0; x < WIDTH; x += 1) rgba.set(x >= 50 && x < 250 && y >= 100 && y < 900 ? [...BLUE, 255] : [...WHITE, 255], (y * WIDTH + x) * 4);
+      }
+      const page: ObservationPixels = { data: new Uint8Array(encodeSync({ width: WIDTH, height: 1200, data: rgba }, { format: 'png' })), mediaType: 'image/png', scale: 1, scroll: { x: 0, y: 300 } };
+      const test = `import { test, expect } from 'e2e';
+
+test('tall', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.getByRole('button')).toHaveScreenshot('tall');
+});
+`;
+      const whole = screenEngine(() => page, { tree, fullPage: true });
+      const onPage = await runProject({ 'tests/tall.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(whole.fake) });
+      const viewportOnly = screenEngine(() => screenPng(WHITE, BLUE), { tree });
+      const onScreen = await runProject({ 'tests/tall.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(viewportOnly.fake) });
+      try {
+        const stored = readPng(path.join(onPage.project.dir, 'tests', 'tall.e2e.ts-snapshots', `tall${SUFFIX}.png`));
+        expect([stored.width, stored.height]).toEqual([200, 800]);
+        expect(rgbAt(stored, 0, 0)).toEqual([...BLUE]);
+        expect(rgbAt(stored, 199, 799)).toEqual([...BLUE]);
+        expect(whole.asked.some((options) => options.fullPage === true)).toBe(true);
+        const part = readPng(path.join(onScreen.project.dir, 'tests', 'tall.e2e.ts-snapshots', `tall${SUFFIX}.png`));
+        expect([part.width, part.height]).toEqual([200, HEIGHT]);
+        expect(viewportOnly.asked).toHaveLength(2);
+      } finally {
+        onPage.project.cleanup();
+        onScreen.project.cleanup();
+      }
+    },
+    60_000,
+  );
+
+  it(
     'fails on a screen of another size, on a .not that still matches, and with one screenshot before the timeout; honors threshold',
     async () => {
       let screen = screenPng(WHITE, BLUE);

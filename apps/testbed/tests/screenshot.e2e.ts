@@ -12,7 +12,7 @@
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { test, type WebContext, type WebScreen } from '@e2e-dev/web';
-import { expect } from 'e2e';
+import { expect, type ScreenScreenshotOptions } from 'e2e';
 import { decodeSync } from '@swc/anyfiles-image';
 import { content, CROSS, PREFIX } from './helpers.ts';
 
@@ -59,7 +59,7 @@ function storedPath(name: string): string {
   return path.join(import.meta.dirname, 'screenshot.e2e.ts-snapshots', `${name}-web-${process.platform}.png`);
 }
 
-async function storeMaskedReference(context: WebContext, screen: WebScreen, name: string, targets: readonly MaskTarget[], color = '#ff00ff'): Promise<void> {
+async function storeMaskedReference(context: WebContext, screen: WebScreen, name: string, targets: readonly MaskTarget[], color = '#ff00ff', region: ScreenScreenshotOptions = {}): Promise<void> {
   await screen.evaluate(`({ targets, color }) => {
     for (const { frame, selector, index } of targets) {
       const host = frame === undefined ? undefined : document.querySelector(frame);
@@ -78,15 +78,15 @@ async function storeMaskedReference(context: WebContext, screen: WebScreen, name
       document.documentElement.appendChild(box);
     }
   }`, { targets: targets.map((target) => ({ ...target })), color });
-  await storeReference(screen, name);
+  await storeReference(screen, name, region);
   await screen.evaluate("() => { for (const box of document.querySelectorAll('[data-test-mask]')) box.remove(); }");
 }
 
-async function storeReference(screen: WebScreen, name: string): Promise<void> {
+async function storeReference(screen: WebScreen, name: string, region: ScreenScreenshotOptions = {}): Promise<void> {
   const file = storedPath(name);
   mkdirSync(path.dirname(file), { recursive: true });
   stored.add(file);
-  copyFileSync(await screen.screenshot(name), file);
+  copyFileSync(await screen.screenshot(name, region), file);
 }
 
 async function attachFrame(context: WebContext, id: string, url: string): Promise<void> {
@@ -358,8 +358,9 @@ test.describe('page screenshot', { platforms: ['web'], tags: ['playwright'] }, (
     test('should work with locator', async ({ screen, context }) => {
       await context.setViewport({ width: 500, height: 500 });
       await screen.navigate('/grid.html');
-      await storeMaskedReference(context, screen, 'mask-should-work-with-locator', [{ selector: 'div', index: 5 }]);
       const bodyLocator = screen.locator('body');
+      const body = await bodyLocator.boundingBox();
+      await storeMaskedReference(context, screen, 'mask-should-work-with-locator', [{ selector: 'div', index: 5 }], '#ff00ff', { fullPage: true, clip: body! });
       await expect(bodyLocator).toHaveScreenshot('mask-should-work-with-locator', {
         mask: [screen.locator('div').nth(5)],
       });

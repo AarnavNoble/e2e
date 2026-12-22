@@ -245,6 +245,15 @@ describe('whole observation capture ownership', () => {
     expect(fixture.screenshot).toHaveBeenCalledTimes(stage === 'mask' ? 0 : 1);
   });
 
+  it('refuses a full-page observation past the browser\'s screenshot size with UNSUPPORTED_CAPABILITY', async () => {
+    const fixture = await setup();
+    Object.assign(fixture.page, { evaluate: async () => ({ x: 0, y: 0, dpr: 1 }) });
+    fixture.screenshot.mockRejectedValue(new Error('page.screenshot: Protocol error (Page.screenshot): Cannot take screenshot larger than 32767'));
+    const refused = expect(fixture.surface.observe({ pixels: true, fullPage: true }, fixture.operation)).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining('32767') });
+    await vi.advanceTimersByTimeAsync(0);
+    await refused;
+  });
+
   it('does not start a screenshot when cancelled mask probes eventually finish', async () => {
     const fixture = await setup();
     const gate = deferred();

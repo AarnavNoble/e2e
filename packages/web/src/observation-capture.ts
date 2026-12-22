@@ -40,7 +40,7 @@ export async function captureObservation(
       ? deadline - Math.min(PIXEL_FALLBACK_RESERVE_MS, (deadline - Date.now()) / 4)
       : deadline;
     const pixelCapture = options?.pixels === true
-      ? capturePixels(page, { ...operation, timeoutMs: semanticDeadline - Date.now() }, capture).catch(() => undefined)
+      ? capturePixels(page, { ...operation, timeoutMs: semanticDeadline - Date.now() }, capture).catch((cause: unknown) => (capture.fullPage && refusedCapture(cause) ? cause : undefined))
       : Promise.resolve(undefined);
     let snapshot: EngineSnapshot;
     try {
@@ -58,6 +58,7 @@ export async function captureObservation(
         }),
         pixelCapture,
       ]);
+      if (pixels instanceof EngineError) throw pixels;
       snapshot = {
         location: captured.location,
         root: captured.tree,
@@ -93,4 +94,8 @@ export async function captureObservation(
   } finally {
     accepting = false;
   }
+}
+
+function refusedCapture(cause: unknown): cause is EngineError {
+  return cause instanceof EngineError && cause.code === 'UNSUPPORTED_CAPABILITY';
 }
