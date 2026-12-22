@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { addLabel, removeLabel, setMarkerComment } from '../github/client.ts';
-import { READY_MARKER, blockedComment, readyBlockers, readyRequest, type CommentPayload } from './gates.ts';
+import { READY_MARKER, blockedComment, noReviewNeededComment, readyBlockers, readyRequest, type CommentPayload } from './gates.ts';
 import { snapshot } from './snapshot.ts';
-import { READY_LABEL, staleReasons } from './stale.ts';
+import { READY_LABEL, noHumanReviewNeeded, sweepReasons } from './stale.ts';
 
 const eventPath = process.env.GITHUB_EVENT_PATH;
 if (!eventPath) {
@@ -27,12 +27,20 @@ if (blockers.length > 0) {
   if (!dryRun) await setMarkerComment(number, READY_MARKER, blockedComment(blockers));
   process.exit(0);
 }
+if (noHumanReviewNeeded(pr)) {
+  console.log(`#${number} does not need human review; skipping the label`);
+  if (!dryRun) {
+    if (pr.labels.includes(READY_LABEL)) await removeLabel(number, READY_LABEL);
+    await setMarkerComment(number, READY_MARKER, noReviewNeededComment());
+  }
+  process.exit(0);
+}
 console.log(`#${number} is ready at ${pr.head}${dryRun ? ' (dry run)' : ''}`);
 if (dryRun) process.exit(0);
 await addLabel(number, READY_LABEL);
 await setMarkerComment(number, READY_MARKER, undefined);
 const after = await snapshot(number);
-if (after.head !== pr.head || staleReasons(after).length > 0) {
+if (after.head !== pr.head || sweepReasons(after).length > 0) {
   console.log(`#${number} changed meanwhile; removing the label`);
   await removeLabel(number, READY_LABEL);
 }

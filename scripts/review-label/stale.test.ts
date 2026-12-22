@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { failingHeadChecks, staleReasons, type LabeledPullRequest } from './stale.ts';
+import { failingHeadChecks, noHumanReviewNeeded, staleReasons, sweepReasons, type LabeledPullRequest } from './stale.ts';
 
 const pr = (overrides: Partial<LabeledPullRequest> = {}): LabeledPullRequest => ({
   number: 1,
   mergeable: 'MERGEABLE',
   isDraft: false,
+  isCrossRepository: false,
+  baseRefName: 'main',
   labels: [],
   verdicts: [],
   ...overrides,
@@ -75,6 +77,23 @@ void test('failingHeadChecks uses the latest run per workflow and flags definite
     ),
     ['docs', 'legacy', 'spec'],
   );
+});
+
+void test('drops the label when a same-repo team low-risk PR targeting main needs no human review', () => {
+  const selfMergeable = pr({ labels: ['e2e team', 'risk:low', 'e2e bot approved'] });
+  assert.equal(noHumanReviewNeeded(selfMergeable), true);
+  assert.deepEqual(staleReasons(selfMergeable), []);
+  assert.deepEqual(sweepReasons(selfMergeable), [
+    'no human review needed (same-repo `e2e team`, `risk:low`, `e2e bot approved`, no `public-api`, targeting `main`)',
+  ]);
+  assert.deepEqual(sweepReasons(pr({ isCrossRepository: true, labels: ['e2e team', 'risk:low', 'e2e bot approved'] })), []);
+  assert.deepEqual(sweepReasons(pr({ labels: ['risk:low', 'e2e bot approved'] })), []);
+  assert.deepEqual(sweepReasons(pr({ labels: ['e2e team', 'risk:medium', 'e2e bot approved'] })), []);
+  assert.deepEqual(sweepReasons(pr({ labels: ['e2e team', 'risk:low', 'risk:medium', 'e2e bot approved'] })), []);
+  assert.deepEqual(sweepReasons(pr({ labels: ['e2e team', 'risk:low', 'risk:high', 'e2e bot approved'] })), []);
+  assert.deepEqual(sweepReasons(pr({ labels: ['e2e team', 'risk:low', 'public-api', 'e2e bot approved'] })), []);
+  assert.deepEqual(sweepReasons(pr({ labels: ['e2e team', 'risk:low'] })), []);
+  assert.deepEqual(sweepReasons(pr({ baseRefName: 'oskar/stack-base', labels: ['e2e team', 'risk:low', 'e2e bot approved'] })), []);
 });
 
 void test('lists every cause at once', () => {

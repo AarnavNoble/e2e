@@ -21,7 +21,9 @@ const page = ({ head, threads = [], checks = [], more = {} }: PageOptions) => ({
       pullRequest: {
         state: 'OPEN',
         isDraft: false,
+        isCrossRepository: false,
         mergeable: 'MERGEABLE',
+        baseRefName: 'main',
         headRefOid: head,
         author: { login: 'ada' },
         labels: { nodes: [{ name: 'size:S' }] },
@@ -71,8 +73,8 @@ void test('merges every page of threads and checks, each list from its own curso
   assert.deepEqual(pr.checks.map(({ name }) => name), ['spec', 'status:deploy', 'lint']);
   assert.deepEqual(sent.map(({ threads, checks }) => [threads, checks]), [[null, null], ['T1', 'C1'], ['T1', 'C2']]);
   assert.deepEqual(
-    { head: pr.head, moved: pr.moved, author: pr.author, labels: pr.labels, verdicts: pr.verdicts, runs: pr.runs.length },
-    { head: 'h1', moved: false, author: 'ada', labels: ['size:S'], verdicts: [{ state: 'APPROVED', author: null }], runs: 1 },
+    { head: pr.head, moved: pr.moved, isCrossRepository: pr.isCrossRepository, baseRefName: pr.baseRefName, author: pr.author, labels: pr.labels, verdicts: pr.verdicts, runs: pr.runs.length },
+    { head: 'h1', moved: false, isCrossRepository: false, baseRefName: 'main', author: 'ada', labels: ['size:S'], verdicts: [{ state: 'APPROVED', author: null }], runs: 1 },
   );
 });
 

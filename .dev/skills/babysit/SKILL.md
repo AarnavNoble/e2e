@@ -7,7 +7,7 @@ metadata:
 
 # Babysit a PR
 
-Drive an open PR end-to-end without stopping to ask the user whether to watch or check comments. Never add `Ready for Human Review` yourself (`e2e-oss-bot` owns it), and never approve. Merge on your own **only** when every condition in [Self-merge](#self-merge-low-risk-no-public-api) holds; for all other PRs, stop once `Ready for Human Review` is on, a human decision is genuinely required, the PR is a draft, or the PR is merged/closed.
+Drive an open PR end-to-end without stopping to ask the user whether to watch or check comments. Never add `Ready for Human Review` yourself (`e2e-oss-bot` owns it, and skips it on self-merge-eligible PRs that need no human review), and never approve. Merge on your own **only** when every condition in [Self-merge](#self-merge-low-risk-no-public-api) holds; otherwise stop once `e2e-oss-bot` has applied `Ready for Human Review` (or `e2e bot approved` on a self-merge-eligible PR you cannot enqueue), a human decision is genuinely required, the PR is a draft, or the PR is merged/closed.
 
 ## What "done" means
 
@@ -15,8 +15,8 @@ Drive an open PR end-to-end without stopping to ask the user whether to watch or
 - Every required CI check passed or skipped on current head.
 - Every review thread (human and bot) answered and resolved.
 - PR description accurately matches the final diff.
-- **Eligible for self-merge** (team `risk:low`, no public API, agent has merge permission): merged through `main`'s merge queue.
-- **Otherwise**: `e2e-oss-bot` has reviewed current head and applied `Ready for Human Review` (and `e2e bot approved`).
+- **Eligible for self-merge** (same-repo `e2e team`, targeting `main`, `risk:low`, no public API): merged through `main`'s merge queue (no `Ready for Human Review` label; if you cannot enqueue - e.g. user hold, no merge permission, missing `public-api` artifact, or merge queue disabled - stop once `e2e bot approved` is on current head).
+- **Otherwise** (community or fork PR, `risk:medium`, `risk:high`, `public-api`, or non-`main` base): `e2e-oss-bot` has reviewed current head and applied `Ready for Human Review` (and `e2e bot approved`).
 
 ## Self-merge (low-risk, no public API)
 
@@ -29,7 +29,7 @@ Author coding agents with merge capability may enqueue/merge a PR without human 
 - Every review thread (human and bot) is answered and resolved.
 - `e2e-oss-bot` approved current head: `e2e bot approved` and `risk:low` labels are on (neither `risk:medium`, `risk:high`, nor `public-api`), and `e2e-oss-bot`'s `<!-- e2e-pr-review -->` comment matches the current 7-char head SHA with `Ship it: yes (<short sha>)`, `Merge risk: low`, and `Public API: none`.
 
-When all conditions hold, enqueue the PR in `main`'s merge queue using the harness's PR merge tool (`expectedHeadSha`) or `gh pr merge <number> --match-head-commit <head-sha>`, and verify it entered the queue (`isInMergeQueue`). Never pass `--admin`, never enable `--auto` before every condition above holds, and never fall back to a direct merge if `main`'s merge queue is not enabled (hand back at `Ready for Human Review` instead). Keep watching until merged; if ejected from the merge queue (conflict or merge-group CI failure), fix or rebase and continue the loop (which requires a fresh `e2e-oss-bot` review on the new head).
+When all conditions hold, enqueue the PR in `main`'s merge queue using the harness's PR merge tool (`expectedHeadSha`) or `gh pr merge <number> --match-head-commit <head-sha>`, and verify it entered the queue (`isInMergeQueue`). Never pass `--admin`, never enable `--auto` before every condition above holds, and never fall back to a direct merge if `main`'s merge queue is not enabled (hand back once `e2e bot approved` is on instead). Keep watching until merged; if ejected from the merge queue (conflict or merge-group CI failure), fix or rebase and continue the loop (which requires a fresh `e2e-oss-bot` review on the new head).
 
 ## Loop
 
@@ -41,7 +41,7 @@ On each wake, clear all blockers in one batched push:
 3. **Failing CI**: read the failed log. Fix failures in touched code; rebase if behind `origin/<base>` on untouched failures; rerun once for infra flakes (a repeat is real); fix root causes on `check` failures, never silence checks.
 4. **Rebuild & re-verify** behavioral fixes against `dist/` before pushing.
 5. **Push**, update the PR body in place per [writing-pr](../writing-pr/SKILL.md#after-pushing-to-an-open-pr) if behavior, API, or scope changed, then reply (citing the commit) and resolve threads.
-6. **Keep watching** the new head until CI is green and `e2e-oss-bot` has reviewed it: enqueue/merge if [Self-merge](#self-merge-low-risk-no-public-api) holds, otherwise wait for `Ready for Human Review`.
+6. **Keep watching** the new head until CI is green and `e2e-oss-bot` has reviewed it: enqueue/merge if [Self-merge](#self-merge-low-risk-no-public-api) holds; otherwise hand back once `e2e-oss-bot` has applied `Ready for Human Review` (or `e2e bot approved` on a self-merge-eligible PR that cannot be enqueued).
 
 ## Replying
 

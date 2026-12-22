@@ -108,7 +108,9 @@ a few lines per section, the PR is probably too big.
 
 Maintainers review PRs that carry the `Ready for Human Review` label. It says
 that everything a machine can check is done, so a person only spends time on
-judgment. Whether you or a coding agent drives the PR, the steps are the same.
+judgment. Same-repo team `risk:low` PRs targeting `main` with no `public-api`
+change and `e2e bot approved` skip the label because they do not need human
+review. Whether you or a coding agent drives the PR, the steps are the same.
 
 Contributors cannot add labels. When the PR is ready, its author comments
 exactly `/ready`, alone in the comment. A workflow adds the label, or replies
@@ -125,11 +127,11 @@ with what is missing, when all of these hold:
   opened does not count if you resolved it without replying.
 
 A merge conflict, a failing CI check, a maintainer's review that requests
-changes, a move back to draft, or the `needs:compliance` or
-`needs:maintainer-decision` label removes it; plain comments and pushes do not
-remove it unless CI fails or a conflict appears. Comment `/ready` again once
-the PR is back in shape. Do not ask for the label while review feedback is
-still open.
+changes, a move back to draft, the `needs:compliance` or
+`needs:maintainer-decision` label, or qualifying for low-risk self-merge
+removes it; plain comments and pushes do not remove it unless CI fails or a
+conflict appears. Comment `/ready` again once the PR is back in shape. Do not
+ask for the label while review feedback is still open.
 
 ## The contract
 

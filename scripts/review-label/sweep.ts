@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { graphql, removeLabel } from '../github/client.ts';
-import { READY_LABEL, failingHeadChecks, staleReasons, type HeadRun, type HeadStatus, type LabeledPullRequest } from './stale.ts';
+import { READY_LABEL, failingHeadChecks, sweepReasons, type HeadRun, type HeadStatus, type LabeledPullRequest } from './stale.ts';
 
 const MERGEABLE_ATTEMPTS = 6;
 const MERGEABLE_WAIT_MS = 10_000;
@@ -31,6 +31,8 @@ interface Page {
         number: number;
         mergeable: string;
         isDraft: boolean;
+        isCrossRepository: boolean;
+        baseRefName: string;
         labels: { nodes: { name: string }[] };
         latestOpinionatedReviews: { nodes: { state: string; author: { login: string } | null }[] };
         commits: {
@@ -56,7 +58,7 @@ async function labeled(): Promise<LabeledPullRequest[]> {
           pullRequests(states: OPEN, labels: [$label], first: 100, after: $after) {
             pageInfo { hasNextPage endCursor }
             nodes {
-              number mergeable isDraft
+              number mergeable isDraft isCrossRepository baseRefName
               labels(first: 100) { nodes { name } }
               latestOpinionatedReviews(first: 100, writersOnly: true) { nodes { state author { login } } }
               commits(last: 1) {
@@ -111,6 +113,8 @@ async function labeled(): Promise<LabeledPullRequest[]> {
         number: node.number,
         mergeable: node.mergeable,
         isDraft: node.isDraft,
+        isCrossRepository: node.isCrossRepository,
+        baseRefName: node.baseRefName,
         labels: node.labels.nodes.map(({ name }) => name),
         verdicts: node.latestOpinionatedReviews.nodes.map(({ state, author }) => ({ state, author: author?.login ?? null })),
         failedChecks: failingHeadChecks(runs, statuses),
@@ -132,7 +136,7 @@ async function settled(): Promise<LabeledPullRequest[]> {
 
 let removed = 0;
 for (const pr of await settled()) {
-  const reasons = staleReasons(pr);
+  const reasons = sweepReasons(pr);
   if (reasons.length === 0) {
     if (pr.mergeable === 'UNKNOWN') console.log(`#${pr.number}: mergeability still unknown, left for the next run`);
     continue;

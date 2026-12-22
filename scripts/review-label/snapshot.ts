@@ -11,7 +11,9 @@ type Context = { name?: string; context?: string; status?: string; conclusion?: 
 interface PullRequest {
   state: string;
   isDraft: boolean;
+  isCrossRepository: boolean;
   mergeable: string;
+  baseRefName: string;
   headRefOid: string;
   author: { login: string } | null;
   labels: { nodes: { name: string }[] };
@@ -34,7 +36,7 @@ interface PullRequest {
 const QUERY = `query($owner: String!, $name: String!, $number: Int!, $threads: String, $checks: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      state isDraft mergeable headRefOid
+      state isDraft isCrossRepository mergeable baseRefName headRefOid
       author { login }
       labels(first: 100) { nodes { name } }
       latestOpinionatedReviews(first: 100, writersOnly: true) { nodes { state author { login } } }
@@ -97,7 +99,9 @@ export async function snapshot(number: number): Promise<Candidate & { state: str
       moved,
       runs: (commit?.checkSuites.nodes ?? []).filter(({ workflowRun }) => workflowRun !== null),
       isDraft: pr.isDraft,
+      isCrossRepository: pr.isCrossRepository,
       mergeable: pr.mergeable,
+      baseRefName: pr.baseRefName,
       author: pr.author?.login ?? null,
       labels: pr.labels.nodes.map(({ name }) => name),
       verdicts: pr.latestOpinionatedReviews.nodes.map(({ state, author }) => ({ state, author: author?.login ?? null })),

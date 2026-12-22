@@ -1,10 +1,10 @@
 name: review-label
 
 # Sweeps stale Ready for Human Review labels when main moves, a review
-# requests changes, or a CI workflow fails. pr-triage handles draft and
-# blocker label changes on each PR. review-verdict marks change requests
-# without needing a write token on a fork. The sweep reads current PR state
-# and checks out only the default branch.
+# requests changes, a CI workflow fails, or a PR no longer needs human review.
+# pr-triage handles draft, blocker, and self-mergeable label changes on each
+# PR. review-verdict marks change requests without needing a write token on a
+# fork. The sweep reads current PR state and checks out only the default branch.
 on:
   push:
     branches: [main]

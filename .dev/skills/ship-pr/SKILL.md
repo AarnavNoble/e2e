@@ -7,7 +7,7 @@ metadata:
 
 # Ship a PR
 
-Deliver work end-to-end so the PR lands fast. Finish line: verified against built packages, reviewed fresh, opened ready, green in CI, all threads handled, and either self-merged through `main`'s merge queue (when eligible under [babysit](../babysit/SKILL.md#self-merge-low-risk-no-public-api)) or labeled `Ready for Human Review` by `e2e-oss-bot`. Never stop after opening the PR to ask whether to babysit - start babysitting automatically.
+Deliver work end-to-end so the PR lands fast. Finish line: verified against built packages, reviewed fresh, opened ready, green in CI, all threads handled, and done per [babysit](../babysit/SKILL.md#what-done-means) (self-merged through `main`'s merge queue when eligible, or labeled `Ready for Human Review` by `e2e-oss-bot` when human review is needed). Never stop after opening the PR to ask whether to babysit - start babysitting automatically.
 
 ## 1. Checks and verification
 
@@ -26,11 +26,11 @@ Fix real user-hittable bugs and architectural complexity; reject academic edge c
 ## 3. Open and babysit (automatic)
 
 - Branch off current `origin/main` with Conventional Commits, open ready (not draft), and write title/body per [writing-pr](../writing-pr/SKILL.md). For stacks, open layers bottom-up.
-- **Immediately run [babysit](../babysit/SKILL.md)** without asking. Stay on it until CI is green, every thread is handled, and either the PR is self-merged (when eligible under `babysit`'s low-risk self-merge gate) or `e2e-oss-bot` has applied `Ready for Human Review` (never add `Ready for Human Review` yourself). Update the PR body in place after pushes that change behavior, API, or scope.
+- **Immediately run [babysit](../babysit/SKILL.md)** without asking. Stay on it until it reaches [babysit's done state](../babysit/SKILL.md#what-done-means) (never add `Ready for Human Review` yourself). Update the PR body in place after pushes that change behavior, API, or scope.
 
 ## Handoff
 
-Only hand back once merged (if eligible for low-risk self-merge), `Ready for Human Review` is on, or a thread genuinely needs a human decision. Keep it brief:
+Only hand back once merged (if eligible for low-risk self-merge), `Ready for Human Review` is on (or `e2e bot approved` on a self-merge-eligible PR that cannot be enqueued), or a thread genuinely needs a human decision. Keep it brief:
 - PR URL and final state (merged or label state)
 - Findings fixed vs dismissed
 - Anything still needing the human (escalated questions, unverifiable parts)

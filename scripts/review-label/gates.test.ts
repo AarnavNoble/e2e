@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   READY_MARKER,
   blockedComment,
+  noReviewNeededComment,
   readyBlockers,
   readyRequest,
   safeName,
@@ -15,6 +16,8 @@ const pr = (overrides: Partial<Candidate> = {}): Candidate => ({
   number: 7,
   mergeable: 'MERGEABLE',
   isDraft: false,
+  isCrossRepository: false,
+  baseRefName: 'main',
   verdicts: [],
   author: 'ada',
   labels: [],
@@ -160,4 +163,17 @@ void test('lists the blockers under the marker', () => {
   const body = blockedComment(['merge conflict', 'draft']);
   assert.ok(body.startsWith(READY_MARKER));
   assert.ok(body.includes('- merge conflict\n- draft\n'));
+});
+
+void test('leaves self-merge-eligible PRs out of readyBlockers and formats a non-retry comment', () => {
+  assert.deepEqual(readyBlockers(pr({ labels: ['e2e team', 'risk:low', 'e2e bot approved'] })), []);
+  assert.deepEqual(
+    readyBlockers(pr({ mergeable: 'CONFLICTING', labels: ['e2e team', 'risk:low', 'e2e bot approved'] })),
+    ['merge conflict'],
+  );
+  const body = noReviewNeededComment();
+  assert.ok(body.startsWith(READY_MARKER));
+  assert.match(body, /does not need human review/);
+  assert.match(body, /merge queue/);
+  assert.doesNotMatch(body, /Fix these/);
 });

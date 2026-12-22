@@ -27,7 +27,7 @@ pnpm --filter e2e exec vitest run <file>      # single test file against built d
 
 ## Workflow and skills
 
-Work is done when verified against built packages, reviewed in a fresh context, green, threads handled, and either self-merged through the merge queue (only for eligible team `risk:low` PRs with no public API change per `.dev/skills/babysit/SKILL.md`) or labeled `Ready for Human Review` by `e2e-oss-bot` (never stop after opening a PR to ask whether to babysit, never add `Ready for Human Review` yourself, never approve, and never merge PRs outside the low-risk self-merge gate).
+Work is done when verified against built packages, reviewed in a fresh context, green, threads handled, and either self-merged through the merge queue (only for eligible team `risk:low` PRs with no public API change per `.dev/skills/babysit/SKILL.md`, or `e2e bot approved` if an eligible PR cannot be enqueued) or labeled `Ready for Human Review` by `e2e-oss-bot` (never stop after opening a PR to ask whether to babysit, never add `Ready for Human Review` yourself, never approve, and never merge PRs outside the low-risk self-merge gate).
 
 - `.dev/skills/grill-me/SKILL.md` - frontier-round interview to settle intent, API budget, invariants, and edge cases before coding.
 - `.dev/skills/ship-pr/SKILL.md` - checks, real-CLI verification, fresh-context self-review, open PR, then babysit.
