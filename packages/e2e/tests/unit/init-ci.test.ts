@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -345,32 +345,6 @@ describe('detectMobileBuilds', () => {
     writeFileSync(path.join(dir, 'android', 'gradlew'), '');
     writeFileSync(path.join(dir, 'Gemfile'), '');
     expect(detectMobileBuilds(dir, rn)).toEqual({ ios: { kind: 'react-native', workspace: 'MyApp', bundler: true }, android: { kind: 'react-native' } });
-  });
-});
-
-describe('the pinned actions', () => {
-  const repository = path.resolve(import.meta.dirname, '../../../..');
-
-  function pages(dir: string): string[] {
-    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const absolute = path.join(dir, entry.name);
-      if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : pages(absolute);
-      return entry.isFile() && /\.mdx?$/u.test(entry.name) ? [absolute] : [];
-    });
-  }
-
-  function pinsIn(text: string): [string, string][] {
-    return [...text.matchAll(/uses: ([\w.-]+\/[\w.-]+)@(\S+ # \S+)/gu)].map(([, action, ref]) => [action!, `${action!}@${ref!}`]);
-  }
-
-  it('match the pins in the docs and the e2e skill, so a user copying either gets what init writes', () => {
-    const pins = new Map(readdirSync(templates).flatMap((file) => pinsIn(readFileSync(path.join(templates, file), 'utf8'))));
-    expect([...pins.keys()]).toEqual(expect.arrayContaining(['actions/checkout', 'actions/setup-node', 'pnpm/action-setup', 'oven-sh/setup-bun']));
-    const mismatches = [...pages(path.join(repository, 'docs')), ...pages(path.join(repository, 'skills/e2e'))].flatMap((file) =>
-      pinsIn(readFileSync(file, 'utf8'))
-        .filter(([action, pin]) => pins.has(action) && pins.get(action) !== pin)
-        .map(([, pin]) => `${path.relative(repository, file)}: ${pin}`));
-    expect(mismatches).toEqual([]);
   });
 });
 

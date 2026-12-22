@@ -77,9 +77,10 @@ const RULES: readonly Rule[] = [
   { paths: ['scripts/install-smoke.ts', 'scripts/public-packages.ts'], jobs: ['install'] },
   { paths: ['scripts/**'] },
   { paths: ['skills/e2e/**', 'README.md'], tests: ['e2e'] },
-  { paths: ['docs/snippets/**'], tests: ['@e2e-dev/core'], runnerUnit: true },
-  { paths: ['docs/examples/**'], tests: ['@e2e-dev/mobile'], runnerUnit: true },
-  { paths: ['docs/**', 'skills/**', 'examples/**'], runnerUnit: true },
+  { paths: ['docs/snippets/**'], tests: ['@e2e-dev/core'] },
+  { paths: ['docs/examples/**'], tests: ['@e2e-dev/mobile'] },
+  { paths: ['docs/**'] },
+  { paths: ['skills/**', 'examples/**'], runnerUnit: true },
   { paths: ['packages/*/package.json'], owner: true, runnerUnit: true },
   { paths: ['packages/**', 'apps/**'], owner: true },
   {

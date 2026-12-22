@@ -142,6 +142,7 @@ export default {
     if (args[0] === 'install') {
       const copies = readdirSync(join(project, 'node_modules', '.pnpm')).filter((dir) => dir.startsWith('@e2e-dev+core@'));
       if (copies.length !== 1) problems.push(`${step} installed ${copies.length} copies of @e2e-dev/core: ${copies.join(', ')}`);
+      if (!existsSync(join(project, 'node_modules', 'e2e', 'docs', 'index.mdx'))) problems.push(`${step} installed e2e without its docs pages`);
     }
     if (driverVersion && args[0] === 'install') {
       const graph = pnpm(['list', 'agent-device', '--depth', 'Infinity', '--json']);

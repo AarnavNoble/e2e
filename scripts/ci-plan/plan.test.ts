@@ -55,8 +55,12 @@ void test('runs nothing but check for an empty diff', () => {
   assert.deepEqual(jobs(plan()), { suites: [], packages: [], ...NOTHING });
 });
 
-void test("runs e2e's unit tests alone for the docs, a translation, a skill but e2e's, and an example, which only they read", () => {
-  for (const file of ['docs/guides/ci.mdx', 'docs/ja/guides/ci.mdx', 'docs/zh/index.mdx', 'skills/migrate-to-e2e/SKILL.md', 'examples/with-expo/e2e/e2e.config.ts']) {
+void test('runs only check for a docs page and a translation, which no test group reads', () => {
+  assert.deepEqual(jobs(plan('docs/guides/ci.mdx', 'docs/ja/guides/ci.mdx', 'docs/zh/index.mdx')), { suites: [], packages: [], ...NOTHING });
+});
+
+void test("runs e2e's unit tests alone for a skill but e2e's and an example, which only they read", () => {
+  for (const file of ['skills/migrate-to-e2e/SKILL.md', 'examples/with-expo/e2e/e2e.config.ts']) {
     assert.deepEqual(jobs(plan(file)), { suites: [RUNNER_UNIT], packages: [], ...NOTHING }, file);
   }
 });
@@ -67,15 +71,15 @@ void test("runs e2e's whole suite for the e2e skill and the README, which its in
   }
 });
 
-void test("adds core's tests for the provider snippet and mobile's for the docs examples", () => {
-  assert.deepEqual(jobs(plan('docs/snippets/model-provider.jsx')), { suites: [RUNNER_UNIT, 'packages'], packages: ['@e2e-dev/core'], ...NOTHING });
-  assert.deepEqual(jobs(plan('docs/examples/mobile/device-cloud-provider.ts')), { suites: [RUNNER_UNIT, 'desktop and mobile'], packages: [], ...NOTHING });
+void test("runs core's tests alone for the provider snippet and mobile's for the docs examples", () => {
+  assert.deepEqual(jobs(plan('docs/snippets/model-provider.jsx')), { suites: ['packages'], packages: ['@e2e-dev/core'], ...NOTHING });
+  assert.deepEqual(jobs(plan('docs/examples/mobile/device-cloud-provider.ts')), { suites: ['desktop and mobile'], packages: [], ...NOTHING });
 });
 
 void test("never plans e2e's unit leg beside its shards, which run the unit tests too", () => {
-  assert.deepEqual(jobs(plan('docs/guides/ci.mdx', 'README.md')), { suites: RUNNER, packages: [], ...NOTHING });
+  assert.deepEqual(jobs(plan('examples/with-expo/e2e/e2e.config.ts', 'README.md')), { suites: RUNNER, packages: [], ...NOTHING });
   assert.deepEqual(jobs(plan('packages/kernel/package.json', 'packages/mobile/src/engine.ts')).suites, [...RUNNER, 'desktop and mobile', 'packages']);
-  assert.deepEqual(plan('docs/guides/ci.mdx', 'packages/e2e/src/run/runner.ts').suites, SUITES);
+  assert.deepEqual(plan('examples/with-expo/e2e/e2e.config.ts', 'packages/e2e/src/run/runner.ts').suites, SUITES);
 });
 
 void test('runs one leaf package in the packages leg', () => {
@@ -262,7 +266,7 @@ void test('runs every job on every other event', () => {
 });
 
 void test('trims merge queue plans to check, testbed, and affected Node 26 suites', () => {
-  assert.deepEqual(jobs(planMergeQueue(plan('docs/guides/ci.mdx'))), {
+  assert.deepEqual(jobs(planMergeQueue(plan('examples/with-expo/e2e/e2e.config.ts'))), {
     suites: [RUNNER_UNIT],
     packages: [],
     ...NOTHING,
