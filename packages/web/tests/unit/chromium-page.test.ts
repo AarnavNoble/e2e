@@ -193,6 +193,47 @@ const PAGES: Readonly<Record<string, string>> = {
     track.addEventListener('drop', (event) => { event.preventDefault(); globalThis.events.push('drop'); });
     addEventListener('keydown', (event) => globalThis.events.push(event.key));
   </script></body>`,
+  '/swap-on-enter': `<!doctype html><body><style>main { display: flex; user-select: none } main > div { width: 100px; height: 60px }</style><main><div id="a">A</div><div>B</div><div id="c">C</div></main><script>
+    const row = document.querySelector('main');
+    let seat = null;
+    row.addEventListener('pointerdown', (event) => { seat = event.target; });
+    row.addEventListener('pointermove', (event) => {
+      if (seat === null || seat === event.target) return;
+      [seat.textContent, event.target.textContent] = [event.target.textContent, seat.textContent];
+      seat = event.target;
+    });
+    row.addEventListener('pointerup', () => { seat = null; });
+  </script></body>`,
+  '/swap-on-enter-below': `<!doctype html><body style="margin:0"><style>main > div { height: 100px; user-select: none }</style><main></main><script>
+    const column = document.querySelector('main');
+    for (let index = 0; index < 20; index += 1) column.insertAdjacentHTML('beforeend', '<div id="cell' + index + '">' + index + ',</div>');
+    let seat = null;
+    column.addEventListener('pointerdown', (event) => { seat = event.target; });
+    column.addEventListener('pointermove', (event) => {
+      if (seat === null || seat === event.target || event.target === column) return;
+      [seat.textContent, event.target.textContent] = [event.target.textContent, seat.textContent];
+      seat = event.target;
+    });
+    column.addEventListener('pointerup', () => { seat = null; });
+  </script></body>`,
+  '/sorts-past-threshold': `<!doctype html><body><style>li { height: 48px; user-select: none }</style><ul><li id="draft">Draft</li><li>Review</li><li id="done">Done</li></ul><output></output><script>
+    let start = null;
+    let active = false;
+    let over = null;
+    document.querySelector('ul').addEventListener('pointerdown', (event) => { start = { x: event.clientX, y: event.clientY }; over = event.target; });
+    document.addEventListener('pointermove', (event) => {
+      if (start === null) return;
+      if (!active) {
+        active = Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8;
+        return;
+      }
+      over = document.elementFromPoint(event.clientX, event.clientY);
+    });
+    document.addEventListener('pointerup', () => {
+      document.querySelector('output').value = active ? over.textContent : 'not dragged';
+      start = null;
+    });
+  </script></body>`,
   '/drag-loses-both': `<!doctype html><body><div id="src" draggable="true" style="width:60px;height:30px;background:#ccc">Drag</div><div id="dst" ondragover="event.preventDefault()" style="width:60px;height:30px;background:#eee">Drop</div><script>
     globalThis.ended = 0;
     const src = document.querySelector('#src');
@@ -1065,6 +1106,30 @@ describe('CdpPage regressions on real Chromium', () => {
       const target = await onlyNode(own, '#lane');
       await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000));
       expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#lane').textContent`)).toBe('Assigned dispatch');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('starts a drag inside the source and then moves straight to the target, so no cell between is entered', async () => {
+    const own = await tab('/swap-on-enter');
+    try {
+      const source = await onlyNode(own, '#a');
+      const target = await onlyNode(own, '#c');
+      await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('main').textContent`)).toBe('CBA');
+
+      await own.navigate(`${origin}/swap-on-enter-below`, { timeoutMs: 10_000, waitUntil: 'load' });
+      const first = await onlyNode(own, '#cell0');
+      const below = await onlyNode(own, '#cell15');
+      await performOnNode(own, registry, first.ref, { kind: 'dragTo', target: below.ref }, call(3_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('main').textContent`)).toBe('15,1,2,3,4,5,6,7,8,9,10,11,12,13,14,0,16,17,18,19,');
+
+      await own.navigate(`${origin}/sorts-past-threshold`, { timeoutMs: 10_000, waitUntil: 'load' });
+      const draft = await onlyNode(own, '#draft');
+      const done = await onlyNode(own, '#done');
+      await performOnNode(own, registry, draft.ref, { kind: 'dragTo', target: done.ref }, call(3_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('output').value`)).toBe('Done');
     } finally {
       await own.close();
     }

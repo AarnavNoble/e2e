@@ -796,15 +796,18 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
       return target();
     },
     undefined,
-    async () => {
-      if (before === undefined) return target();
-      const { node, found } = before;
-      const still = await op(node, 'hitTest', found.local.x, found.local.y).catch(() => undefined);
-      if (still?.ok !== true) return target();
-      const placed = await toPage(page, node.frameId, found.local).catch(() => undefined);
-      if (placed?.hit !== true) return target();
-      const now = whole(placed.point);
-      return now.x === found.point.x && now.y === found.point.y ? found.point : target();
+    {
+      source: source.ownBox === null ? null : { ...source.ownBox, x: source.ownBox.x + source.point.x - source.local.x, y: source.ownBox.y + source.point.y - source.local.y },
+      confirm: async () => {
+        if (before === undefined) return target();
+        const { node, found } = before;
+        const still = await op(node, 'hitTest', found.local.x, found.local.y).catch(() => undefined);
+        if (still?.ok !== true) return target();
+        const placed = await toPage(page, node.frameId, found.local).catch(() => undefined);
+        if (placed?.hit !== true) return target();
+        const now = whole(placed.point);
+        return now.x === found.point.x && now.y === found.point.y ? found.point : target();
+      },
     },
   );
 }
@@ -990,17 +993,18 @@ async function pointerDrag(
   from: ViewportPoint,
   target: () => Promise<ViewportPoint>,
   durationMs?: number,
-  confirmTarget?: () => Promise<ViewportPoint>,
+  locator?: { readonly source: Box | null; readonly confirm: () => Promise<ViewportPoint> },
 ): Promise<void> {
   const { mouse } = page;
   const down = () => (mouse.isAt(from.x, from.y) ? mouse.down() : mouse.downAt(from.x, from.y));
   await holding(page, budget, down, async (release) => {
     const initial = whole(await target());
     if (durationMs === undefined) {
-      const middle = whole({ x: (from.x + initial.x) / 2, y: (from.y + initial.y) / 2 });
-      await budget.send(() => mouse.move(middle.x, middle.y, gesture(budget)));
-      const to = confirmTarget === undefined ? initial : whole(await confirmTarget());
-      await budget.send(() => mouse.move(to.x, to.y, gesture(budget)));
+      const start = locator !== undefined && mouse.isAt(from.x, from.y) ? insideToward(from, initial, locator.source) : undefined;
+      const first = locator === undefined ? whole({ x: (from.x + initial.x) / 2, y: (from.y + initial.y) / 2 }) : start;
+      if (first !== undefined) await budget.send(() => mouse.move(first.x, first.y, gesture(budget)));
+      const to = locator === undefined ? initial : whole(await locator.confirm());
+      if (!mouse.isAt(to.x, to.y)) await budget.send(() => mouse.move(to.x, to.y, gesture(budget)));
       await budget.send(() => release());
       return;
     }
@@ -1013,6 +1017,20 @@ async function pointerDrag(
       await budget.send(() => mouse.move(from.x + ((to.x - from.x) * index) / steps, from.y + ((to.y - from.y) * index) / steps, gesture(budget)));
     }
   });
+}
+
+function insideToward(from: ViewportPoint, to: ViewportPoint, box: Box | null): ViewportPoint | undefined {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  if (box === null || length === 0) return undefined;
+  const unitX = (to.x - from.x) / length;
+  const unitY = (to.y - from.y) / length;
+  const room = (unit: number, at: number, low: number, high: number): number => {
+    if (unit > 0) return (high - 1 - at) / unit;
+    if (unit < 0) return (low + 1 - at) / unit;
+    return length;
+  };
+  const reach = Math.min(length / 2, room(unitX, from.x, box.x, box.x + box.width), room(unitY, from.y, box.y, box.y + box.height));
+  return reach < 1 ? undefined : whole({ x: from.x + unitX * reach, y: from.y + unitY * reach });
 }
 
 async function swipeViewport(page: CdpPage, budget: CallBudget, action: ActionOf<'swipe'>): Promise<void> {
