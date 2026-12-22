@@ -1541,10 +1541,15 @@ process.stdin.on('end', () => {
         if (next.state !== 'installed') {
           await new Promise<void>((resolve) => next.addEventListener('statechange', () => { if (next.state === 'installed') resolve(); }));
         }
+        const activated = new Promise<void>((resolve) => next.addEventListener('statechange', () => { if (next.state === 'activated') resolve(); }));
         next.postMessage('skip', []);
-        return (await fetch('/version')).text();
+        const during = await fetch('/version').then((response) => response.text(), (error: unknown) => String(error));
+        await activated;
+        return [during, await (await fetch('/version')).text()];
       });
-      expect(await withTimeout(fetched, 10_000, () => new Error('the fetch never settled'))).toMatch(/^v\d+$/);
+      const [during, after] = await withTimeout(fetched, 10_000, () => new Error('the fetch never settled'));
+      expect(during).toMatch(/^(v\d+|TypeError: Failed to fetch)$/);
+      expect(after).toMatch(/^v\d+$/);
     } finally {
       await worker.dispose({ signal: AbortSignal.timeout(10_000) });
     }
