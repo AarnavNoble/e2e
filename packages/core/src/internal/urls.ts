@@ -114,11 +114,6 @@ function fileScopeProblem(url: URL, base: NormalizedBaseUrl, what: string): stri
   return undefined;
 }
 
-/**
- * Why the screen at `location` is not one a file app may show, or undefined
- * when it is: a link or a script in a local page can take the browser to any
- * file the user can read, where a typed URL cannot. A session checks every captured or pushed screen.
- */
 export function leftFileApp(location: string | undefined, base: NormalizedBaseUrl | undefined): string | undefined {
   if (location === undefined || base === undefined || !isFileBase(base) || !URL.canParse(location)) return undefined;
   const url = new URL(location);
@@ -306,7 +301,7 @@ const BLANK_PAGE = 'about:blank';
  * a file in that file's directory or below it, never a directory. The agent
  * names navigation URLs too, and a page can tell it to: without the bound, a
  * local page could have it open any file the user can read and then carry
- * what it read to an http(s) address. `leftFileApp` holds the same
+ * what it read to an http(s) address. The session holds the same
  * bound over where the page itself goes.
  */
 export function resolveNavigationUrl(input: string, base: NormalizedBaseUrl | undefined): { url: string } {

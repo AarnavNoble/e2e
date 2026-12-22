@@ -55,7 +55,6 @@ import { navigationEvent, screenHooks, urlResolver } from './page-members.ts';
 import { screensOf } from './screens.ts';
 import { storageOf } from './storage-state.ts';
 import type { BrowserLease } from './provider.ts';
-import { applyFileScreenPolicy } from './support.ts';
 import { installAppLog } from './app-log.ts';
 import { environmentFacts, TraceFeed } from './trace-feed.ts';
 import { DialogRouter } from './dialogs.ts';
@@ -151,8 +150,6 @@ export const PLAYWRIGHT_SURFACE = Symbol('e2e.web.surface');
 
 export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
   get baseUrl(): string { return this.worker.app.base.href; }
-  get mayWithhold(): boolean { return this.worker.app.file; }
-  get allowPixels(): boolean { return !this.worker.app.file; }
 
   readonly actions = WEB_ACTIONS;
   readonly pointerActions = WEB_POINTER_ACTIONS;
@@ -209,7 +206,7 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     this.leaseLog = onEvent === undefined ? undefined : (line) => this.emit({ type: 'notice', message: line });
     if (!isPersistent(settings)) this.storage = storageOf(this);
     this.trace = options.traced === true
-      ? new TraceFeed((snapshot) => this.emit({ type: 'snapshot', snapshot: this.screenPolicy(snapshot) }), (screen) => this.openTarget(screen), { testIdAttribute: this.testIdAttribute, site: worker.app.site, base64Transfer: prefersBase64Transfer(this.browserName) })
+      ? new TraceFeed((snapshot) => this.emit({ type: 'snapshot', snapshot }), (screen) => this.openTarget(screen), { testIdAttribute: this.testIdAttribute, site: worker.app.site, base64Transfer: prefersBase64Transfer(this.browserName) })
       : undefined;
   }
 
@@ -953,10 +950,6 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     );
   }
 
-  private screenPolicy(snapshot: EngineSnapshot): EngineSnapshot {
-    return applyFileScreenPolicy(snapshot, this.worker.app.base);
-  }
-
   private async captureInTurn(
     tab: TabTarget,
     operation: EngineCall,
@@ -976,7 +969,7 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
       tab.check();
       refs.publish(capture, captured);
       tab.observed();
-      return withScreens(this.screenPolicy(snapshot), this.requireSession(), tab.tab);
+      return withScreens(snapshot, this.requireSession(), tab.tab);
     } catch (cause) {
       RefRegistry.dispose(generation);
       throw cause;

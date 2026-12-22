@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { ConfigurationError } from '@e2e-dev/core/engine';
 import { createFakeEngine, FAKE_APP_URL, type FakeEngineBehavior, type FakeEngineHandle } from '../helpers/fake-engine.ts';
 import { freePort } from '../helpers/free-port.ts';
 import { gate } from '../helpers/gate.ts';
@@ -846,6 +847,29 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     expect(ran.isError === true, text).toBe(false);
     expect(text).toMatch(/^Returned: "undefined undefined undefined kept kept too fake"\n/);
     await coded.close('done');
+  });
+
+  it('refuses locate where the engine blocks only the agent, while run_code still reads the screen', async () => {
+    const node = { ref: { id: 'n1', revision: '' }, role: 'heading', name: 'Private', states: { hidden: false } };
+    const fake = createFakeEngine({
+      locate: (_expression, { origin }) => {
+        if (origin === 'agent') throw new ConfigurationError('POLICY_DENIED', 'the app hides this screen from the agent');
+        return [node];
+      },
+    });
+    const blocked = host(() => fake);
+    const id = sessionId(await blocked.open({}));
+    const signal = new AbortController().signal;
+    try {
+      const located = await blocked.call(id, 'locate', { role: 'heading' }, { signal });
+      expect(located.errorCode).toBe('POLICY_DENIED');
+      expect(JSON.stringify(located.result)).not.toContain('Private');
+
+      const { result } = await blocked.call(id, 'run_code', { code: "return await screen.getByRole('heading').count();" }, { signal });
+      expect(result.content).toEqual([expect.objectContaining({ text: expect.stringContaining('Returned: 1') })]);
+    } finally {
+      await blocked.close('done', id);
+    }
   });
 
   it('fails run_code at its time limit even when the code catches the failure the limit causes', async () => {

@@ -35,7 +35,7 @@ export async function captureFailureEvidence(options: FailureEvidenceOptions): P
   const signal = AbortSignal.any([options.interrupt, timeout]);
   if (signal.aborted) return finish(evidence);
   const { screenshot } = options.session.artifacts;
-  const canCapture = options.session.allowPixels && screenshot !== undefined;
+  const canCapture = !options.session.fileApp && screenshot !== undefined;
   const { redact, redactCut } = options.ledger;
   const appOrigin = options.session.baseUrl?.origin;
 
@@ -59,7 +59,6 @@ export async function captureFailureEvidence(options: FailureEvidenceOptions): P
       });
     } catch (cause) {
       if (isE2EError(cause) && cause.code === 'POLICY_DENIED') return finish(evidence);
-      if (options.session.mayWithhold) return finish(evidence);
     }
   }
 

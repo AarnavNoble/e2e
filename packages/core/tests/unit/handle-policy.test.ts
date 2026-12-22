@@ -1,4 +1,6 @@
 import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { runLimits } from '../../src/config/agent.ts';
 import { resolveAgents, resolveSecrets } from '../../src/config/resolve.ts';
@@ -12,6 +14,7 @@ import { replayIdentity } from '../../src/run/sessions.ts';
 const signal = new AbortController().signal;
 const call = { signal, timeoutMs: 1_000, origin: 'test' } as const;
 const dispose = async () => undefined;
+const fileApp = pathToFileURL(path.join(tmpdir(), 'site', 'index.html')).href;
 const snapshot: EngineSnapshot = {
   root: { ref: { id: 'root', revision: '1' }, role: 'heading', name: 'Account' },
   viewport: { width: 320, height: 640 },
@@ -32,13 +35,11 @@ describe('handle metadata', () => {
   });
 
   it.each([
-    ['https://shop.test', true, true],
-    ['https://shop.test', false, false],
-    ['file:///tmp/site/index.html', true, false],
-  ] as const)('reads %s and its pixel policy once', async (baseUrl, allowed, expected) => {
-    const read = vi.fn(() => allowed);
+    ['https://shop.test', true],
+    [fileApp, false],
+  ] as const)('asks %s for automated pixels only when it is not a file', async (baseUrl, expected) => {
     const observe = vi.fn<NonNullable<EngineSessionHandle['observe']>>(async () => snapshot);
-    const handle = { baseUrl, get allowPixels() { return read(); }, observe, dispose };
+    const handle = { baseUrl, observe, dispose };
     const { session, open } = createHandleSession({ engine: engine(handle), targetName: 'test', artifactsDir: tmpdir() });
     await open({ launch: async () => handle, dispose }, { signal });
     expect(session.baseUrl).toEqual(normalizeBaseUrl(baseUrl));
@@ -46,25 +47,12 @@ describe('handle metadata', () => {
     const request = observe.mock.calls[0]![0];
     expect(request.pixels ?? false).toBe(expected);
     expect(request.pixelFallback ?? false).toBe(expected);
-    expect(session.allowPixels).toBe(expected);
-    expect(read).toHaveBeenCalledOnce();
     await session.close(call);
   });
 
-  it('checks file boundaries on automated reads even when a handle opts out of withholding', async () => {
-    const outside = { ...snapshot, location: 'file:///tmp/private.txt' };
-    const handle = { baseUrl: 'file:///tmp/site/index.html', mayWithhold: false, dispose, observe: async () => outside };
-    const { session, open } = createHandleSession({ engine: engine(handle), targetName: 'test', artifactsDir: tmpdir() });
-    await open({ launch: async () => handle, dispose }, { signal });
-    expect(session.mayWithhold).toBe(true);
-    await expect(session.observe(call, { automated: true })).rejects.toMatchObject({ code: 'POLICY_DENIED' });
-    expect(await session.observe(call)).toMatchObject({ location: outside.location, withheld: expect.stringContaining('stays in the directory') });
-    await session.close(call);
-  });
-
-  it('allows trusted tree reads while preventing agent and trace access', async () => {
-    const withheld = 'outside the allowed screen';
-    const handle = { dispose, observe: async () => ({ ...snapshot, withheld }) };
+  it('lets a test read a file outside the app\'s directory while keeping it from the agent and the trace', async () => {
+    const outside = { ...snapshot, location: pathToFileURL(path.join(tmpdir(), 'private.txt')).href };
+    const handle = { baseUrl: fileApp, dispose, observe: async () => outside };
     const driver = engine(handle);
     await using context = await launch(driver, {
       agents: { default: { executor: { name: 'reader', runStep: async (step) => {
@@ -73,13 +61,13 @@ describe('handle metadata', () => {
       } } } },
     });
     expect(await context.screen.tree()).toContain('Account');
-    await expect(context.agent.act('Read this screen')).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining(withheld) });
+    await expect(context.agent.act('Read this screen')).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('stays in the directory') });
     const { session, open } = createHandleSession({ engine: driver, targetName: 'test', artifactsDir: tmpdir(), traced: true });
     await open({ launch: async () => handle, dispose }, { signal });
     const screen = vi.fn();
     session.screens.route(screen);
-    session.screens.push({ ...snapshot, withheld });
-    expect(await session.observe(call)).toMatchObject({ withheld });
+    session.screens.push(outside);
+    expect(await session.observe(call)).toMatchObject({ kind: 'semantic', location: outside.location });
     expect(screen).not.toHaveBeenCalled();
     await session.close(call);
   });
@@ -114,98 +102,6 @@ describe('handle metadata', () => {
       code: 'ENGINE_FAILURE',
       message: expect.stringContaining('validateOverrides() must be synchronous'),
     });
-  });
-
-  it('fails closed with POLICY_DENIED when a withheld snapshot has unavailable semantics', async () => {
-    const handle: EngineSessionHandle = {
-      dispose,
-      observe: async () => ({
-        ...snapshot,
-        root: { ref: { id: 'root', revision: '1' } },
-        treeUnavailable: true,
-        withheld: 'outside the app',
-      }),
-    };
-    const { session, open } = createHandleSession({ engine: engine(handle), targetName: 'test', artifactsDir: tmpdir() });
-    await open({ launch: async () => handle, dispose }, { signal });
-    await expect(session.observe(call)).rejects.toMatchObject({
-      code: 'POLICY_DENIED',
-      message: 'outside the app',
-    });
-    await session.close(call);
-  });
-
-  it('skips assertion evidence when the executor returns a verdict without observing a withheld handle', async () => {
-    const screenshot = vi.fn(async () => new Blob([], { type: 'image/png' }));
-    const observe = vi.fn(async () => ({ ...snapshot, withheld: 'outside the app' }));
-    await using context = await launch(engine({ dispose, observe, artifacts: { screenshot } }), {
-      agents: { default: { executor: { name: 'judge', runStep: async () => ({ status: 'passed' as const, summary: 'ok' }) } } },
-    });
-    await context.agent.assert('page shows account');
-    expect(observe).not.toHaveBeenCalled();
-    expect(screenshot).not.toHaveBeenCalled();
-  });
-
-  it('skips assertion evidence screenshot when a custom executor catches POLICY_DENIED from a withheld screen', async () => {
-    const screenshot = vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
-    const handle: EngineSessionHandle = {
-      dispose,
-      observe: async () => ({ ...snapshot, withheld: 'outside the app' }),
-      artifacts: { screenshot },
-    };
-    await using context = await launch(engine(handle), {
-      agents: {
-        default: {
-          executor: {
-            name: 'catching-judge',
-            runStep: async (step) => {
-              try {
-                await step.observe();
-              } catch {
-                return { status: 'blocked', summary: 'withheld', errorCode: 'POLICY_DENIED' };
-              }
-              return { status: 'passed', summary: 'ok' };
-            },
-          },
-        },
-      },
-    });
-    await expect(context.agent.assert('page shows account')).rejects.toMatchObject({ code: 'POLICY_DENIED' });
-    expect(screenshot).not.toHaveBeenCalled();
-  });
-
-  it('skips assertion evidence screenshot when a later observation fails after an earlier success', async () => {
-    const screenshot = vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
-    let failObserve = false;
-    const handle: EngineSessionHandle = {
-      dispose,
-      observe: async () => {
-        if (failObserve) throw new Error('navigation interrupted observation');
-        return snapshot;
-      },
-      artifacts: { screenshot },
-    };
-    await using context = await launch(engine(handle), {
-      agents: {
-        default: {
-          executor: {
-            name: 'catching-judge',
-            runStep: async (step) => {
-              await step.observe();
-              failObserve = true;
-              try {
-                await step.observe();
-              } catch {
-                return { status: 'passed', summary: 'ignored second failure' };
-              }
-              return { status: 'passed', summary: 'ok' };
-            },
-          },
-        },
-      },
-    });
-    await context.agent.assert('page shows account');
-    expect(screenshot).not.toHaveBeenCalled();
   });
 });
 

@@ -1,9 +1,7 @@
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { leftFileApp } from '@e2e-dev/core/engine';
 import { browserApp } from '../../src/browser-app.ts';
 
 describe('browserApp', () => {
@@ -26,19 +24,7 @@ describe('browserApp', () => {
     expect(() => browserApp(url)).toThrowError(expect.objectContaining({ code: 'INVALID_APP_URL' }));
   });
 
-  it('withholds escaped files and directories, including symbolic links', () => {
-    const directory = mkdtempSync(path.join(tmpdir(), 'browser-app-'));
-    try {
-      const app = browserApp(pathToFileURL(path.join(directory, 'index.html')).href);
-      expect(app).toMatchObject({ file: true, site: undefined, origin: undefined });
-      const problem = (relative: string) => leftFileApp(new URL(relative, app.base.href).href, app.base);
-      expect(problem('page.html')).toBeUndefined();
-      expect(problem('../private.txt')).toContain('outside');
-      expect(problem('./')).toContain('directory');
-      symlinkSync(path.dirname(directory), path.join(directory, 'link'), 'junction');
-      expect(problem('link/private.txt')).toContain('outside');
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
+  it('gives a local file no site or origin', () => {
+    expect(browserApp(pathToFileURL(path.join(tmpdir(), 'browser-app', 'index.html')).href)).toMatchObject({ file: true, site: undefined, origin: undefined });
   });
 });

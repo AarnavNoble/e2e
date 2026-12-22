@@ -228,8 +228,7 @@ export interface EnvironmentFacts {
 
 export interface TargetSession {
   readonly baseUrl: NormalizedBaseUrl | undefined;
-  readonly allowPixels: boolean;
-  readonly mayWithhold: boolean;
+  readonly fileApp: boolean;
   readonly hasObserve: boolean;
   readonly verbs: ReadonlySet<GrammarVerb>;
   readonly actions: ReadonlySet<LocatorActionKind>;

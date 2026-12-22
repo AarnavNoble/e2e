@@ -64,7 +64,6 @@ export class ObservationFeed {
   private pixelsDecided: string | undefined;
   private visionDegraded: VisionDegradation | undefined;
   private pixelsSent = false;
-  private evidencePermitted = false;
   private observationTruncated = false;
   private oneTimeCodeSeen = false;
 
@@ -93,10 +92,6 @@ export class ObservationFeed {
 
   get pixelsShown(): boolean {
     return this.pixelsSent;
-  }
-
-  get allowsEvidence(): boolean {
-    return this.evidencePermitted;
   }
 
   get oneTimeCodeShown(): boolean {
@@ -359,7 +354,6 @@ export class ObservationFeed {
 
   private async capture(pixels: boolean, diagnostic = false): Promise<AgentObservation> {
     this.opening = undefined;
-    this.evidencePermitted = false;
     const raw = await retryingObserve({
       capture: () => {
         const operation = this.accounting.operation();
@@ -373,15 +367,13 @@ export class ObservationFeed {
       this.newest = undefined;
       this.recent.length = 0;
     }
-    const prepared = prepareObservation(raw, {
+    return prepareObservation(raw, {
       redact: this.runtime.redact,
       redactCut: this.runtime.redactCut,
       maxBytes: this.byteBudget(pixels || raw.kind === 'pixels'),
       pixelsAllowed: this.options.pixelsAllowed,
       appOrigin: this.runtime.engine.session.baseUrl?.origin,
     });
-    this.evidencePermitted = true;
-    return prepared;
   }
 
   private byteBudget(pixels: boolean): number {

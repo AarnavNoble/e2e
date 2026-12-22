@@ -41,7 +41,6 @@ import {
   type ViewportSize,
 } from '@e2e-dev/core/engine';
 import type { AppOpenOptions } from '@e2e-dev/core';
-import { applyFileScreenPolicy } from '../support.ts';
 import type { BrowserMembers } from '../browser.ts';
 import type { ClockCall } from '../clock.ts';
 import { DialogRouter } from '../dialogs.ts';
@@ -300,8 +299,6 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   private readonly requestFeed: CdpRequestFeed;
   readonly testIdAttribute: string;
   get baseUrl(): string { return this.worker.app.base.href; }
-  get mayWithhold(): boolean { return this.worker.app.file; }
-  get allowPixels(): boolean { return !this.worker.app.file; }
   readonly emit: (event: EngineEvent) => void;
   readonly settings: WebSettings;
   private readonly attemptId: string;
@@ -1506,7 +1503,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       const budget = { signal: operation.signal, timeoutMs: TRACE_SCREEN_TIMEOUT_MS };
       const snapshot = await withOperationDeadline(budget, 'trace screen', (remaining) =>
         observePage(page, new CdpRefRegistry(refs.ids), this.readSettings(), undefined, { ...operation, ...remaining() }));
-      this.emit({ type: 'snapshot', snapshot: this.screenPolicy(snapshot) });
+      this.emit({ type: 'snapshot', snapshot });
     } catch {
     }
   }
@@ -1722,16 +1719,12 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     }));
   }
 
-  private screenPolicy(snapshot: EngineSnapshot): EngineSnapshot {
-    return applyFileScreenPolicy(snapshot, this.worker.app.base);
-  }
-
   observe(options: EngineObserveOptions, operation: EngineCall): Promise<EngineSnapshot> {
     return this.guard(operation, 'observe', (current) => this.readingTab(current, (tab) => tab.observeInTurn(current, async (turn) => {
       const snapshot = await observePage(tab.page, tab.refs, this.readSettings(), options, turn);
       if (turn.signal.aborted) throw callAborted(turn.signal, 'observe');
       tab.observed();
-      return this.screenPolicy(this.withScreens(snapshot, tab.tab));
+      return this.withScreens(snapshot, tab.tab);
     })));
   }
 

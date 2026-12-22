@@ -1,10 +1,14 @@
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ConfigurationError } from '@e2e-dev/core/engine';
 import { installFakeLoopModel, loopCalls } from '../helpers/fake-loop-model.ts';
 import { createFakeEngine, FAKE_APP_URL, type FakeEngineBehavior } from '../helpers/fake-engine.ts';
 import { resultByTitle, runProject, type FixtureProject, type RunOutcome } from '../helpers/run-project.ts';
 import { PNG_1X1 } from '../helpers/snapshot.ts';
 
-const WITHHELD = 'the app hides this screen from automation';
+const BLOCKED = 'the app hides this screen from automation';
 
 const SUITE = `import { test, expect } from 'e2e';
 
@@ -45,7 +49,7 @@ function screenshots(outcome: RunOutcome) {
   return outcome.results.flatMap((result) => result.attempts.flatMap((attempt) => attempt.artifacts)).filter((artifact) => artifact.kind === 'screenshot');
 }
 
-describe('a handle that allows pixels', () => {
+describe('an app at a URL', () => {
   let outcome: RunOutcome;
   let project: FixtureProject;
   let imageParts: readonly number[];
@@ -66,13 +70,13 @@ describe('a handle that allows pixels', () => {
   });
 });
 
-describe('a handle that refuses automated pixels', () => {
+describe('a file app', () => {
   let outcome: RunOutcome;
   let project: FixtureProject;
   let imageParts: readonly number[];
 
   beforeAll(async () => {
-    ({ outcome, project } = await runOn({ allowPixels: false, unaskedPixels: true }));
+    ({ outcome, project } = await runOn({ app: { url: pathToFileURL(path.join(tmpdir(), 'e2e-screen-policy', 'index.html')).href }, unaskedPixels: true }));
     imageParts = loopCalls.map((call) => call.imageParts);
   }, 120_000);
 
@@ -98,26 +102,21 @@ describe('a handle that refuses automated pixels', () => {
   });
 });
 
-describe('a handle that withholds its screen', () => {
+describe('an engine that blocks its screen', () => {
   let outcome: RunOutcome;
   let project: FixtureProject;
   let modelCalls: number;
 
   beforeAll(async () => {
-    ({ outcome, project } = await runOn({ withheld: () => WITHHELD }));
+    ({ outcome, project } = await runOn({ observe: () => { throw new ConfigurationError('POLICY_DENIED', BLOCKED); } }));
     modelCalls = loopCalls.length;
   }, 120_000);
 
   afterAll(() => project?.cleanup());
 
-  it('lets the test locators read and act on it', () => {
-    const result = resultByTitle(outcome, 'a locator reads the screen');
-    expect(result.status, JSON.stringify(result.attempts.at(-1)?.error)).toBe('passed');
-  });
-
   it('refuses the agent before any model call', () => {
     const error = resultByTitle(outcome, 'the agent acts').attempts[0]!.error;
-    expect(error).toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining(WITHHELD) });
+    expect(error).toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining(BLOCKED) });
     expect(modelCalls).toBe(0);
   });
 
@@ -135,10 +134,8 @@ describe('a handle that withholds its screen', () => {
   });
 });
 
-it('keeps failure screenshots when an observable handle that never withholds screens throws UNSUPPORTED_CAPABILITY from observe()', async () => {
-  const { ConfigurationError } = await import('@e2e-dev/core/engine');
+it('keeps failure screenshots when observe() throws UNSUPPORTED_CAPABILITY', async () => {
   const { outcome, project } = await runOn({
-    mayWithhold: false,
     observe: () => { throw new ConfigurationError('UNSUPPORTED_CAPABILITY', 'observation refused'); },
   });
   try {

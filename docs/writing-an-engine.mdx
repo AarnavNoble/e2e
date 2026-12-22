@@ -134,9 +134,11 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16', app: { bund
   it. When that digest would differ across shards of one app, such as a
   served app on a free port, add `reportAppFingerprint` for
   [shard merges](/reference/cli#e2e-merge-reports).
-- A handle whose `observe` never withholds a screen can set
-  `mayWithhold: false` to skip the extra checks around automated locator
-  reads.
+- When the engine must hide a screen, throw `ConfigurationError` with
+  `POLICY_DENIED` from `observe` and `artifacts.screenshot`. Also throw from
+  `locate` when `call.origin` is `'agent'`. For tests, you may throw from
+  `locate` or let a test's own locators read the screen. Do not emit a
+  `snapshot` event for that screen.
 
 ## Capabilities
 

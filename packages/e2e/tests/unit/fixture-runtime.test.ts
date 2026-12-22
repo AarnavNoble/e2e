@@ -977,7 +977,6 @@ describe('assert evidence under a custom executor', () => {
       return { status: 'passed', summary: 'holds' };
     },
   };
-  const blind: StepExecutor = { name: 'blind', version: '1', runStep: async () => ({ status: 'passed', summary: 'holds' }) };
   const engineWith = (screenshot: () => Promise<Blob>) => engineOf({ observe: async () => snapshot([]), artifacts: { screenshot } });
 
   it('attaches the screenshot the engine delivers after the verdict', async () => {
@@ -987,15 +986,6 @@ describe('assert evidence under a custom executor', () => {
     expect(screenshot).toHaveBeenCalledExactlyOnceWith({}, expect.objectContaining({ origin: 'agent' }));
     expect(registerArtifact).toHaveBeenCalledExactlyOnceWith('screenshot', path.join('screenshots', '001-assert.png'));
     expect(steps.all().at(-1)).toMatchObject({ api: 'agent.assert', status: 'passed', artifacts: ['artifact'] });
-  });
-
-  it('captures no evidence for a verdict the executor reached without observing the screen', async () => {
-    const screenshot = vi.fn(async () => PNG);
-    const { fixtures, steps, registerArtifact } = await runtime(engineWith(screenshot), { agents: { default: { executor: blind } } });
-    await fixtures.agent.assert('the screen holds');
-    expect(screenshot).not.toHaveBeenCalled();
-    expect(registerArtifact).not.toHaveBeenCalled();
-    expect(steps.all().at(-1)).toMatchObject({ api: 'agent.assert', status: 'passed', artifacts: [] });
   });
 
   it('abandons a screenshot the engine never delivers at the operation budget, not the step timeout, and keeps the verdict', async () => {

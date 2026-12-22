@@ -208,7 +208,7 @@ describe('a judgment on a file app', () => {
 
   it("refuses vision: 'only' before any model call", () => {
     const attempt = resultByTitle(outcome, 'refuses a judgment from pixels alone').attempts[0]!;
-    expect(attempt.error).toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining("vision: 'only', but this session forbids sending screenshots to a model") });
+    expect(attempt.error).toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining("vision: 'only', but no screenshot of an app opened from a file is sent to a model") });
     expect(fakeCalls).toHaveLength(2);
   });
 

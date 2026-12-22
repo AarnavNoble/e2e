@@ -145,7 +145,6 @@ describe('app.headers and app.basicAuth', () => {
     try {
       const { handle } = await openHandle(worker);
       expect(handle.baseUrl).toBe(`${app.url}/`);
-      expect(handle.allowPixels).toBe(true);
       expect(await headingAt({ engine, worker, handle }, '/protected')).toBe('Protected');
       expect(await headingAt({ engine, worker, handle }, `${otherPort}/protected`)).toBe('Unauthorized');
     } finally {

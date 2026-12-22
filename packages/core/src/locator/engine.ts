@@ -92,10 +92,11 @@ export class LocatorEngine {
   private constructor(
     private readonly shared: SharedOptions,
     readonly screen: string | undefined,
+    private readonly origin: EngineCall['origin'],
   ) {}
 
   static create(options: LocatorEngineOptions): LocatorEngine {
-    return new LocatorEngine({ current: options }, undefined);
+    return new LocatorEngine({ current: options }, undefined, 'test');
   }
 
   private get options(): LocatorEngineOptions {
@@ -107,7 +108,11 @@ export class LocatorEngine {
   }
 
   onScreen(screen: string): LocatorEngine {
-    return new LocatorEngine(this.shared, screen);
+    return new LocatorEngine(this.shared, screen, this.origin);
+  }
+
+  forAgent(): LocatorEngine {
+    return new LocatorEngine(this.shared, this.screen, 'agent');
   }
 
   setDefaultTimeouts(timeouts: { readonly action: number; readonly assertion: number; readonly lifecycle?: number; readonly navigation?: number }): () => void {
@@ -185,7 +190,7 @@ export class LocatorEngine {
     return {
       signal: this.signal,
       timeoutMs: Math.min(MAX_TIMER_MS, Math.max(1, timeoutMs)),
-      origin: 'test',
+      origin: this.origin,
       ...(this.screen === undefined ? {} : { screenId: this.screen }),
     };
   }

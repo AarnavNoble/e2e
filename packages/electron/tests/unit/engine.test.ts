@@ -85,7 +85,6 @@ describe('electron()', () => {
       'keyboard',
       'locate',
       'logs',
-      'mayWithhold',
       'measureViewportIntersection',
       'observe',
       'openApp',

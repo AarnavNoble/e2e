@@ -363,9 +363,9 @@ describe('failure evidence', () => {
     ],
     ['ignores its cancellation', () => new Promise<void>(() => undefined)],
   ])(
-    'keeps a screenshot and the original failure when observe hangs on a handle that never withholds screens and the engine %s',
+    'keeps a screenshot and the original failure when observe hangs and the engine %s',
     async (_, observe) => {
-      const fake = createFakeEngine({ artifacts: true, mayWithhold: false, locate: () => [], observe });
+      const fake = createFakeEngine({ artifacts: true, locate: () => [], observe });
       const { outcome, project } = await runProject({ 'tests/teardown.e2e.ts': TEARDOWN_TEST }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
       try {
         assertValidReport(outcome.report);

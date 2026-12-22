@@ -9,7 +9,7 @@ export type { ContextBase, WindowScreens } from '../types/context.ts';
 export type { TextMatch } from '../types.ts';
 export { callAborted, CallBudget, raceAbort, translateCallFailure, waitDeadline, type CallFailureTranslation } from './timing.ts';
 export { Deadline, pollCondition, sleep, withTimeout, withinCleanupBudget, type PollConditionOptions } from '../internal/time.ts';
-export { isLoopbackHost, leftFileApp, navigationLabel, normalizeBaseUrl, resolveNavigationUrl, sameSite, siteOf, urlMatches, type NormalizedBaseUrl } from '../internal/urls.ts';
+export { isLoopbackHost, navigationLabel, normalizeBaseUrl, resolveNavigationUrl, sameSite, siteOf, urlMatches, type NormalizedBaseUrl } from '../internal/urls.ts';
 export { canonicalDigest } from '../internal/ids.ts';
 export { portableAppPath } from '../internal/paths.ts';
 export { customLocator, scopeScreen, type CustomLocatorOptions } from './extend.ts';
@@ -168,11 +168,12 @@ interface HandleOperations<Extension extends EngineExtension> extends EngineDisp
    * fragment or port zero. Core always disables automated pixels for files.
    */
   readonly baseUrl?: string;
-  /** Whether automated observations may include screenshots. Defaults to true except for local files. */
-  readonly allowPixels?: boolean;
-  /** Set false only if observe never withholds a screen. Skips extra checks around automated locator reads. File apps always check. */
-  readonly mayWithhold?: boolean;
-  /** One fresh semantic snapshot of the surface. */
+  /**
+   * One fresh semantic snapshot of the surface. For a screen the engine must
+   * not show, throw `ConfigurationError` with `POLICY_DENIED` here, from
+   * `artifacts.screenshot`, and from `locate` at least when `call.origin` is
+   * 'agent', and emit no `snapshot` event. A test's own locators may read it.
+   */
   observe?(options: EngineObserveOptions, call: EngineCall): Promise<EngineSnapshot>;
   /**
    * Requires `observe`. Resolves one expression to the nodes it currently
@@ -609,8 +610,6 @@ export interface EngineObserveOptions {
  * budget apply to every engine equally.
  */
 export interface EngineSnapshot {
-  /** Why automated consumers must omit this screen. Explicit test reads still see the tree. */
-  readonly withheld?: string;
   /**
    * Where the surface is, as an opaque address the platform understands: a
    * URL, the foreground screen or activity, the front window. Omit when the

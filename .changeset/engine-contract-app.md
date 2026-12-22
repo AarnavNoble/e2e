@@ -33,8 +33,8 @@
 - Use `canonicalDigest` from `@e2e-dev/core/engine` to set `appFingerprint` from non-secret app settings. Workers and shards compare it even when targets override the replay identity.
 - Read service values in `start({ services })`. The runner calls `provision` while services start.
 - Add `validateOverrides(overrides)` to check per-client `overrides` before a launch starts anything.
-- A handle may declare `baseUrl`, which keys the replay cache and saved sessions without a target `identity`, and `allowPixels: false` to keep its screenshots from the agent.
+- A handle may declare `baseUrl`, which keys the replay cache and saved sessions without a target `identity`.
 - Use `validateRedactionValue(value, label)` to check credentials in the factory and return them from `redactions()` for the harness to redact.
-- A snapshot may set `withheld` to keep a screen from the agent, the trace, and failure evidence. For a file app, `leftFileApp(location, base)` returns the reason to withhold an out-of-scope file.
+- To block a screen, throw `new ConfigurationError('POLICY_DENIED', reason)` from `observe` and `artifacts.screenshot`. Also throw from `locate` when `call.origin` is `'agent'`. For tests, you may throw from `locate` or let a test's own locators read the screen. Do not emit a `snapshot` event for that screen. For a `file:` `baseUrl`, the harness automatically hides files outside its directory from the agent, the trace, and failure evidence.
 
 See [App](https://e2e.com/docs/reference/engine#app).

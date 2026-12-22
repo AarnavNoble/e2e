@@ -95,7 +95,6 @@ export function defineDesktop(
 function openHandle(surface: DesktopSurface, physical: boolean): DesktopHandle {
   const held = revocableHandle(surface, ({ signal, timeoutMs }) => surface.close(signal, timeoutMs), 'desktop context');
   return {
-    mayWithhold: false,
     observe: async (options, call) => held.value.observe(call, options),
     locate: async (expression, call) => held.value.locate(expression, call),
     perform: async (ref, action, call) => held.value.perform(ref, action, call),

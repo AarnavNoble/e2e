@@ -25,7 +25,7 @@ export function createActionSession(runtime: AgentContext, options: ActionSessio
       ...(options.callSignal === undefined ? {} : { callSignal: options.callSignal }),
     },
     observation: {
-      pixelsAllowed: runtime.engine.session.allowPixels,
+      pixelsAllowed: !runtime.engine.session.fileApp,
       maxObservationBytes: runtime.config.agent.maxObservationBytes,
       maxInputTokens: runtime.config.agent.maxInputTokens,
     },

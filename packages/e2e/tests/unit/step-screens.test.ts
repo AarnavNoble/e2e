@@ -150,7 +150,7 @@ describe('the session screen route and environment', () => {
     location: 'com.example.app',
   });
 
-  it('drops pushed screens outside a file app even when the engine omits withheld', async () => {
+  it('drops pushed screens outside a file app', async () => {
     const fake = createFakeEngine({ app: { url: 'file:///tmp/e2e-step-screens/site/index.html' } });
     const session = await openEngineSession(fake.engine, { traced: true });
     const heard: string[] = [];

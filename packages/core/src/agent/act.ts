@@ -184,7 +184,7 @@ class ActDispatch {
         contextBytes: new TextEncoder().encode(agent.agentContext ?? '').byteLength,
       },
       observation: {
-        pixelsAllowed: spec.vision !== false && runtime.engine.session.allowPixels,
+        pixelsAllowed: spec.vision !== false && !runtime.engine.session.fileApp,
         maxObservationBytes: agent.config.maxObservationBytes,
         maxInputTokens: agent.config.maxInputTokens,
       },
@@ -309,8 +309,7 @@ class ActDispatch {
 
   async captureEvidence(): Promise<string | undefined> {
     const { screenshot } = this.runtime.engine.session.artifacts;
-    if (this.spec.kind !== 'assert' || this.spec.screenshot === false) return undefined;
-    if (!this.runtime.engine.session.allowPixels || !this.feed.allowsEvidence || screenshot === undefined) return undefined;
+    if (this.spec.kind !== 'assert' || this.spec.screenshot === false || this.runtime.engine.session.fileApp || screenshot === undefined) return undefined;
     const { signal } = this.accounting;
     if (signal.aborted) return undefined;
     try {

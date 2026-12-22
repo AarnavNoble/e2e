@@ -13,7 +13,6 @@ import type {
   EngineStepFactory,
   EngineStorageData,
   EngineRuntime,
-  NormalizedBaseUrl,
   LocatorAction,
   LocatorActionKind,
   LocatorExpression,
@@ -25,7 +24,7 @@ import type {
   ViewportPoint,
 } from '@e2e-dev/core/lib/engine/index';
 import type { Locator, Screen } from '@e2e-dev/core/lib/types';
-import { ConfigurationError, customLocator, defineEngine, engineFailure, LOCATOR_ACTION_KINDS, resolveNavigationUrl, scopeScreen, TestError } from './engine-runtime.ts';
+import { ConfigurationError, customLocator, defineEngine, engineFailure, LOCATOR_ACTION_KINDS, normalizeBaseUrl, resolveNavigationUrl, scopeScreen, TestError } from './engine-runtime.ts';
 import { createFakeScreens, type FakeScreens } from './fake-screens.ts';
 import { createScene, type Scene, type ScriptedNode, type Stage } from './scripted-scene.ts';
 
@@ -105,9 +104,6 @@ export interface FakeApp {
 
 export interface FakeEngineBehavior {
   app?: FakeApp;
-  allowPixels?: boolean;
-  mayWithhold?: boolean;
-  withheld?(index: number): string | undefined;
   preparedWorkers?: number;
   onPrepare?(): void | Promise<void>;
   onPrepareDispose?(options: EngineDisposeOptions): void | Promise<void>;
@@ -157,11 +153,6 @@ export interface FakeEngineBehavior {
 export const FAKE_APP_URL = 'http://127.0.0.1:4599';
 
 export const FAKE_APP: FakeApp = { url: FAKE_APP_URL };
-
-function fakeBase(url: string): NormalizedBaseUrl {
-  const parsed = new URL(url);
-  return { href: parsed.href, origin: parsed.origin, basePath: parsed.pathname };
-}
 
 export const FAKE_STORAGE: Uint8Array<ArrayBuffer> = new TextEncoder().encode('{"ok":true}');
 
@@ -260,7 +251,7 @@ export function createFakeEngine(behavior: FakeEngineBehavior = {}): FakeEngineH
   const tree = behavior.tree ?? FAKE_NODE;
   const app = behavior.app ?? (behavior.device === true ? {} : FAKE_APP);
   let appUrl = app.url;
-  let base = appUrl === undefined ? undefined : fakeBase(appUrl);
+  let base = appUrl === undefined ? undefined : normalizeBaseUrl(appUrl);
   const location = `${FAKE_APP_URL}/`;
   const { preparedWorkers } = behavior;
   const screens = behavior.screens === undefined ? undefined : createFakeScreens({ opens: behavior.screens.open === true, record });
@@ -340,9 +331,7 @@ export function createFakeEngine(behavior: FakeEngineBehavior = {}): FakeEngineH
         const captured = options.pixels === true || behavior.unaskedPixels === true ? behavior.pixels?.(options, index) : undefined;
         const listed = screens?.list() ?? [];
         const active = listed.findIndex((screen) => screen.id === screenOf(call)?.id);
-        const withheld = behavior.withheld?.(index);
         return {
-          ...(withheld === undefined ? {} : { withheld }),
           location: scene?.location ?? location,
           root: scene?.root() ?? shownOn(call, tree),
           viewport: FAKE_VIEWPORT,
@@ -525,8 +514,6 @@ export function createFakeEngine(behavior: FakeEngineBehavior = {}): FakeEngineH
     const handle: EngineSessionHandle = {
       ...handleOperations,
       ...(appUrl === undefined ? {} : { baseUrl: appUrl }),
-      ...(behavior.allowPixels === undefined ? {} : { allowPixels: behavior.allowPixels }),
-      ...(behavior.mayWithhold === undefined ? {} : { mayWithhold: behavior.mayWithhold }),
       ...(extend === undefined && behavior.gadget !== true
         ? {}
         : {
@@ -592,7 +579,7 @@ export function createFakeEngine(behavior: FakeEngineBehavior = {}): FakeEngineH
         const url = typeof value === 'object' && value !== null ? Reflect.get(value, 'url') : undefined;
         if (typeof url !== 'string') throw new Error(`the fake engine needs service "${app.service}" to yield a url`);
         appUrl = url;
-        base = fakeBase(url);
+        base = normalizeBaseUrl(url);
       }
       notice = (message) => options.onEvent({ type: 'notice', message });
       await behavior.onStart?.(options);

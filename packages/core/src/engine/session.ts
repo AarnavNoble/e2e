@@ -434,8 +434,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   let screenSink: ((observation: Observation) => void) | undefined;
   let screenRevision = 0;
   const traced = options.traced === true;
-  const screenPolicy = (snapshot: EngineSnapshot): string | undefined =>
-    snapshot.withheld ?? leftFileApp(snapshot.location, declared.baseUrl);
   const showScreen = (observation: Observation): void => {
     if (!traced) return;
     try {
@@ -475,7 +473,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   };
 
   const pushScreen = (snapshot: EngineSnapshot): void => {
-    if (screenSink === undefined || !isEngineSnapshot(snapshot) || snapshot.treeUnavailable === true || screenPolicy(snapshot) !== undefined) return;
+    if (screenSink === undefined || !isEngineSnapshot(snapshot) || snapshot.treeUnavailable === true || leftFileApp(snapshot.location, declared.baseUrl) !== undefined) return;
     screenRevision += 1;
     const minted = `${SCREEN_REVISION_PREFIX}${screenRevision}`;
     showScreen({
@@ -576,8 +574,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
 
   const session: TargetSession = {
     get baseUrl() { return declared.baseUrl; },
-    get allowPixels() { return declared.allowPixels; },
-    get mayWithhold() { return declared.mayWithhold; },
+    get fileApp() { return declared.fileApp; },
     get hasObserve() { return declared.hasObserve; },
     get verbs() {
       return declared.verbs;
@@ -625,9 +622,9 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     },
     async observe(operation, observeOptions) {
       const automated = observeOptions?.automated === true;
-      const allowPixels = !automated || declared.allowPixels;
-      const requested = allowPixels && observeOptions?.pixels === true;
-      const fallback = allowPixels && observeOptions?.pixelFallback === true;
+      const pixelsAllowed = !automated || !declared.fileApp;
+      const requested = pixelsAllowed && observeOptions?.pixels === true;
+      const fallback = pixelsAllowed && observeOptions?.pixelFallback === true;
       const snapshot = await observeRaw(operation, {
         ...(requested ? { pixels: true } : {}),
         ...(fallback ? { pixelFallback: true } : {}),
@@ -635,8 +632,8 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         ...(observeOptions?.fullPage === true ? { fullPage: true } : {}),
         ...(observeOptions?.scale === undefined ? {} : { scale: observeOptions.scale }),
       });
-      const withheld = screenPolicy(snapshot);
-      if (withheld !== undefined && (automated || snapshot.treeUnavailable === true)) {
+      const withheld = leftFileApp(snapshot.location, declared.baseUrl);
+      if (withheld !== undefined && automated) {
         throw new ConfigurationError('POLICY_DENIED', withheld);
       }
       const tabs = observedTabs(snapshot.screens);
@@ -668,7 +665,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         return { ...metadata, kind: 'pixels', pixels };
       }
       const captured = requested && (snapshot.pixels !== undefined || snapshot.maskedRegionCount !== undefined);
-      const proven = allowPixels && snapshot.pixels !== undefined && pixelsProvenMasked(metadata.redaction);
+      const proven = pixelsAllowed && snapshot.pixels !== undefined && pixelsProvenMasked(metadata.redaction);
       const pixels = proven ? screenPixels(snapshot.pixels, snapshot.viewport) : undefined;
       revision += 1;
       memory(operation).root = metadata.root;
@@ -850,8 +847,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
 
 interface Declared {
   readonly baseUrl: NormalizedBaseUrl | undefined;
-  readonly allowPixels: boolean;
-  readonly mayWithhold: boolean;
+  readonly fileApp: boolean;
   readonly hasObserve: boolean;
   readonly verbs: ReadonlySet<GrammarVerb>;
   readonly actions: ReadonlySet<LocatorActionKind>;
@@ -859,18 +855,12 @@ interface Declared {
   readonly video: boolean;
 }
 
-const NOTHING_DECLARED: Declared = { baseUrl: undefined, allowPixels: false, mayWithhold: true, hasObserve: false, verbs: new Set(), actions: new Set(), pointerActions: new Set(), video: false };
+const NOTHING_DECLARED: Declared = { baseUrl: undefined, fileApp: true, hasObserve: false, verbs: new Set(), actions: new Set(), pointerActions: new Set(), video: false };
 
 function declaredOf(handle: EngineSessionHandle, engineName: string): Declared {
-  const { baseUrl, allowPixels, mayWithhold } = handle;
+  const { baseUrl } = handle;
   if (baseUrl !== undefined && (typeof baseUrl !== 'string' || baseUrl.trim() === '')) {
     throw new EngineError('ENGINE_FAILURE', `engine ${engineName} opened a handle whose baseUrl is not a non-empty string`, { retryable: false });
-  }
-  if (allowPixels !== undefined && typeof allowPixels !== 'boolean') {
-    throw new EngineError('ENGINE_FAILURE', `engine ${engineName} opened a handle whose allowPixels is not a boolean`, { retryable: false });
-  }
-  if (mayWithhold !== undefined && typeof mayWithhold !== 'boolean') {
-    throw new EngineError('ENGINE_FAILURE', `engine ${engineName} opened a handle whose mayWithhold is not a boolean`, { retryable: false });
   }
   let base: NormalizedBaseUrl | undefined;
   if (baseUrl !== undefined) {
@@ -880,11 +870,9 @@ function declaredOf(handle: EngineSessionHandle, engineName: string): Declared {
       throw new ConfigurationError('INVALID_APP_URL', `engine ${engineName} opened a handle with an invalid baseUrl: ${errorMessage(cause)}`, { cause });
     }
   }
-  const file = base !== undefined && isFileBase(base);
   return {
     baseUrl: base,
-    allowPixels: allowPixels !== false && !file,
-    mayWithhold: mayWithhold !== false || file,
+    fileApp: base !== undefined && isFileBase(base),
     hasObserve: typeof handle.observe === 'function',
     verbs: declaredVerbs(handle),
     actions: new Set(handle.actions?.kinds ?? []),

@@ -22,10 +22,10 @@ beforeAll(async () => {
   await loadAiSdk();
 });
 
-function catalog(options: { readonly allowPixels: boolean; readonly withheld?: string }) {
+function catalog(options: { readonly fileApp: boolean; readonly denied?: string }) {
   const { context } = fakeExecutorContext();
   const observe = vi.fn(async (): Promise<ExecutorObservation> => {
-    if (options.withheld !== undefined) throw new ConfigurationError('POLICY_DENIED', options.withheld);
+    if (options.denied !== undefined) throw new ConfigurationError('POLICY_DENIED', options.denied);
     return SCREEN;
   });
   const screenshot = vi.fn(async () => 'shot.png');
@@ -34,8 +34,8 @@ function catalog(options: { readonly allowPixels: boolean; readonly withheld?: s
   const { tools } = createSessionCatalog({
     context: { ...context, observe },
     screen: new ScreenPresenter(),
-    locator: { readAllNow, operation: () => ({ signal: extra.signal, timeoutMs: 1_000, origin: 'test' }) } as never,
-    session: { artifacts: { screenshot }, allowPixels: options.allowPixels, mayWithhold: options.withheld !== undefined, windows: { addressable: false, list: async () => ({ screens: [], activeId: undefined, primaryId: undefined }) } },
+    locator: { forAgent: () => ({ readAllNow }), operation: () => ({ signal: extra.signal, timeoutMs: 1_000, origin: 'test' }) } as never,
+    session: { artifacts: { screenshot }, fileApp: options.fileApp, windows: { addressable: false, list: async () => ({ screens: [], activeId: undefined, primaryId: undefined }) } },
     tools: {},
     redaction: { redact: (text) => text, redactCut: (text) => text },
     projectRoot,
@@ -47,8 +47,8 @@ function catalog(options: { readonly allowPixels: boolean; readonly withheld?: s
 }
 
 describe('screenshot with a path', () => {
-  it('is refused, and nothing captured, when the handle refuses automated pixels', async () => {
-    const { tools, screenshot, cleanup } = catalog({ allowPixels: false });
+  it('is refused, and nothing captured, for a file app', async () => {
+    const { tools, screenshot, cleanup } = catalog({ fileApp: true });
     try {
       const result = await invokeTool('screenshot', tools['screenshot']!, { path: 'shots/home.png' }, extra).catch((cause: unknown) => cause);
       expect(JSON.stringify(result)).toContain('POLICY_DENIED');
@@ -58,8 +58,8 @@ describe('screenshot with a path', () => {
     }
   });
 
-  it('reaches the engine when the handle allows pixels', async () => {
-    const { tools, screenshot, cleanup } = catalog({ allowPixels: true });
+  it('reaches the engine for any other app', async () => {
+    const { tools, screenshot, cleanup } = catalog({ fileApp: false });
     try {
       await invokeTool('screenshot', tools['screenshot']!, { path: 'shots/home.png' }, extra).catch(() => undefined);
       expect(screenshot).toHaveBeenCalledOnce();
@@ -70,12 +70,12 @@ describe('screenshot with a path', () => {
 });
 
 describe('locate', () => {
-  it('is refused on a withheld screen without reading live nodes', async () => {
-    const { tools, readAllNow, cleanup } = catalog({ allowPixels: true, withheld: 'the app hides this screen' });
+  it('is refused on a file outside the app without reading live nodes', async () => {
+    const { tools, readAllNow, cleanup } = catalog({ fileApp: true, denied: 'navigated outside the app' });
     try {
       await expect(invokeTool('locate', tools['locate']!, { role: 'button', name: 'Submit' }, extra)).rejects.toMatchObject({
         code: 'POLICY_DENIED',
-        message: expect.stringContaining('the app hides this screen'),
+        message: expect.stringContaining('navigated outside the app'),
       });
       expect(readAllNow).not.toHaveBeenCalled();
     } finally {
@@ -84,7 +84,7 @@ describe('locate', () => {
   });
 
   it('returns the matching nodes on a screen the model may read', async () => {
-    const { tools, readAllNow, observe, cleanup } = catalog({ allowPixels: true });
+    const { tools, readAllNow, observe, cleanup } = catalog({ fileApp: false });
     try {
       const result = await invokeTool('locate', tools['locate']!, { role: 'button', name: 'Submit' }, extra);
       expect(JSON.stringify(result)).toContain('Submit');
@@ -95,7 +95,7 @@ describe('locate', () => {
     }
   });
 
-  it('refuses locate when the screen becomes withheld while reading live nodes', async () => {
+  it('is refused when a file app leaves its directory while live nodes are read', async () => {
     const { context } = fakeExecutorContext();
     let calls = 0;
     const observe = vi.fn(async (): Promise<ExecutorObservation> => {
@@ -108,8 +108,8 @@ describe('locate', () => {
       const { tools } = createSessionCatalog({
         context: { ...context, observe },
         screen: new ScreenPresenter(),
-        locator: { readAllNow: vi.fn(async () => [NODE]), operation: () => ({ signal: extra.signal, timeoutMs: 1_000, origin: 'test' }) } as never,
-        session: { artifacts: { screenshot: vi.fn(async () => 'shot.png') }, allowPixels: true, mayWithhold: true, windows: { addressable: false, list: async () => ({ screens: [], activeId: undefined, primaryId: undefined }) } },
+        locator: { forAgent: () => ({ readAllNow: vi.fn(async () => [NODE]) }), operation: () => ({ signal: extra.signal, timeoutMs: 1_000, origin: 'test' }) } as never,
+        session: { artifacts: { screenshot: vi.fn(async () => 'shot.png') }, fileApp: true, windows: { addressable: false, list: async () => ({ screens: [], activeId: undefined, primaryId: undefined }) } },
         tools: {},
         redaction: { redact: (text) => text, redactCut: (text) => text },
         projectRoot,
@@ -128,13 +128,13 @@ describe('locate', () => {
 });
 
 describe('failure screenshots', () => {
-  const capture = async (failure?: Error, mayWithhold = false) => {
+  const capture = async (failure?: Error, fileApp = false) => {
     const screenshot = vi.fn(async () => 'screenshots/001-failure.png');
     const observe = vi.fn(async () => { throw failure ?? new ConfigurationError('UNSUPPORTED_CAPABILITY', 'no observation'); });
     const dir = mkdtempSync(path.join(tmpdir(), 'e2e-fail-ev-'));
     try {
       const evidence = await captureFailureEvidence({
-        session: { allowPixels: true, mayWithhold, hasObserve: failure !== undefined, observe, artifacts: { screenshot } } as never,
+        session: { fileApp, hasObserve: failure !== undefined, observe, artifacts: { screenshot } } as never,
         error: new ConfigurationError('ASSERTION_FAILED', 'failed'),
         ownStep: true,
         ledger: new SecretLedger(),
@@ -157,7 +157,7 @@ describe('failure screenshots', () => {
   });
 
   it.each([new Error('page crashed'), new EngineError('OPERATION_TIMEOUT', 'observation timed out', { retryable: false })])(
-    'takes no screenshot after %s on a handle that may withhold screens',
+    'takes no screenshot after %s on a file app',
     async (error) => {
       const { evidence, observe, screenshot } = await capture(error, true);
       expect(observe).toHaveBeenCalledOnce();
@@ -167,7 +167,7 @@ describe('failure screenshots', () => {
   );
 
   it.each([new Error('page crashed'), new EngineError('OPERATION_TIMEOUT', 'observation timed out', { retryable: false })])(
-    'still captures a failure screenshot after %s on a handle that never withholds screens',
+    'still captures a failure screenshot after %s on any other app',
     async (error) => {
       const { evidence } = await capture(error);
       expect(evidence).toEqual({ screenshot: 'screenshots/001-failure.png' });
