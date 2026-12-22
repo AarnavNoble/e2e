@@ -80,6 +80,9 @@ async function listen() {
       const body = gzipSync('żółw');
       res.writeHead(200, { 'Content-Encoding': 'gzip', 'Content-Length': body.length });
       res.end(body);
+    } else if (req.url === '/corrupt') {
+      res.writeHead(200, { 'Content-Encoding': 'gzip' });
+      res.end('{"ok":true}');
     } else if (req.url === '/encoded') {
       res.writeHead(200, { 'Content-Encoding': 'custom' });
       res.write('opaque');
@@ -569,7 +572,7 @@ describe('direct Chromium services', () => {
     expect(errors).toEqual([]);
   });
 
-  it('decodes supported route.fetch encodings and keeps the upstream encoding headers', async () => {
+  it('decodes supported route.fetch encodings, keeps the upstream encoding headers, and rejects an undecodable body', async () => {
     const { manager, errors } = network();
     await manager.attachSession(session);
     await navigate(session);
@@ -589,6 +592,11 @@ describe('direct Chromium services', () => {
       r.headers.get('content-encoding'), r.headers.get('content-length'), await r.text()
     ])`)).toEqual(['gzip', String(gzipSync('żółw').byteLength), 'żółw']);
     expect(await evaluate("fetch('/encoded').then(r => r.json())")).toEqual({ encoding: 'custom', length: null, body: 'opaque' });
+    await manager.addRoute('/corrupt', async (route) => {
+      const body = await route.fetch().then((response) => response.text(), (cause: unknown) => String(cause));
+      await route.fulfill({ body });
+    }, call());
+    expect(await evaluate("fetch('/corrupt').then(r => r.text())")).toContain("route.fetch failed: failed to decompress 'gzip' encoding: Error: incorrect header check");
     expect(errors).toEqual([]);
   });
 

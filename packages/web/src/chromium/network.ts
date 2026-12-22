@@ -103,7 +103,7 @@ function decodeBody(raw: Buffer, encodings: readonly string[]): Buffer | undefin
   let current = raw;
   for (const encoding of [...encodings].toReversed()) {
     if (encoding === 'gzip' || encoding === 'x-gzip') {
-      current = zlib.gunzipSync(current);
+      current = zlib.gunzipSync(current, { flush: zlib.constants.Z_SYNC_FLUSH, finishFlush: zlib.constants.Z_SYNC_FLUSH });
     } else if (encoding === 'deflate') {
       try {
         current = zlib.inflateSync(current);
@@ -111,7 +111,7 @@ function decodeBody(raw: Buffer, encodings: readonly string[]): Buffer | undefin
         current = zlib.inflateRawSync(current);
       }
     } else if (encoding === 'br') {
-      current = zlib.brotliDecompressSync(current);
+      current = zlib.brotliDecompressSync(current, { flush: zlib.constants.BROTLI_OPERATION_FLUSH, finishFlush: zlib.constants.BROTLI_OPERATION_FLUSH });
     } else if (encoding === 'zstd') {
       const zstdDecompress = (zlib as typeof zlib & { zstdDecompressSync?: (buf: Buffer) => Buffer }).zstdDecompressSync;
       if (typeof zstdDecompress !== 'function') return undefined;
@@ -171,7 +171,9 @@ function rawHttpRequest(
         if (!bodyless && encodings !== undefined && encodings.length > 0 && rawBytes.byteLength > 0) {
           try {
             body = decodeBody(rawBytes, encodings) ?? rawBytes;
-          } catch {
+          } catch (cause) {
+            reject(new Error(`failed to decompress '${encodings.join(', ')}' encoding: ${String(cause)}`, { cause }));
+            return;
           }
         }
         resolve({ url, status, statusText: res.statusMessage ?? '', headers: responseHeaders, setCookies, body });
