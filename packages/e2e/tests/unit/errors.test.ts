@@ -62,6 +62,15 @@ describe('translateEngineError', () => {
     expect(translated).toBeInstanceOf(E2EError);
     expect(translated).toMatchObject({ category: 'test', code: 'INVALID_LOCATOR', message: 'bad selector' });
   });
+
+  it('says why an engine kept asking to read again, only for a wait that ran out on that', () => {
+    const reason = 'the window was read only in part';
+    const locator = ': getByRole("button")';
+    const stale = (message: string, waited: boolean) => translateEngineError(new EngineError('NODE_STALE', message, { retryable: true }), locator, waited);
+    expect(stale(reason, true)).toMatchObject({ category: 'test', code: 'LOCATOR_NOT_FOUND', message: `node became stale (${reason})${locator}` });
+    expect(stale(reason, false).message).toBe(`node became stale${locator}`);
+    expect(stale('', true).message).toBe(`node became stale${locator}`);
+  });
 });
 
 describe('exit code mapping', () => {

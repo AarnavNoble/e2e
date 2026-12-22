@@ -297,16 +297,33 @@ describe('LocatorEngine resolve retry contract', () => {
 
   it('ends a wait whose slow resolves keep failing retryably on that failure, not a timeout of the last one', async () => {
     const deadline = new Deadline(450);
+    const reason = 'the window was read only in part';
     const truncated = async (): Promise<readonly NodeRef[]> => {
       await sleep(200);
-      throw new EngineError('NODE_STALE', 'the window was read only in part', { retryable: true });
+      throw new EngineError('NODE_STALE', reason, { retryable: true });
     };
     const { engine, calls } = makeEngine({ resolve: [truncated, truncated] });
     await expect(engine.resolveExactlyOne(EXPRESSION, deadline)).rejects.toMatchObject({
       code: 'LOCATOR_NOT_FOUND',
-      cause: { message: 'the window was read only in part' },
+      message: expect.stringContaining(reason),
+      cause: { message: reason },
     });
     expect(calls.resolve).toBe(2);
+  });
+
+  it('says what a wait was retrying when the deadline cuts off its last resolve', async () => {
+    const deadline = new Deadline(350);
+    const reason = 'the window was read only in part';
+    const { engine } = makeEngine({
+      resolve: Array.from({ length: 50 }, () => () => {
+        if (deadline.remaining() < 50) throw new EngineError('OPERATION_TIMEOUT', 'locate timed out', { retryable: false });
+        throw new EngineError('NODE_STALE', reason, { retryable: true });
+      }),
+    });
+    await expect(engine.resolveExactlyOne(EXPRESSION, deadline)).rejects.toMatchObject({
+      code: 'LOCATOR_NOT_FOUND',
+      message: expect.stringContaining(reason),
+    });
   });
 
   it('gives each retry of a resolve what is left of its budget, not the whole budget again', async () => {
