@@ -1382,6 +1382,18 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('checks a native option by its aria-checked, as its implicit option role allows', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = ${JSON.stringify('<select multiple onchange="this.options[0].ariaChecked = String(this.options[0].selected)"><option aria-checked="false">Blue</option><option>Red</option></select>')}`);
+      const [blue] = await nodesOn(own, role('option', 'Blue'));
+      await performOnNode(own, registry, blue!.ref, { kind: 'check' }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `[document.querySelector('option').selected, document.querySelector('option').ariaChecked]`)).toEqual([true, 'true']);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('sends no move for a drag once its call ended while drag interception was set up', async () => {
     const own = await tab('/plain');
     try {

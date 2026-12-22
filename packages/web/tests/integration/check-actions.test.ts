@@ -115,6 +115,14 @@ describe.each(KINDS)('through the %s target', (kind) => {
     expect(await page.getAttribute('#box', 'aria-checked')).toBe('true');
   });
 
+  test('checks a native option by its aria-checked', async ({ page }) => {
+    await page.setContent(`
+      <select multiple onchange="this.options[0].ariaChecked = String(this.options[0].selected)">
+        <option id="blue" aria-checked="false">Blue</option><option>Red</option></select>`);
+    expect(await perform(await targetOf(page, kind, '#blue'), { kind: 'check' })).toBeUndefined();
+    expect(await page.$eval('#blue', (option: HTMLOptionElement) => [option.selected, option.ariaChecked])).toEqual([true, 'true']);
+  });
+
   test('waits for a controlled checkbox that commits its state after a timer', async ({ page }) => {
     await page.setContent(`
       <label><input type="checkbox" id="box"

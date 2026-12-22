@@ -242,7 +242,7 @@ function checkedState(control: Element, roles: readonly string[]): CheckedState 
   }
 
   const attr = (element: Element, name: string): string | null => Element.prototype.getAttribute.call(element, name);
-  const role = (attr(control, 'role') ?? '').trim().split(/\s+/).map((token) => token.toLowerCase()).find((token) => roles.includes(token)) ?? '';
+  const role = (attr(control, 'role') ?? '').trim().split(/\s+/).map((token) => token.toLowerCase()).find((token) => roles.includes(token)) ?? (control instanceof HTMLOptionElement ? 'option' : '');
   if (!['checkbox', 'menuitemcheckbox', 'menuitemradio', 'option', 'radio', 'switch', 'treeitem'].includes(role)) return 'uncheckable';
   return { checked: (attr(control, 'aria-checked') ?? '').toLowerCase() === 'true', radio: role === 'radio' ? 'aria' : null, native: false };
 }
