@@ -90,7 +90,7 @@ export interface NodeOps {
   watchTouch(): Element;
   touchLanded(): TouchLanding;
   unwatchTouch(): TouchLanding;
-  stableBox(): Promise<{ readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null; readonly moving: boolean }>;
+  stableBox(wait?: boolean): Promise<{ readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null; readonly moving: boolean }>;
   scrollIntoViewIfNeeded(label?: boolean): boolean;
   selectAll(): boolean;
   scrollBy(dx: number, dy: number): { readonly moved: boolean };
@@ -1191,7 +1191,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         }),
       };
     },
-    async stableBox() {
+    async stableBox(wait = true) {
       const element = live();
       const read = () => {
         const ownBox = ops.box() ?? contentsBox(element);
@@ -1215,6 +1215,13 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       };
       const initial = read();
       if (initial === null) return { box: null, moving: false };
+      const boxOf = (at: NonNullable<typeof initial>, moving: boolean): Awaited<ReturnType<NodeOps['stableBox']>> => {
+        if (at.own !== null) return { box: at.own, moving };
+        const aimX = at.point?.x ?? Math.round(at.left + at.width / 2);
+        const aimY = at.point?.y ?? Math.round(at.top + at.height / 2);
+        return { box: { x: aimX - 0.5, y: aimY - 0.5, width: 1, height: 1 }, moving };
+      };
+      if (!wait) return boxOf(initial, false);
       const animationsOf = (el: Element): readonly Animation[] => {
         if (typeof el.getAnimations === 'function') return el.getAnimations();
         return rawGetAnimations !== undefined ? rawGetAnimations.call(el) : [];
@@ -1272,10 +1279,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         moving = changed(before, after) || (rendered && (hadPending || pendingAnimation())) || (scriptless && animated());
       }
       if (after === null) return { box: null, moving: false };
-      if (after.own !== null) return { box: after.own, moving };
-      const aimX = after.point?.x ?? Math.round(after.left + after.width / 2);
-      const aimY = after.point?.y ?? Math.round(after.top + after.height / 2);
-      return { box: { x: aimX - 0.5, y: aimY - 0.5, width: 1, height: 1 }, moving };
+      return boxOf(after, moving);
     },
     scrollIntoViewIfNeeded(label = false) {
       const element = live();
@@ -1380,7 +1384,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (!ready.ok) return { ok: false, reason: ready.reason };
       if (align !== undefined) ops.scrollIntoView(align);
       else if (scrolls) ops.scrollIntoViewIfNeeded(true);
-      const { box, moving } = await ops.stableBox();
+      const { box, moving } = await ops.stableBox(scrolled);
       if (box === null) return { ok: false, reason: 'it has no box on screen (hidden, or empty)' };
       if (moving) return { ok: false, reason: 'it is still moving' };
       modalState = undefined;

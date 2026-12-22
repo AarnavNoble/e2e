@@ -132,6 +132,12 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | { 
     const align = covered && scroll ? RETRY_ALIGNS[retries++ % RETRY_ALIGNS.length] : undefined;
     covered = false;
     const alignment = align === undefined ? [] as const : [align] as const;
+    if (typeof enabled !== 'object') {
+      const still = await beforeDeadline(target, op(target, 'stableBox'));
+      if (still === ENDED || target.call.signal.aborted) return reason;
+      if (still.box === null) return 'it has no box on screen (hidden, or empty)';
+      if (still.moving) return 'it is still moving';
+    }
     const check = typeof enabled === 'object'
       ? op(target, 'swipeBox', enabled.swipe === 'up' || enabled.swipe === 'down', ...alignment)
       : op(target, 'probeActionable', enabled, scroll, ...alignment);
