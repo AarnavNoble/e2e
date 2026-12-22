@@ -27,6 +27,8 @@ const DOCUMENT = `
     <iframe id="override" style="visibility: visible" srcdoc="<button>Override</button>"></iframe>
   </div>
   <iframe id="outer" style="visibility: hidden" srcdoc="<iframe id='inner' srcdoc='<button>Nested</button>'></iframe>"></iframe>
+  <iframe id="aria-hidden" aria-hidden="true" srcdoc="<button>Zoom in</button>"></iframe>
+  <div aria-hidden="true"><iframe id="aria-hidden-parent" srcdoc="<button>Send</button>"></iframe></div>
 `;
 
 describe('a node inside a hidden frame', () => {
@@ -71,6 +73,12 @@ describe('a node inside a hidden frame', () => {
     for (const expression of [VISIBLE_BUTTON, first, ROLE_BUTTON]) {
       expect(await handle.locate(withinFrames(['#hidden'], expression), operation)).toEqual([]);
       expect(await handle.locate(withinFrames(['#override'], expression), operation)).toHaveLength(1);
+    }
+  });
+
+  it('is a match of a role query in a frame that only aria-hidden hides from its parent document', async () => {
+    for (const frames of [['#aria-hidden'], ['#aria-hidden-parent']]) {
+      expect(await handle.locate(withinFrames(frames, ROLE_BUTTON), operation)).toHaveLength(1);
     }
   });
 
