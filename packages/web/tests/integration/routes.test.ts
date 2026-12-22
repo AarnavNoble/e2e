@@ -709,6 +709,16 @@ describe('browser route and waitForResponse decisions', () => {
     expect(hits.get('/api/quote')).toBeUndefined();
   });
 
+  it('fallback skips an older route the handler unrouted first', async () => {
+    await browser.route('**/api/**', (route) => route.fulfill({ body: 'regular' }));
+    await browser.route(/quote$/, (route) => route.fulfill({ body: 'sale' }));
+    await browser.route('**/api/quote', async (route) => {
+      await browser.unroute(/quote$/);
+      await route.fallback();
+    });
+    expect(await fetchText(`${origin}/api/quote`)).toBe('regular');
+  });
+
   const SHARED_PATTERNS: readonly (readonly [pattern: string, pathname: string, matches: boolean])[] = [
     ['**/api/quote', '/api/quote', true],
     ['/api/quote', '/api/quote', true],

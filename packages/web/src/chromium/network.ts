@@ -911,7 +911,7 @@ export class CdpNetworkManager {
     const next = async (): Promise<void> => {
       const route = routes.shift();
       if (!route) return resume();
-      if (route.limit?.admit() === false) return next();
+      if (!this.routes.includes(route) || route.limit?.admit() === false) return next();
       let decision: Promise<void> | undefined;
       const decide = (name: string, act: () => Promise<void>): Promise<void> => {
         if (decision) return Promise.reject(new TestError('ACTION_FAILED', `route handler already decided; ${name} called twice`));
