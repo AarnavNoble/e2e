@@ -1,0 +1,24 @@
+name: turbo-cache
+description: Signs Turborepo in to its remote cache on Vercel and names the runtime that cached test results belong to.
+
+# The token is exchanged for the job's OIDC token, so the job needs
+# `id-token: write`, and it is revoked when the job ends. Every later step of
+# the job can read it: run this after the dependency installation.
+# A fork's or Dependabot's pull request gets no token, since its run may not
+# write to the cache other runs read. Without a token, Turborepo keeps the
+# runner's local cache.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo "CI_RUNTIME=$RUNNER_OS-$RUNNER_ARCH-node$(node -p 'process.versions.node.split(".")[0]')" >> "$GITHUB_ENV"
+    - uses: vercel/setup-turborepo-remote-cache-action@49d7b1b46ba4c9251e1977986bfe18336feabc8f # v1.1.0
+      if: >-
+        ${{ contains(env.TURBO_CACHE, 'remote:')
+          && (github.event_name != 'pull_request'
+            || (github.event.pull_request.head.repo.full_name == github.repository
+              && github.actor != 'dependabot[bot]'
+              && github.event.pull_request.user.login != 'dependabot[bot]')) }}
+      continue-on-error: true
+      with:
+        team: ${{ env.TURBO_TEAM }}

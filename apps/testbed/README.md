@@ -54,11 +54,11 @@ here.
 - `e2e.scroll.config.ts` + `tests-scroll/` — `scroll_to` by text over the
   windowed `/scroll` page, driven by a scripted executor, so it needs no model.
   Its own config, since it makes the default agent the scripted executor; it
-  runs as `test:scroll`, its own CI step, and never inside `test`, whose
-  forwarded arguments (`--changed-since`) would not reach it.
+  runs as `test:scroll`, and in CI as its own step, `test` with `--config`.
 - `e2e.touch.config.ts` + `tests-touch/`: taps, swipes, and long presses
   under `web({ touchscreen: true })`, which holds for every test of a target,
-  so its own config. It runs as `test:touch`, its own CI step.
+  so its own config. It runs as `test:touch`, and in CI as its own step, `test`
+  with `--config`.
 - `e2e.agent.config.ts` + `tests-agent/` — opt-in agentic suite against the
   playground: `agent.act` flows, assisted polling, judgments,
   schema-validated extraction with zod, and the pixel tools on the canvas

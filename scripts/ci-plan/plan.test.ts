@@ -292,8 +292,11 @@ void test('reads the workspace globs pnpm reads', () => {
 
 void test('leaves to legs of their own the packages test:packages leaves out', () => {
   const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-  const excluded = [...(scripts['test:packages'] ?? '').matchAll(/--filter "!([^"]+)"/gu)].map((match) => match[1]);
-  assert.deepEqual(excluded.toSorted((a, b) => (a ?? '').localeCompare(b ?? '')), [...OWN_LEGS].toSorted());
+  const workflow = readFileSync(join(ROOT, '.github/workflows/spec.yml'), 'utf8');
+  for (const filters of [(scripts['test:packages'] ?? '').matchAll(/--filter "!([^"]+)"/gu), workflow.matchAll(/--filter='!([^']+)'/gu)]) {
+    const excluded = [...filters].map((match) => match[1]);
+    assert.deepEqual(excluded.toSorted((a, b) => (a ?? '').localeCompare(b ?? '')), [...OWN_LEGS].toSorted());
+  }
 });
 
 void test('names the packages install-smoke.ts packs', () => {

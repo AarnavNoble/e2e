@@ -2,11 +2,18 @@
   "$schema": "./node_modules/turbo/schema.json",
   "ui": "stream",
   "envMode": "loose",
-  "globalDependencies": ["tsconfig.base.json"],
+  "globalDependencies": ["tsconfig.base.json", "pnpm-workspace.yaml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/stamp-dist.ts", "$TURBO_ROOT$/scripts/compact-in-page.ts"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/stamp-dist.ts",
+        "$TURBO_ROOT$/scripts/compact-in-page.ts",
+        "!tests/**",
+        "!CHANGELOG.md",
+        "!vitest.config.ts"
+      ],
       "outputs": ["dist/**"]
     },
     "typecheck": {
@@ -15,11 +22,15 @@
     },
     "test": {
       "dependsOn": ["build", "^build"],
-      "cache": false
+      "env": ["CI_RUNTIME"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.github/workflows/spec.yml", "$TURBO_ROOT$/.github/actions/**"],
+      "outputs": []
     },
-    "test:unit": {
+    "test:integration": {
       "dependsOn": ["build", "^build"],
-      "cache": false
+      "env": ["CI_RUNTIME"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.github/workflows/spec.yml", "$TURBO_ROOT$/.github/actions/**"],
+      "outputs": []
     }
   }
 }

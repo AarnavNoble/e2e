@@ -50,6 +50,9 @@ jobs:
 
   spec:
     needs: resolve
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/spec.yml
     with:
       agent-device-version: ${{ needs.resolve.outputs.version }}
@@ -57,6 +60,10 @@ jobs:
 
   benchmark:
     needs: resolve
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
     uses: ./.github/workflows/benchmark.yml
     with:
       agent-device-version: ${{ needs.resolve.outputs.version }}
@@ -64,6 +71,11 @@ jobs:
 
   mobile:
     needs: resolve
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: write
+      id-token: write
     uses: ./.github/workflows/mobile.yml
     with:
       agent-device-version: ${{ needs.resolve.outputs.version }}
@@ -78,6 +90,9 @@ jobs:
 
   agent:
     needs: resolve
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/agent.yml
     with:
       agent-device-version: ${{ needs.resolve.outputs.version }}

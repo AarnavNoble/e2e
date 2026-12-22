@@ -2,6 +2,14 @@
   "$schema": "../../node_modules/turbo/schema.json",
   "extends": ["//"],
   "tasks": {
+    "test": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@e2e-dev/web#build", "@e2e-dev/electron#build"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/web/tests/{crosscheck,helpers}/**",
+        "$TURBO_ROOT$/packages/electron/tests/integration/electron-binary.ts"
+      ]
+    },
     "typecheck": {
       "cache": false
     }

@@ -1,0 +1,14 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/docs/examples/mobile/device-cloud-provider.ts",
+        "$TURBO_ROOT$/docs/examples/tsconfig.json",
+        "$TURBO_ROOT$/docs/package.json"
+      ]
+    }
+  }
+}

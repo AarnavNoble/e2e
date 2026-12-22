@@ -5,13 +5,26 @@
     "build": {
       "dependsOn": ["@e2e-dev/core#build", "@e2e-dev/dom#build", "@e2e-dev/otel#build"],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/stamp-dist.ts",
+        "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/skills/e2e/**",
         "$TURBO_ROOT$/packages/{core,web,mobile,electron,desktop,acp}/package.json"
       ],
       "outputs": ["dist/**", "skills/**", "README.md"]
+    },
+    "test": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@e2e-dev/mobile#build"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/skills/**",
+        "$TURBO_ROOT$/examples/**",
+        "!$TURBO_ROOT$/examples/**/node_modules/**",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/packages/*/src/**"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@e2e-dev/mobile#build", "@e2e-dev/electron#build"]
     }
   }
 }
