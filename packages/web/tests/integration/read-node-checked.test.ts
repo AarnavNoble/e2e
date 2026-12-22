@@ -303,10 +303,11 @@ describe('a control adopted from another frame', () => {
         const source = document.querySelector('iframe').contentDocument;
         source.body.innerHTML = '<input data-testid="driver" value="Sam"><input type="checkbox" data-testid="agree" checked>'
           + '<select data-testid="plan"><option>Solo</option><option data-testid="team" selected>Team</option></select>';
+        window.adoptedControls = [...source.body.querySelectorAll('*')];
         document.querySelector('form').append(...source.body.children);
       </script>
     `);
-    expect(await page.getByTestId('driver').evaluate((el) => el instanceof HTMLInputElement)).toBe(false);
+    expect(await page.locator('form [data-testid]').evaluateAll((els) => els.filter((el) => el instanceof HTMLElement).map((el) => el.dataset.testid))).toEqual([]);
     const options = { testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' as const } };
     const read = (testId: string) => page.getByTestId(testId).evaluate(readSemanticsFunction<typeof options.mode>, options);
     expect((await read('driver')).value).toBe('Sam');

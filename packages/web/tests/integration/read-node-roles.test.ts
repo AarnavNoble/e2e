@@ -586,7 +586,8 @@ describe('contenteditable editing hosts', () => {
       <script>
         const source = document.querySelector('iframe').contentDocument;
         source.body.innerHTML = '<article contenteditable aria-label="Draft" data-testid="adopted"><p>Ship the</p><p>handoff.</p></article>';
-        document.body.append(source.body.firstChild);
+        window.adoptedEditor = source.body.firstChild;
+        document.body.append(window.adoptedEditor);
       </script>
     `);
     expect(await page.getByTestId('adopted').evaluate((el) => el instanceof HTMLElement)).toBe(false);
