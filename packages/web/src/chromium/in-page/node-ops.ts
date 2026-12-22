@@ -577,7 +577,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const hitTestFor = (element: Element, x: number, y: number): Readiness => {
     const hit = deepAt(ownerDocOf(element), x, y);
     if (hit === null) return { ok: false, reason: 'its centre is outside the window' };
-    const control = elMatches(element, 'input, textarea, select') ? element : (elClosest(element, 'button, [role=button], a, [role=link]') ?? element);
+    const control = elMatches(element, 'input, textarea, select') || isEditableEl(element) ? element : (elClosest(element, 'button, [role=button], a, [role=link]') ?? element);
     for (let at: Element | null = hit; at !== null; at = flatParent(at)) {
       if (at === element || at === control) return { ok: true };
     }

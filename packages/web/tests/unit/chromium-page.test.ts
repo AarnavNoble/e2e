@@ -2584,13 +2584,14 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('taps a radio its own label covers, and refuses a text input its floating label covers', async () => {
+  it('taps a radio its own label covers, and refuses a text input its floating label covers or a contenteditable its role=button card\'s button covers', async () => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(
         own.mainFrame,
         `document.body.innerHTML = '<label style="position:relative;display:inline-block"><input id="pro" type="radio" style="position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0"><span style="position:relative;display:inline-block;padding:8px;background:#fff">Pro</span></label>'
-          + '<div style="position:relative;width:240px;height:42px"><input id="search" style="box-sizing:border-box;width:100%;height:100%"><label for="search" style="position:absolute;top:8px;left:8px;right:8px;background:#fff">Find an asset</label></div>'`,
+          + '<div style="position:relative;width:240px;height:42px"><input id="search" style="box-sizing:border-box;width:100%;height:100%"><label for="search" style="position:absolute;top:8px;left:8px;right:8px;background:#fff">Find an asset</label></div>'
+          + '<div role="button" tabindex="0" style="position:relative;width:240px"><div contenteditable id="title" style="height:48px">Shipment</div><button style="position:absolute;inset:0" onclick="window.removed=true">Remove</button></div>'`,
       );
       await performOnNode(own, registry, (await onlyNode(own, '#pro')).ref, { kind: 'tap' }, call(2_000));
       expect(await own.evaluateMainWorld<boolean>(own.mainFrame, `document.querySelector('#pro').checked`)).toBe(true);
@@ -2599,6 +2600,11 @@ describe('CdpPage regressions on real Chromium', () => {
         message: expect.stringContaining('another element (label) would receive the click'),
       });
       expect(await own.evaluateMainWorld<boolean>(own.mainFrame, `document.activeElement === document.querySelector('#search')`)).toBe(false);
+      await expect(performOnNode(own, registry, (await onlyNode(own, '#title')).ref, { kind: 'tap' }, call(500))).rejects.toMatchObject({
+        code: 'NOT_ACTIONABLE',
+        message: expect.stringContaining('another element (button) would receive the click'),
+      });
+      expect(await own.evaluateMainWorld<boolean>(own.mainFrame, `window.removed === true`)).toBe(false);
     } finally {
       await own.close();
     }
