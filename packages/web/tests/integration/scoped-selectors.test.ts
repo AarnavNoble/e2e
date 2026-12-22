@@ -21,6 +21,7 @@ const PAGE = `
 <iframe id="frame" srcdoc="<ul aria-label='Framed'><li class='x' data-testid='f1'>fig</li></ul>"></iframe>
 <iframe id="hidden" style="visibility: hidden" srcdoc="<ul aria-label='Hidden'><li class='x' data-testid='h1'>hidden</li></ul>"></iframe>
 <article data-testid="outer"><article data-testid="inner"><p class="direct" data-testid="early">early</p></article><p class="direct" data-testid="late">late</p></article>
+<ol id="plans" aria-label="Plans"><li data-testid="basic">Basic</li><style>li { margin: 0 }</style><li data-testid="pro">Pro</li><li data-testid="team">Team</li></ol>
 <div id="host" data-testid="host"></div>
 <script>
   const root = document.getElementById('host').attachShadow({ mode: 'closed' });
@@ -49,7 +50,7 @@ describe('a selector scoped inside a locator', () => {
   let page: Page;
 
   const located = async (expression: LocatorExpression) =>
-    (await handle.locate(expression, operation)).map((node) => node.testId);
+    (await handle.locate(expression, operation)).map((node) => node.testId ?? null);
   const playwright = (locator: PwLocator) => locator.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid')));
 
   beforeAll(async () => {
@@ -79,6 +80,7 @@ describe('a selector scoped inside a locator', () => {
     ['a >> chain', '#a', 'li >> nth=1 >> li', ['a2-inner']],
     ['nested scope matches, in scope order rather than document order', 'article', ':scope > .direct', ['late', 'early']],
     ['a position, which picks from the matches of every scope match together', 'ul', 'li >> nth=0', ['a1']],
+    ['children the page does not render, such as a <style>', '#plans', ':scope > *', ['basic', null, 'pro', 'team']],
   ])('matches Playwright for %s', async (_case, scope, selector, expected) => {
     expect(await playwright(page.locator(scope).locator(selector))).toEqual(expected);
     expect(await located(css(selector, css(scope)))).toEqual(expected);

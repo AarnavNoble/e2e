@@ -491,6 +491,14 @@ function scopeSelectors(scope: LocatorExpression | undefined): readonly string[]
   return outer === undefined ? undefined : [...outer, node.selector];
 }
 
+function scopeChainsOf(expression: LocatorExpression): string[][] {
+  return webNodesOf(expression).flatMap((node) => {
+    if (node.kind !== 'selector' || node.scope === undefined) return [];
+    const within = scopeSelectors(node.scope);
+    return within === undefined ? [] : [[...within, node.selector]];
+  });
+}
+
 function selectorNarrowPlan(expression: LocatorExpression): { readonly selector: string; readonly within: readonly string[]; readonly steps: readonly SelectorNarrowStep[] } | undefined {
   const reversed: SelectorNarrowStep[] = [];
   let current: LocatorExpression = expression;
@@ -555,6 +563,7 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
   if (framed) framesAlong(expression);
   const narrowPlan = framed ? undefined : selectorNarrowPlan(expression);
   const scopedSelector = hasScopedSelector(expression);
+  const scopeChains = framed || narrowPlan !== undefined ? [] : scopeChainsOf(expression);
   const patterns = narrowPlan === undefined ? textPatternsOf(expression) : new Map<string, PageTextPattern>();
   const patternEntries = [...patterns.entries()];
   const labelPatterns = labelPatternsOf(expression);
@@ -587,6 +596,7 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
         ...(observedFrames === undefined ? {} : { observedFrames }),
         ...(narrowPlan === undefined ? {} : { narrow: narrowPlan.steps, narrowWithin: narrowPlan.within }),
         ...(watch === undefined ? {} : { watch }),
+        ...(scopeChains.length === 0 ? {} : { scopeChains }),
         deadline,
         signal,
       },

@@ -179,6 +179,7 @@ export interface ReadRequest {
   readonly narrow?: readonly SelectorNarrowStep[];
   readonly narrowWithin?: readonly string[];
   readonly watch?: number;
+  readonly scopeChains?: readonly (readonly string[])[];
 }
 
 const LOCATE_WATCH_KEY = 'e2e.locateWatch';
@@ -229,7 +230,7 @@ export async function unchangedSinceLocate(page: CdpPage, frameId: string, watch
   return answer?.value === true;
 }
 
-const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatterns, collectValued, labelPatterns, narrow, narrowWithin, watch) {
+const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatterns, collectValued, labelPatterns, narrow, narrowWithin, watch, scopeChains) {
   if (typeof watch === 'number') (${locateWatch.toString()})(true, watch, ${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)}, ${JSON.stringify(LOCATE_WATCH_KEY)});
   const readSemantics = ${readSemanticsFunction.toString()};
   const encodeJsonTransfer = ${encodeJsonTransfer.toString()};
@@ -338,6 +339,15 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
     } catch (error) {
       invalid[selector] = error instanceof Error ? error.message : String(error);
     }
+  }
+  for (const chain of Array.isArray(scopeChains) ? scopeChains : []) {
+    let found = document;
+    try {
+      for (const selector of chain) found = querySelectorAllDeep(found, selector, queryXPath);
+    } catch {
+      continue;
+    }
+    for (const element of found) keep.add(element);
   }
   if (document.documentElement === null) {
     const empty = encodeJsonTransfer({ nodes: [], ids: [], truncated: false, href: location.href, title: '', viewport: { width: innerWidth, height: innerHeight }, scroll: { x: scrollX, y: scrollY }, selected: {}, invalid }, base64);
@@ -597,6 +607,7 @@ export async function readDocument(page: CdpPage, frameId: string, settings: Rea
     { value: request.narrow ?? [] },
     { value: request.narrowWithin ?? [] },
     { value: request.watch ?? null },
+    { value: request.scopeChains ?? [] },
   ];
   if (!enterFrames) {
     const value: unknown = (await page.callFunction(frameId, PAGE_READ, args)).value;
@@ -662,6 +673,7 @@ export interface Walk {
   readonly narrow?: readonly SelectorNarrowStep[];
   readonly narrowWithin?: readonly string[];
   readonly watch?: number;
+  readonly scopeChains?: readonly (readonly string[])[];
   readonly deadline: number;
   readonly signal: AbortSignal;
 }
@@ -742,6 +754,7 @@ async function readFrame(walk: Walk, frameId: string, depth: number, budget: num
       ...(walk.valued === undefined ? {} : { valued: walk.valued }),
       ...(depth === 0 && walk.narrow !== undefined ? { narrow: walk.narrow, ...(walk.narrowWithin === undefined ? {} : { narrowWithin: walk.narrowWithin }) } : {}),
       ...(depth === 0 && walk.watch !== undefined ? { watch: walk.watch } : {}),
+      ...(depth === 0 && walk.scopeChains !== undefined ? { scopeChains: walk.scopeChains } : {}),
     }),
     until - Date.now(),
     walk.signal,
