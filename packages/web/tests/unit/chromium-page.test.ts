@@ -105,6 +105,7 @@ const PAGES: Readonly<Record<string, string>> = {
     <iframe id="z" style="zoom:2;display:block;width:200px;height:150px;border:0" srcdoc="<body style='margin:0'><button id='wrong' style='position:absolute;left:25px;top:25px;width:40px;height:30px' onclick=&quot;this.dataset.hit='wrong'&quot;>Wrong</button><button id='right' style='position:absolute;left:80px;top:70px;width:40px;height:30px' onclick=&quot;this.dataset.hit='right'&quot;>Right</button></body>"></iframe>
   </body>`,
   '/cancel-upload': `<!doctype html><body><input id="u" type="file" oncancel="this.dataset.cancelled = 'yes'"><button id="pick" onclick="document.querySelector('#u').click()">Pick</button></body>`,
+  '/own-scroll-into-view': `<!doctype html><body><div style="position:relative;margin-top:1000px;overflow:auto;height:160px"><div style="height:500px">Teams</div><team-option style="display:block" onclick="this.textContent = 'Selected'">Sales</team-option></div><script>customElements.define('team-option', class extends HTMLElement { scrollIntoView() { this.parentElement.scrollTop = this.offsetTop; } });</script></body>`,
   '/rotated-clipped': `<!doctype html><body><button style="position:fixed;left:-64px;top:90px;width:160px;height:26px;transform:rotate(45deg);transform-origin:left center" onclick="this.textContent = 'Clicked'">Release</button></body>`,
   '/upload': '<!doctype html><body><input id="u" type="file"></body>',
   '/reuse-upload': `<!doctype html><body><input id="u" type="file" multiple hidden><button id="all" onclick="const input = document.querySelector('#u'); input.click(); input.multiple = false">Import all</button></body>`,
@@ -1453,6 +1454,16 @@ describe('CdpPage regressions on real Chromium', () => {
       const [button] = await nodesOn(own, role('button', 'Release'));
       await performOnNode(own, registry, button!.ref, { kind: 'tap' }, call());
       expect(await nodesOn(own, role('button', 'Clicked'))).toHaveLength(1);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('taps a custom element below the fold whose own scrollIntoView scrolls only its list', async () => {
+    const own = await tab('/own-scroll-into-view');
+    try {
+      await performOnNode(own, registry, (await onlyNode(own, 'team-option')).ref, { kind: 'tap' }, call(3_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('team-option').textContent`)).toBe('Selected');
     } finally {
       await own.close();
     }

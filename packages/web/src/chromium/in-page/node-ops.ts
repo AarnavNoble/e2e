@@ -190,6 +190,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const rawGetClientRects = Element.prototype.getClientRects;
   const rawCheckVisibility = typeof Element.prototype.checkVisibility === 'function' ? Element.prototype.checkVisibility : undefined;
   const rawGetAnimations = typeof Element.prototype.getAnimations === 'function' ? Element.prototype.getAnimations : undefined;
+  const rawScrollIntoView = Element.prototype.scrollIntoView;
   const rawTagName: ((this: Element) => string) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'tagName')?.get;
   const rawNamespaceURI: ((this: Element) => string | null) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'namespaceURI')?.get;
   const rawId: ((this: Element) => string) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'id')?.get;
@@ -786,7 +787,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   };
   let scrolled = false;
   const scroll = (target: Element, block: ScrollLogicalPosition, before = elRect(target), inline = block): void => {
-    target.scrollIntoView({ block, inline, behavior: 'instant' });
+    rawScrollIntoView.call(target, { block, inline, behavior: 'instant' });
     const after = elRect(target);
     scrolled = before.left !== after.left || before.top !== after.top;
   };
