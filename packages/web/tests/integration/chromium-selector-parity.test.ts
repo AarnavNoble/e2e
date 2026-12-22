@@ -339,6 +339,14 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(tree).toContain('"name":"Apples"');
   });
 
+  it('leaves an aria-owns target inside a hidden container out of the owner name, as Playwright getByRole() does', async () => {
+    await setBoth('<div role="tablist"><button role="tab" aria-owns="count" data-testid="tab">Events</button></div><div hidden><span id="count">10</span></div>');
+    for (const [name, ids] of [['Events', ['tab']], ['Events10', []]] as const) {
+      expect(await pwPage.getByRole('tab', { name, exact: true }).count(), name).toBe(ids.length);
+      expect((await handle.locate(byRole('tab', name), op)).map((node) => node.testId), name).toEqual(ids);
+    }
+  });
+
   it('aligns anchored regex text matching and shadow-root text suppression', async () => {
     await setBoth(
       '<button data-testid="outer">Save <span>or <b data-testid="deep">Save</b> as</span></button><div id="shadow-text" data-testid="shadow-text-host"></div>',

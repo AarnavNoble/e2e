@@ -1250,7 +1250,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const lookup = root instanceof Document || root instanceof ShadowRoot ? root : ownerDocOf(el);
       for (const id of owns.trim().split(/\s+/)) {
         const owned = lookup.getElementById(id);
-        if (owned === null || walk.visited.has(owned)) continue;
+        if (owned === null || walk.visited.has(owned) || (!walk.hiddenAllowed && isHiddenForAria(owned))) continue;
         const style = styleOf(owned);
         const token = contentNameOf(owned, style, walk);
         const block = tagOf(owned) === 'BR' || (style?.display ?? 'inline') !== 'inline';
