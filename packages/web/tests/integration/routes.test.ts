@@ -1089,11 +1089,16 @@ describe('browser route and waitForResponse decisions', () => {
     expect((await browser.cookies()).map(({ name, value }) => `${name}=${value}`).toSorted()).toEqual(['a=b', 'c=d']);
   });
 
-  it('fulfills under the given contentType or a content-type header', async () => {
+  it('fulfills under the given contentType or the last content-type header', async () => {
     await browser.route('**/api/quote', (route) => route.fulfill({ json: { cents: 1 }, contentType: 'application/vnd.quote+json' }));
     expect(await fetchReply(`${origin}/api/quote`)).toEqual({ contentType: 'application/vnd.quote+json', body: '{"cents":1}' });
     await browser.route('**/api/quote', (route) => route.fulfill({ path: 'quote.json', headers: { 'Content-Type': 'text/plain' } }));
     expect(await fetchReply(`${origin}/api/quote`)).toEqual({ contentType: 'text/plain', body: '{"cents":4200}\n' });
+    await browser.route('**/api/quote', (route) => route.fulfill({
+      json: { cents: 2 },
+      headers: { 'content-type': 'application/json', 'Content-Type': 'application/problem+json' },
+    }));
+    expect(await fetchReply(`${origin}/api/quote`)).toEqual({ contentType: 'application/problem+json', body: '{"cents":2}' });
   });
 
   it.each([

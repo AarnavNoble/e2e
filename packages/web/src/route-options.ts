@@ -40,7 +40,7 @@ export function parseFulfill(
   if (file !== undefined) requireFile(file);
   const replied = requireHeaders('route.fulfill', headers, 'response') ?? {};
   const type = contentType === undefined
-    ? Object.entries(replied).find(([name]) => name.toLowerCase() === 'content-type')?.[1]
+    ? Object.entries(replied).findLast(([name]) => name.toLowerCase() === 'content-type')?.[1]
     : requireString('route.fulfill', 'contentType', contentType, true);
   return {
     status: (status as number | undefined) ?? 200,
