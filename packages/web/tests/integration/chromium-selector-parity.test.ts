@@ -294,6 +294,15 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('x-drawer >> button', ['light', 'expand', 'close']);
   });
 
+  it('finds a banner inside an element whose fallback role list resolves to a non-sectioning role, as Playwright does', async () => {
+    await setBoth(`
+      <div role="feed region"><header data-testid="feed-header">Course updates</header><article>Quiz due</article></div>
+      <div role="region" aria-label="Plain"><header data-testid="region-header">Inside region</header></div>
+    `);
+    expect(await pwPage.getByRole('banner').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))).toEqual(['feed-header']);
+    expect((await handle.locate(byRole('banner'), op)).map((node) => node.testId)).toEqual(['feed-header']);
+  });
+
   it('validates CSS syntax up front while matching Playwright on empty-prefix non-CSS chains, shorthand quotes, and uppercase pseudo-classes', async () => {
     await setBoth(`
       <article data-testid="art">First</article>

@@ -241,14 +241,23 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     labelledByElementsOf(el) !== null
     || ['aria-label', 'aria-labelledby', 'title'].some((attribute) => (getAttr(el, attribute) ?? '').trim() !== '');
 
-  const SECTIONING_SCOPE = [
-    'article', 'aside', 'main', 'nav', 'section',
-    ...['article', 'complementary', 'main', 'navigation', 'region'].map((role) => `[role~="${role}" i]`),
-  ].join(', ');
+  const SECTIONING_TAGS = ['article', 'aside', 'main', 'nav', 'section'];
+  const SECTIONING_ROLES = ['article', 'complementary', 'main', 'navigation', 'region'];
+
+  const isSectioning = (el: Element): boolean => {
+    if (SECTIONING_TAGS.indexOf(tagOf(el).toLowerCase()) !== -1) return true;
+    const role = explicitRole(el);
+    return role !== null && SECTIONING_ROLES.indexOf(role) !== -1;
+  };
 
   const isPageLevel = (el: Element): boolean => {
     for (let candidate: Element | null = el; candidate !== null;) {
-      if (elClosest(candidate, SECTIONING_SCOPE) !== null) return false;
+      if (isSectioning(candidate)) return false;
+      const parent = parentElOf(candidate);
+      if (parent !== null) {
+        candidate = parent;
+        continue;
+      }
       const root = rootNodeOf(candidate);
       candidate = root instanceof ShadowRoot ? root.host : null;
     }
