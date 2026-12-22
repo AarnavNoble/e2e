@@ -1,6 +1,7 @@
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SemanticNode } from '@e2e-dev/core/engine';
+import { readSemanticsFunction, SECURE_FIELD_SELECTOR } from '@e2e-dev/dom';
 import { captureDocument } from '../../src/observation.ts';
 import { Published } from '../helpers/published.ts';
 
@@ -174,6 +175,24 @@ describe('disabled state', () => {
       outside: false,
     });
     states.delete('host');
+    await expectAgreesWithPlaywright(states);
+  });
+
+  it('inherits aria-disabled by the ARIA role of the descendant, so an editor stays enabled and an image-map link and a datalist do not', async () => {
+    await page.setContent(`
+      <section role="group" aria-disabled="true" aria-label="Locked settings">
+        <div contenteditable data-testid="editor">Draft</div>
+        <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" usemap="#regions" width="40" height="40" alt="map">
+        <map name="regions"><area href="#uk" alt="UK" coords="0,0,40,40" data-testid="area"></map>
+        <input list="cities"><datalist id="cities" data-testid="datalist"><option>London</option></datalist>
+      </section>
+    `);
+    const options = { testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' as const } };
+    const states = new Map<string, boolean>();
+    for (const testId of ['editor', 'area', 'datalist']) {
+      states.set(testId, (await page.getByTestId(testId).evaluate(readSemanticsFunction<typeof options.mode>, options)).states.disabled);
+    }
+    expect(Object.fromEntries(states)).toEqual({ editor: false, area: true, datalist: true });
     await expectAgreesWithPlaywright(states);
   });
 
