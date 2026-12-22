@@ -113,9 +113,12 @@ const PAGES: Readonly<Record<string, string>> = {
   '/attached-closed': `<!doctype html><body><div id="host"></div><script>
     document.querySelector('#host').attachShadow({ mode: 'closed' }).innerHTML = '<input type="password" value="hunter2">';
   </script></body>`,
-  '/model-upload': `<!doctype html><body><input id="u" type="file"><script>
+  '/model-classes': `<!doctype html><body><input id="u" type="file"><select id="s"><option>Choose</option><option>Monday</option></select><input id="d" type="date"><script>
     class File { constructor(id, name) { this.id = id; this.name = name; } }
     class DataTransfer { constructor(from, to) { this.from = from; this.to = to; } }
+    class Event { constructor(day) { this.day = day; } }
+    globalThis.changed = [];
+    for (const control of document.querySelectorAll('input, select')) control.addEventListener('change', () => globalThis.changed.push(control.id));
   </script></body>`,
   '/frame-resizes': `<!doctype html><body><iframe srcdoc="<input type=password value=hunter2 style='position:absolute;left:0;top:0'>${resizes('150px', '100px')}" style="width:300px;height:100px"></iframe></body>`,
   '/frame-reflows': `<!doctype html><body><iframe srcdoc="<input type=password value=hunter2 style='float:right'>${resizes('150px', '100px')}" style="width:300px;height:100px"></iframe></body>`,
@@ -1531,13 +1534,17 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('uploads and clears payloads on a page that declares its own File and DataTransfer classes', async () => {
-    const own = await tab('/model-upload');
+  it('uploads, clears, selects, and fills a date with change events on a page that declares its own File, DataTransfer, and Event classes', async () => {
+    const own = await tab('/model-classes');
     try {
       await performOnNode(own, registry, (await onlyNode(own, '#u')).ref, { kind: 'setInputFilePayloads', files: [{ name: 'june.csv', mimeType: 'text/csv', buffer: new TextEncoder().encode('id') }] }, call());
       expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.querySelector("#u").files[0].name')).toBe('june.csv');
       await performOnNode(own, registry, (await onlyNode(own, '#u')).ref, { kind: 'setInputFilePayloads', files: [] }, call());
       expect(await own.evaluateMainWorld<number>(own.mainFrame, 'document.querySelector("#u").files.length')).toBe(0);
+      await performOnNode(own, registry, (await onlyNode(own, '#s')).ref, { kind: 'selectOption', value: 'Monday' }, call());
+      await performOnNode(own, registry, (await onlyNode(own, '#d')).ref, { kind: 'fill', value: '2027-01-04', sensitive: false }, call());
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.querySelector("#s").value + " " + document.querySelector("#d").value')).toBe('Monday 2027-01-04');
+      expect(await own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.changed')).toEqual(['u', 'u', 's', 'd']);
     } finally {
       await own.close();
     }

@@ -570,7 +570,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     return host;
   };
   const fire = (target: Element): void => {
-    const NativeEvent: typeof Event = typeof Event === 'function' ? Event : (Object.getPrototypeOf(ownerDocOf(target).createEvent('Event')) as { readonly constructor: typeof Event }).constructor;
+    const NativeEvent = (Object.getPrototypeOf(ownerDocOf(target).createEvent('Event')) as { readonly constructor: typeof Event }).constructor;
     target.dispatchEvent(new NativeEvent('input', { bubbles: true, composed: true }));
     target.dispatchEvent(new NativeEvent('change', { bubbles: true }));
   };
