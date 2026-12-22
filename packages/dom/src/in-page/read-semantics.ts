@@ -1115,6 +1115,11 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const ariaLabel = getAttr(el, 'aria-label');
     if (ariaLabel !== null && ariaLabel.trim() !== '') return ariaLabel.trim();
     const presentational = isPresentational(el);
+    const labelledImage = walk.accessible && !walk.inReference && el instanceof HTMLInputElement && el.type === 'image' && associatedLabels(el).length > 0;
+    if (labelledImage) {
+      const labelled = nativeControlNameOf(el, walk);
+      if (labelled !== null) return labelled;
+    }
     const alternative = presentational ? null : (altOf(el) ?? svgTitleOf(el));
     if (alternative !== null) return alternative;
     const optionLabel = optionLabelOf(el);

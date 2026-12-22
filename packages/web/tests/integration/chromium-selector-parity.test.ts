@@ -188,6 +188,16 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=button[name="Go"]', ['html-title']);
   });
 
+  it('names a row by the label of an image button inside it, not its alt, as Playwright does', async () => {
+    await setBoth(`
+      <table><tr data-testid="invoice"><td>Invoice</td><td><input type="image" alt="PDF" id="pdf"></td></tr></table>
+      <label for="pdf">Download</label>
+    `);
+    expect(await pwPage.getByRole('row', { name: 'Invoice Download', exact: true }).getAttribute('data-testid')).toBe('invoice');
+    expect((await handle.locate(byRole('row', 'Invoice Download'), op)).map((node) => node.testId)).toEqual(['invoice']);
+    await expectSameAsPlaywright('role=row[name="Invoice Download"s]', ['invoice']);
+  });
+
   it('aligns raw role= shadow-host accname in default and include-hidden modes', async () => {
     await setBoth(
       `

@@ -3065,6 +3065,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       if (tag === 'br') return ' ';
       const presentational = isPresentationalRole(implicitRoleOf(el));
       if (!presentational && (tag === 'img' || (el instanceof HTMLInputElement && el.type === 'image'))) {
+        const labels = inReference ? [] : labelsOf(el);
+        if (labels.length > 0) {
+          return labels.map((label) => normalizeText(rawAccTextOf(label, visited, false, includeHidden || isAriaHidden(label), false))).filter(Boolean).join(' ');
+        }
         return getAttr(el, 'alt') ?? getAttr(el, 'title') ?? '';
       }
       if (el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit' || el.type === 'reset')) {
