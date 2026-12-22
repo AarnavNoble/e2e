@@ -576,6 +576,8 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       }, this.pageLogs, { ownNavigation: () => false, testPage: () => undefined });
       const override = userAgentOverride(this.settings.userAgent, this.settings.locale);
       if (override !== undefined) void session.send('Emulation.setUserAgentOverride', override).catch(() => undefined);
+      const { timezoneId } = this.settings;
+      if (timezoneId !== undefined) void session.send('Emulation.setTimezoneOverride', { timezoneId }).catch(() => undefined);
       void binding.network.attachServiceWorker(session).catch(() => releaseTarget(connection, sessionId));
       return;
     }

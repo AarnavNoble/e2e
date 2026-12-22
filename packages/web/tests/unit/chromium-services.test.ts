@@ -104,7 +104,7 @@ async function listen() {
       res.writeHead(200, { 'Content-Type': 'application/javascript' });
       res.end(`addEventListener('message', async (event) => {
         const { headers } = await fetch('/echo').then((response) => response.json());
-        event.source.postMessage([navigator.language, headers['user-agent'], headers['accept-language']]);
+        event.source.postMessage([navigator.language, headers['user-agent'], headers['accept-language'], Intl.DateTimeFormat().resolvedOptions().timeZone]);
       });`);
     } else if (req.url === '/cross') {
       const dest = req.headers.host === new URL(app.origin).host ? other : app;
@@ -133,6 +133,9 @@ async function listen() {
     } else if (req.url === '/bad' || req.url === '/favicon.ico') {
       res.writeHead(404);
       res.end();
+    } else if (req.url === '/isolated') {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });
+      res.end('<html><body>isolated</body></html>');
     } else if (req.url === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end('<html><body>test</body></html>');
@@ -1492,11 +1495,12 @@ process.stdin.on('end', () => {
     }
   });
 
-  it('gives a service worker the configured user agent and locale', async () => {
-    const { worker } = await startWorker({ userAgent: 'Dispatch/23', locale: 'de-DE' }, { app: appAt(app.origin) });
+  it('gives a service worker in another renderer the configured user agent, locale and time zone', async () => {
+    const { worker } = await startWorker({ userAgent: 'Dispatch/23', locale: 'de-DE', timezoneId: 'Pacific/Chatham' }, { app: appAt(app.origin) });
     try {
       const tab = await testPage((await openHandle(worker)).handle);
-      await tab.goto(app.origin);
+      await tab.goto(resolveUrl('/isolated'));
+      expect(await tab.evaluate(() => crossOriginIsolated)).toBe(true);
       expect(await tab.evaluate(async () => {
         const container = navigator.serviceWorker;
         await container.register('/identity.js');
@@ -1505,7 +1509,7 @@ process.stdin.on('end', () => {
           container.addEventListener('message', (event) => resolve(event.data), { once: true });
           active?.postMessage('identify', []);
         });
-      })).toEqual(['de-DE', 'Dispatch/23', 'de-DE']);
+      })).toEqual(['de-DE', 'Dispatch/23', 'de-DE', 'Pacific/Chatham']);
     } finally {
       await worker.dispose({ signal: AbortSignal.timeout(10_000) });
     }
