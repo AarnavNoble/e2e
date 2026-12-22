@@ -150,7 +150,7 @@ describe('browser route and waitForResponse decisions', () => {
       expect(upstream.url).toBe(`${origin}/echo`);
       expect(upstream.headers['content-type']).toContain('application/json');
       const echo = await upstream.json<Echo>();
-      expect(echo.headers['x-gate']).toBe('open-sesame');
+      expect([echo.headers['x-gate'], echo.headers['accept-encoding']]).toEqual(['open-sesame', 'gzip,deflate,br']);
       expect(JSON.parse(await upstream.text())).toEqual(echo);
       await route.fulfill({ json: { ...echo, amended: true } });
     });

@@ -782,7 +782,7 @@ export class CdpNetworkManager {
   private async upstream(session: Session, request: WebRequest, original: Protocol.Network.Request, timeoutMs: number): Promise<WebResponse> {
     const signal = AbortSignal.timeout(timeoutMs);
     const { basicAuth, credentialScope } = this.settings;
-    const headers = { ...request.headers, ...this.configured(request.url) };
+    const headers: Record<string, string> = { 'accept-encoding': 'gzip,deflate,br', ...request.headers, ...this.configured(request.url) };
     const entries = original.postDataEntries;
     let payload: string | Buffer<ArrayBuffer> | undefined = request.postData;
     if (entries?.length) {

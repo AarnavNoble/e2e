@@ -1146,8 +1146,9 @@ await context.route({ method: 'POST', url: '**/api/orders' }, async (route) => {
 `route.fetch()` returns the upstream `{ url, status, headers, body(), text(), json() }`
 with the configured headers when its origin gets them, under the action
 timeout, without deciding the route.
-It does not follow redirects. Its `body()` is decoded, while `headers` keep
-the upstream `content-encoding` and `content-length`.
+It does not follow redirects. It sends `accept-encoding: gzip,deflate,br`
+unless the configured headers set one. Its `body()` is decoded, while
+`headers` keep the upstream `content-encoding` and `content-length`.
 
 - The pattern is a string or a `RegExp`, read as [`waitForURL`](#waitforurl)
   reads one, so a string with no wildcard is an exact URL.
