@@ -328,7 +328,7 @@ describe('scrolling through the engine', () => {
     expect(await shown.evaluate(() => document.getElementById('list')!.scrollTop)).toBe(180);
   });
 
-  it.each([['clip visible', 0], ['clip', 72]] as const)('centers an overflowing list only if the wrapper clips it (%s)', async (overflow, outerTop) => {
+  it.each(['clip visible', 'clip'])('keeps the pane above still for a list the wrapper clips down (%s)', async (overflow) => {
     const shown = await testPage(handle);
     await shown.setContent(`<!doctype html><div id="outer" style="height:480px;overflow:auto">
       <div style="height:170px"></div>
@@ -339,7 +339,7 @@ describe('scrolling through the engine', () => {
     </div>`);
     const [list] = await handle.locate(selectorNode('#list'), operation());
     await handle.perform(list!.ref, { kind: 'swipe', direction: 'down', distance: 0.75, durationMs: 400 }, operation());
-    expect(await shown.evaluate(() => document.getElementById('outer')!.scrollTop)).toBe(outerTop);
+    expect(await shown.evaluate(() => document.getElementById('outer')!.scrollTop)).toBe(0);
     expect(await shown.evaluate(() => document.getElementById('list')!.scrollTop)).toBe(195);
   });
 

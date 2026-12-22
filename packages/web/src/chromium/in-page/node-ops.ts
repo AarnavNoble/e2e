@@ -193,6 +193,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const rawCheckVisibility = typeof Element.prototype.checkVisibility === 'function' ? Element.prototype.checkVisibility : undefined;
   const rawGetAnimations = typeof Element.prototype.getAnimations === 'function' ? Element.prototype.getAnimations : undefined;
   const rawScrollIntoView = Element.prototype.scrollIntoView;
+  const nativeScrollIfNeeded: unknown = Reflect.get(Element.prototype, 'scrollIntoViewIfNeeded');
+  const rawScrollIntoViewIfNeeded = typeof nativeScrollIfNeeded === 'function' ? (nativeScrollIfNeeded as (this: Element, centerIfNeeded: boolean) => void) : undefined;
   const rawTagName: ((this: Element) => string) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'tagName')?.get;
   const rawNamespaceURI: ((this: Element) => string | null) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'namespaceURI')?.get;
   const rawId: ((this: Element) => string) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'id')?.get;
@@ -790,6 +792,18 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     }
     return scrolls(scrolling) ? scrolling : null;
   };
+  const smoothChain = (start: Element): boolean => {
+    for (let at: Element | null = start; at !== null; at = flatParent(at)) if (getComputedStyle(at).scrollBehavior === 'smooth') return true;
+    return false;
+  };
+  const scrollsSmoothly = (target: Element): boolean => {
+    if (smoothChain(target)) return true;
+    for (let view: Window = ownerDocOf(target).defaultView ?? window; view !== view.parent; view = view.parent) {
+      const frame = view.frameElement;
+      if (frame === null || smoothChain(frame)) return true;
+    }
+    return false;
+  };
   let scrolled = false;
   const scroll = (target: Element, block: ScrollLogicalPosition, before = elRect(target), inline = block, container: 'all' | 'nearest' = 'all'): void => {
     const options: ScrollIntoViewOptions & { readonly container: 'all' | 'nearest' } = { block, inline, behavior: 'instant', container };
@@ -1369,20 +1383,24 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const target = laidOut(subject);
       if (clientRectsOf(target).length === 0) return false;
       const rect = elRect(target);
-      const horizontal = getComputedStyle(target).writingMode.startsWith('horizontal');
-      const aligns = (box: DOMRect): readonly [block: ScrollLogicalPosition, inline: ScrollLogicalPosition] | undefined => {
-        const shown = clippedRect(target, box);
-        const across = shown.left <= box.left && shown.right >= box.right;
-        const down = shown.top <= box.top && shown.bottom >= box.bottom;
-        if (across && down) return undefined;
-        const [block, inline] = horizontal ? [down, across] : [across, down];
-        return [block ? 'nearest' : 'center', inline ? 'nearest' : 'center'];
-      };
-      const first = aligns(rect);
-      if (first === undefined) return true;
-      scroll(target, first[0], rect, first[1], 'nearest');
-      const rest = aligns(elRect(target));
-      if (rest !== undefined) scroll(target, rest[0], rect, rest[1]);
+      if (rawScrollIntoViewIfNeeded !== undefined && !scrollsSmoothly(target)) {
+        rawScrollIntoViewIfNeeded.call(target, true);
+        const after = elRect(target);
+        scrolled = rect.left !== after.left || rect.top !== after.top;
+      } else {
+        const horizontal = getComputedStyle(target).writingMode.startsWith('horizontal');
+        const aligns = (box: DOMRect): readonly [block: ScrollLogicalPosition, inline: ScrollLogicalPosition] => {
+          const shown = clippedRect(target, box);
+          const across = shown.right > shown.left;
+          const down = shown.bottom > shown.top;
+          const [block, inline] = horizontal ? [down, across] : [across, down];
+          return [block ? 'nearest' : 'center', inline ? 'nearest' : 'center'];
+        };
+        const [block, inline] = aligns(rect);
+        scroll(target, block, rect, inline, 'nearest');
+        const [outerBlock, outerInline] = aligns(elRect(target));
+        scroll(target, outerBlock, rect, outerInline);
+      }
       return true;
     },
     selectAll() {

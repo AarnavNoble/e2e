@@ -1152,6 +1152,26 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('scrolls a partly visible or scroll-padded target only as far as DOM.scrollIntoViewIfNeeded before a tap, also on a smooth-scrolling page', async () => {
+    const own = await tab('/plain');
+    try {
+      const cases = [
+        { style: 'body{margin:0;height:3000px}', top: 'innerHeight - 80', from: 0, expected: 16 },
+        { style: 'html{scroll-padding-top:120px} body{margin:0;height:3000px}', top: '900', from: 810, expected: 780 },
+        { style: 'html{scroll-behavior:smooth} body{margin:0;height:3000px}', top: 'innerHeight - 80', from: 0, expected: 16 },
+      ];
+      const results: number[] = [];
+      for (const { style, top, from } of cases) {
+        await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>${style}</style><button id="target" style="position:absolute;left:20px;width:200px;height:96px" onclick="this.dataset.scrollY = String(scrollY)">Go</button>'; document.querySelector('#target').style.top = (${top}) + 'px'; scrollTo({ top: ${from}, behavior: 'instant' })`);
+        await performOnNode(own, registry, (await onlyNode(own, '#target')).ref, { kind: 'tap' }, call(2_000));
+        results.push(Number(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#target').dataset.scrollY`)));
+      }
+      expect(results).toEqual(cases.map(({ expected }) => expected));
+    } finally {
+      await own.close();
+    }
+  });
+
   it('drags with HTML drag events inside a frame an ancestor scales', async () => {
     const own = await tab('/scaled-drag');
     try {
