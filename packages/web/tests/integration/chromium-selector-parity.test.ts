@@ -99,6 +99,17 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=group[name="Friday"]', ['friday']);
   });
 
+  it('names a table without a caption by its summary attribute, as Playwright does', async () => {
+    await setBoth(`
+      <table summary="Projects" data-testid="projects"><tr><td>Archived</td></tr></table>
+      <table summary="Ignored" data-testid="captioned"><caption>Invoices</caption><tr><td>Paid</td></tr></table>
+    `);
+    expect(await pwPage.getByRole('table', { name: 'Projects', exact: true }).getAttribute('data-testid')).toBe('projects');
+    expect((await handle.locate(byRole('table', 'Projects'), op)).map((node) => [node.testId, node.name])).toEqual([['projects', 'Projects']]);
+    await expectSameAsPlaywright('role=table[name="Projects"s]', ['projects']);
+    await expectSameAsPlaywright('role=table[name="Invoices"s]', ['captioned']);
+  });
+
   it('aligns raw role= names that hold a presentational icon, whose alt and title add nothing', async () => {
     await setBoth(`
       <button data-testid="pres-alt"><img role="presentation" alt="icon">Dismiss</button>

@@ -1468,6 +1468,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (caption !== undefined) {
       const captionText = readsAccname(caption) ? accnameOf(caption) : nameTextOf(caption, true);
       if (captionText !== '') return captionText;
+    } else if (tagOf(el).toLowerCase() === 'table') {
+      const summary = getAttr(el, 'summary');
+      if (summary !== null && summary !== '') return summary.trim();
     }
     if (isButtonInput(el)) {
       if (el.value.trim() !== '') return el.value.trim();
