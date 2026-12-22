@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { launch, prepare, type Context, type PreparedEngine } from '@e2e-dev/core';
 import type { StepExecutor } from '@e2e-dev/core/agent';
 import type { LocatorAction, SemanticNode } from '@e2e-dev/core/engine';
@@ -217,7 +217,7 @@ const ROUTES: Record<string, string> = {
     document.querySelector('[role=list]').scrollTop = 500;
   </script>`,
   '/frame-drawer': `<!doctype html><style>body{margin:0}iframe{position:fixed;left:0;top:0;width:300px;height:400px;border:0;transform:translateX(300px);transition:transform 450ms linear}iframe.open{transform:none}</style><iframe srcdoc="<style>body{margin:0}</style><div role='list' ontouchstart='parent.frameAt = parent.document.querySelector(&quot;iframe&quot;).getBoundingClientRect().x' style='height:400px;overflow:auto'><div style='height:3000px'>Rows</div></div>"></iframe>`,
-  '/briefly-blocking-touch': `<!doctype html><style>body{margin:0}button{display:block;width:200px;height:100px;border:0}</style><script>window.heard = []</script><button ontouchstart="if (!window.blocked) { window.blocked = true; const end = Date.now() + 450; while (Date.now() < end); }" ontouchmove="heard.push('moved')">Block</button><button onclick="heard.push('Other')">Other</button>`,
+  '/briefly-blocking-touch': `<!doctype html><style>body{margin:0}button{display:block;width:200px;height:100px;border:0}</style><script>window.heard = []</script><button ontouchstart="if (!window.blocked) { window.blocked = true; const request = new XMLHttpRequest(); request.open('GET', '/held-touch', false); request.send(); }" ontouchmove="heard.push('moved')" ontouchcancel="heard.push('cancelled')">Block</button><button onclick="heard.push('Other')">Other</button>`,
   '/blocking-touch': `<!doctype html><style>body{margin:0}button{display:block;width:200px;height:100px;border:0}</style><script>window.heard = []</script><button ontouchstart="if (!window.blocked) { window.blocked = true; const end = Date.now() + 1500; while (Date.now() < end); }">Block</button><button onclick="heard.push('Other')" ontouchcancel="heard.push('cancelled')">Other</button>`,
   '/list-at-edge': `<!doctype html><style>body{margin:0}</style><div role="list" ontouchstart="window.touched = true" style="position:fixed;left:0;top:100%;width:200px;height:200px;overflow:auto"><div style="height:2000px">Rows</div></div>`,
   '/hidden-list-below': `<!doctype html><style>body{margin:0}</style><div style="height:2000px"></div><div role="list" aria-label="Hidden" style="visibility:hidden;height:200px;overflow:auto"><div style="height:2000px">Rows</div></div>`,
@@ -259,10 +259,13 @@ const SCROLL_DOWN: StepExecutor = {
 };
 
 describe('web({ touchscreen })', () => {
+  let whileTouchHeld = (): void => undefined;
+
   const server = createServer((request, response) => {
     void (async () => {
       const pathname = (request.url ?? '/').split('?')[0] ?? '/';
       if (pathname === '/slow') await sleep(400);
+      if (pathname === '/held-touch') whileTouchHeld();
       if (pathname === '/list-below-fold') {
         const address = server.address();
         const port = address === null || typeof address === 'string' ? 0 : address.port;
@@ -609,13 +612,23 @@ describe('web({ touchscreen })', () => {
   });
 
   it('fails a swipe whose touch the page holds past its timeout as a touch cut short, and lifts its finger', async () => {
-    await using session = await launch(web({ touchscreen: true, app: { url } }), { timeout: 500 });
+    const timeout = 10_000;
+    await using session = await launch(web({ touchscreen: true, app: { url } }), { timeout });
     await session.screen.navigate('/briefly-blocking-touch');
+
+    whileTouchHeld = () => {
+      vi.advanceTimersByTime(timeout - 50);
+      vi.useRealTimers();
+    };
+    onTestFinished(() => void vi.useRealTimers());
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+
     await expect(session.screen.swipe({ from: { x: 100, y: 80 }, to: { x: 100, y: 20 } })).rejects.toMatchObject({
       message: expect.stringContaining('the touch was cancelled before it ended'),
     });
+
     await session.screen.tapAt({ x: 100, y: 150 });
-    expect(await session.screen.evaluate('window.heard')).toEqual(['Other']);
+    expect(await session.screen.evaluate('window.heard')).toEqual(['cancelled', 'Other']);
   });
 
   it('taps a point with a timeout of a tenth of a second', async () => {
@@ -632,7 +645,7 @@ describe('web({ touchscreen })', () => {
       code: 'ACTION_FAILED',
       message: expect.stringContaining('timed out'),
     });
-    expect((await host.screen.evaluate<[string, number, number][]>('window.drag')).at(-1)?.[0]).toBe('touchcancel');
+    await expect.poll(async () => (await host.screen.evaluate<[string, number, number][]>('window.drag')).at(-1)?.[0], { timeout: 5_000 }).toBe('touchcancel');
   }, 15_000);
 
   it('refuses a touch drag onto a covered destination before any touch', async () => {

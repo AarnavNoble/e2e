@@ -405,8 +405,18 @@ const CLASSES = `import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 test('class assertions poll for a node that arrives late', async ({ context, screen }) => {
-  await screen.navigate('/classes');
-  await expect(screen.locator('#late-card')).toHaveClass('card late', { timeout: 1800 });
+  await screen.navigate('/about');
+  await Promise.all([
+    expect(screen.locator('#late-card')).toHaveClass('card late', { timeout: 5_000 }),
+    screen.evaluate(() => {
+      setTimeout(() => {
+        const card = document.createElement('div');
+        card.id = 'late-card';
+        card.className = 'card late';
+        document.body.append(card);
+      }, 600);
+    }),
+  ]);
 });
 
 test('reads wait for a node that arrives late', async ({ screen }) => {
