@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import http, { STATUS_CODES } from 'node:http';
+import http from 'node:http';
 import https from 'node:https';
 import zlib from 'node:zlib';
 import { mimeTypeForPath } from './mime.ts';
@@ -16,6 +16,7 @@ import { routeMethodMatches, routePatternsEqual, toRoutePattern, toWaitPattern, 
 import { message, type BackgroundHandlers } from '../support.ts';
 import { ProtocolError, type Session } from './cdp/connection.ts';
 import { isDisconnectedError } from './errors.ts';
+import { statusPhrase } from './status-phrase.ts';
 
 interface Settings {
   readonly resolveUrl: (url: string) => string;
@@ -354,7 +355,7 @@ async function fulfill(session: Session, requestId: string, interception: Interc
   if (bytes.length) headers['content-length'] ??= String(bytes.length);
   interception.fulfilled = bytes;
   await session.send('Fetch.fulfillRequest', {
-    requestId, responseCode: status, responsePhrase: STATUS_CODES[status] ?? 'Unknown',
+    requestId, responseCode: status, responsePhrase: statusPhrase(status),
     responseHeaders: headerEntries(headers), body: bytes.toString('base64'),
   });
 }
