@@ -99,6 +99,7 @@ describe('init scripts', () => {
       expect(await seenAtBoot(browser)).toEqual(['config', 'wallet:0xabc']);
 
       const arg = JSON.parse('{"__proto__":{"own":true}}') as { __proto__: { own: boolean } };
+      await browser.addInitScript(() => { JSON.parse = () => ({}); });
       await browser.addInitScript((value) => {
         (window.trail ??= []).push(`own __proto__:${String(Object.hasOwn(value, '__proto__'))}`);
       }, arg);

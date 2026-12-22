@@ -84,6 +84,13 @@ function assertInitScript(script: unknown, fail: (problem: string) => Error): as
   if (!('path' in script) || typeof script.path !== 'string' || script.path === '') throw fail('path must be a non-empty string');
 }
 
+function jsonLiteral(value: JsonValue): string {
+  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((item: JsonValue) => jsonLiteral(item)).join(',')}]`;
+  const entries = Object.entries(value).map(([key, item]) => `${key === '__proto__' ? '["__proto__"]' : JSON.stringify(key)}:${jsonLiteral(item)}`);
+  return `{${entries.join(',')}}`;
+}
+
 async function initScriptSource(
   script: WebInitScript,
   arg: JsonValue | undefined,
@@ -91,7 +98,7 @@ async function initScriptSource(
 ): Promise<string> {
   if (typeof script === 'string') return script;
   if (typeof script === 'function') {
-    return `(() => {\n${KEEP_NAMES_HELPER}\n(${pageFunctionSource(script)}\n)(${arg === undefined ? '' : `JSON.parse(${JSON.stringify(JSON.stringify(arg))})`});\n})();`;
+    return `(() => {\n${KEEP_NAMES_HELPER}\n(${pageFunctionSource(script)}\n)(${arg === undefined ? '' : jsonLiteral(arg)});\n})();`;
   }
   const file = resolvePath(script.path);
   try {
