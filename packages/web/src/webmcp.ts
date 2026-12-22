@@ -104,7 +104,10 @@ export async function askModelContext(call: PageCall | null): Promise<PageAnswer
   if (context?.getTools === undefined || (context.invokeTool === undefined && context.executeTool === undefined)) {
     return { state: isSecureContext ? 'absent' : 'insecure' };
   }
-  const own = (await context.getTools()).filter((tool) => !('window' in tool) || tool.window === window);
+  const own = (await context.getTools()).filter((tool) => {
+    if ('source' in tool) return tool.source === window;
+    return !('window' in tool) || tool.window === window;
+  });
   const tools = own.map((tool): WebMcpTool => {
     let inputSchema: unknown;
     try {

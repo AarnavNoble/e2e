@@ -82,6 +82,16 @@ const ACTIVATION_PAGE = `<!doctype html>
   });
 </script>`;
 
+const FRAMED_PAGE = `<!doctype html>
+<title>framed</title>
+<script>
+  (document.modelContext ?? navigator.modelContext)?.registerTool({
+    name: top === self ? 'cart' : 'gift', description: 'Shows the total', inputSchema: { type: 'object' },
+    execute: async () => ({ content: [{ type: 'text', text: '20' }] }),
+  });
+  if (top === self) document.write('<iframe src="/framed"></iframe>');
+</script>`;
+
 const PLAIN_PAGE = '<!doctype html><title>plain</title><p>no tools here</p>';
 
 const SECOND_TAB_PAGE = `<!doctype html>
@@ -161,6 +171,7 @@ describe('screen.webMcp', () => {
       ['/acting', ACTING_PAGE],
       ['/odd', ODD_PAGE],
       ['/activation', ACTIVATION_PAGE],
+      ['/framed', FRAMED_PAGE],
     ]);
     server = createServer((request, response) => {
       if (request.url === '/reloading.js') {
@@ -255,6 +266,18 @@ describe('screen.webMcp', () => {
     it.skipIf(!installed || name !== 'chromium')('runs a tool with user activation, as a person\'s input would', async () => {
       await open(engine, `${origin}/activation`);
       expect(await browser.shown.webMcp.callTool('activation')).toEqual({ content: [{ type: 'text', text: 'true' }] });
+      await open(engine, `${origin}/`);
+    });
+
+    it.skipIf(!installed || name !== 'chromium')('leaves out a tool that only a frame inside the page registered, as Playwright does', async () => {
+      await open(engine, `${origin}/framed`);
+      await expect.poll(() => browser.shown.evaluate('document.modelContext.getTools().then((tools) => tools.length)')).toBe(2);
+      expect((await browser.shown.webMcp.listTools()).map((tool) => tool.name)).toEqual(['cart']);
+      await expect(browser.shown.webMcp.callTool('gift')).rejects.toMatchObject({
+        code: 'ACTION_FAILED',
+        message: 'screen.webMcp.callTool: No WebMCP tool named "gift". Available tools: cart.',
+      });
+      expect(await browser.shown.webMcp.callTool('cart')).toEqual({ content: [{ type: 'text', text: '20' }] });
       await open(engine, `${origin}/`);
     });
 
