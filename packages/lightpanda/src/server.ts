@@ -23,6 +23,7 @@ const HOST = '127.0.0.1';
 const POLL_MS = 50;
 const PROBE_TIMEOUT_MS = 500;
 const STDERR_CAP = 64 * 1024;
+const STDERR_DRAIN_MS = 1_000;
 
 export async function serve(options: ServeOptions): Promise<LightpandaServer> {
   const port = await freePort();
@@ -37,23 +38,24 @@ export async function serve(options: ServeOptions): Promise<LightpandaServer> {
   ];
   const child = spawn(options.binary, args, { env: options.env, detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'] });
   const stderr = captureStderr(child);
-  const exitReason = new Promise<string>((resolve) => {
-    child.once('error', (cause) => resolve(`could not start ${options.binary}: ${cause.message}`));
-    child.once('exit', (code, signal) => {
-      const tail = stderr().trim();
-      resolve(`${options.binary} exited with ${signal ?? `code ${code}`} before its CDP server answered${tail === '' ? '' : `:\n${tail}`}`);
-    });
+  const exited = new Promise<{ readonly exit: string }>((resolve, reject) => {
+    child.once('error', (cause) => reject(new Error(`could not start ${options.binary}: ${cause.message}`)));
+    child.once('exit', (code, signal) => resolve({ exit: signal ?? `code ${code}` }));
   });
   const cdpEndpoint = `ws://${HOST}:${port}/`;
   const polling = new AbortController();
   try {
-    const version = await Promise.race([
+    const answer = await Promise.race([
       waitForVersion(`http://${HOST}:${port}/json/version`, options.startupTimeoutMs, AbortSignal.any([options.signal, polling.signal])),
-      exitReason.then((reason) => {
-        throw new Error(reason);
-      }),
+      exited,
     ]);
-    return { cdpEndpoint, version, stop: (graceMs) => stop(child, graceMs) };
+    if (typeof answer !== 'string') {
+      polling.abort();
+      await drained(child, STDERR_DRAIN_MS);
+      const tail = stderr().trim();
+      throw new Error(`${options.binary} exited with ${answer.exit} before its CDP server answered${tail === '' ? '' : `:\n${tail}`}`);
+    }
+    return { cdpEndpoint, version: answer, stop: (graceMs) => stop(child, graceMs) };
   } catch (cause) {
     await stop(child, 1_000);
     throw cause;
@@ -71,6 +73,20 @@ function captureStderr(child: ChildProcess): () => string {
     size += chunk.length;
   });
   return () => Buffer.concat(chunks).toString('utf8');
+}
+
+function drained(child: ChildProcess, graceMs: number): Promise<void> {
+  const stream = child.stderr;
+  if (stream === null || stream.closed) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      stream.off('close', done);
+      resolve();
+    };
+    const timer = setTimeout(done, graceMs);
+    stream.once('close', done);
+  });
 }
 
 async function waitForVersion(url: string, timeoutMs: number, signal: AbortSignal): Promise<string> {

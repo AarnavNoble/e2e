@@ -10,7 +10,10 @@ const FAKE_SERVER = `
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); return i === -1 ? undefined : args[i + 1]; };
 if (args[0] !== 'serve') { process.stderr.write('usage: lightpanda serve'); process.exit(2); }
-if (args.includes('--crash')) { process.stderr.write('boom: bad flag'); process.exit(1); }
+if (args.includes('--crash')) {
+  require('node:child_process').spawn('/bin/sh', ['-c', 'while kill -0 ' + process.pid + ' 2>/dev/null; do sleep 0.01; done; printf "boom: bad flag" >&2'], { stdio: ['ignore', 'ignore', 'inherit'] });
+  process.exit(1);
+}
 const delay = Number(flag('--delay') ?? 0);
 const http = require('node:http');
 setTimeout(() => {
