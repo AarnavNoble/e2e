@@ -679,10 +679,13 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('waits on a disabled placeholder that stands in for a select until the app replaces it', async () => {
+  it.each([
+    { stands: 'a select', placeholder: '<input disabled id="plan" placeholder="Loading plans...">', check: 'checkSelect', action: { kind: 'selectOption', value: 'Pro' }, replacement: '<select id="plan"><option>Free</option><option>Pro</option></select>' },
+    { stands: 'a text field', placeholder: '<input disabled id="plan" type="button" value="Loading plans...">', check: 'checkEditable', action: { kind: 'fill', value: 'Pro', sensitive: false }, replacement: '<input id="plan">' },
+  ] as const)('waits on a disabled placeholder that stands in for $stands until the app replaces it', async ({ placeholder, check, action, replacement }) => {
     const own = await tab('/plain');
     try {
-      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<label>Plan <input disabled id="plan" placeholder="Loading plans..."></label>'`);
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<label>Plan ${placeholder}</label>'`);
       const plan = (await onlyNode(own, '#plan')).ref;
       const callRegistryOp = own.callRegistryOp.bind(own);
       let checked: (state: unknown) => void = () => undefined;
@@ -691,13 +694,13 @@ describe('CdpPage regressions on real Chromium', () => {
       });
       own.callRegistryOp = (async (frameId, registryId, opName, args, dispatch) => {
         const result = await callRegistryOp(frameId, registryId, opName, args, dispatch);
-        if (opName === 'checkSelect') checked(result);
+        if (opName === check) checked(result);
         return result;
       }) as typeof own.callRegistryOp;
-      const selected = performOnNode(own, registry, plan, { kind: 'selectOption', value: 'Pro' }, call());
+      const acted = performOnNode(own, registry, plan, action, call());
       expect(await firstCheck).toEqual({ ok: false, reason: 'it is disabled' });
-      await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#plan').outerHTML = '<select id="plan"><option>Free</option><option>Pro</option></select>'`);
-      await expect(selected).rejects.toMatchObject({ code: 'NODE_STALE', retryable: true });
+      await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#plan').outerHTML = '${replacement}'`);
+      await expect(acted).rejects.toMatchObject({ code: 'NODE_STALE', retryable: true });
     } finally {
       await own.close();
     }
