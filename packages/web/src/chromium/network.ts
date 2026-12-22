@@ -347,6 +347,7 @@ async function fulfill(session: Session, requestId: string, interception: Interc
   if (origin && origin !== URL.parse(request.url)?.origin && headers['access-control-allow-origin'] === undefined) {
     headers['access-control-allow-origin'] = origin;
     headers['access-control-allow-credentials'] ??= 'true';
+    headers['vary'] = headers['vary'] === undefined ? 'Origin' : `${headers['vary']}, Origin`;
   }
   const type = responseContentType(decision);
   if (type !== undefined) headers['content-type'] = type;

@@ -1092,6 +1092,14 @@ describe('browser route and waitForResponse decisions', () => {
     expect(await fetchBytes(`${origin}/binary`)).toEqual([...ALL_BYTES]);
   });
 
+  it('fulfills a cross-origin request readable by the page, with Origin added to Vary', async () => {
+    const vary = (url: string) => page.evaluate((target) => fetch(target, { credentials: 'include' }).then((reply) => reply.headers.get('vary')), url);
+    await browser.route('**/api/quote', (route) => route.fulfill({ json: {}, headers: { 'Access-Control-Expose-Headers': 'Vary' } }));
+    expect(await vary(`${otherOrigin}/api/quote`)).toBe('Origin');
+    await browser.route('**/api/quote', (route) => route.fulfill({ json: {}, headers: { 'Access-Control-Expose-Headers': 'Vary', Vary: 'Accept' } }));
+    expect(await vary(`${otherOrigin}/api/quote`)).toBe('Accept, Origin');
+  });
+
   it('fulfills a newline-joined set-cookie as one cookie per line', async () => {
     await browser.route('**/api/quote', (route) =>
       route.fulfill({ headers: { 'Set-Cookie': 'a=b\nc=d; Path=/' }, body: '' }));
