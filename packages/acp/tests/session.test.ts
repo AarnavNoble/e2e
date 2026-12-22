@@ -58,6 +58,18 @@ describe('ACP session errors', () => {
     await expect(session.prompt('Read the screen.')).rejects.toMatchObject({ message: 'the agent exited (code 4): fatal: out of memory' });
   });
 
+  it.each([
+    ['a thrown multi-line error', 'throw new Error("invalid settings:\\n  model is required")', /^the agent exited \(code 1\): Error: invalid settings:\n {2}model is required$/],
+    ['a message that quotes a caret and an indented "at" line', 'throw new Error("invalid settings:\\n  ^\\n\\n    at least one model is required\\nset model")', /^the agent exited \(code 1\): Error: invalid settings:\n {2}\^\n\n {4}at least one model is required\nset model$/],
+    ['a worker syntax error', 'import { Worker } from "node:worker_threads"; new Worker("import vm from \\"node:vm\\"; vm.runInThisContext(\\"const a = ;\\")", { eval: true })', /^the agent exited \(code 1\): SyntaxError: Unexpected token ';'$/],
+    ['an unhandled rejection after a logged error', 'try { JSON.parse("{bad") } catch (error) { console.error(error) } Promise.reject(new TypeError("no session"))', /^the agent exited \(code 1\): TypeError: no session$/],
+    ['a missing module', 'import "missing-adapter"', /^the agent exited \(code 1\): Error \[ERR_MODULE_NOT_FOUND\]: Cannot find package 'missing-adapter' imported from [^\n]+$/],
+    ['a thrown value without a stack', 'throw "no login"', /^the agent exited \(code 1\): no login\n\(Use `node --trace-uncaught [^\n]+$/],
+  ])('reports the error when Node crashes on %s', async (_, code, message) => {
+    const launch = { command: process.execPath, args: ['--input-type=module', '-e', code] };
+    await expect(startSession(launch, tools, new AbortController().signal, vi.fn())).rejects.toMatchObject({ message: expect.stringMatching(message) as string });
+  });
+
   it('treats an empty session model as unset', async () => {
     const launch = { command: process.execPath, args: [AGENT], env: { ACP_CURRENT_MODEL: '' } };
     const session = await startSession(launch, tools, new AbortController().signal, vi.fn());

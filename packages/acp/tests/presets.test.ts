@@ -560,6 +560,17 @@ describe('a key the agent repeats where its text is cut', () => {
     expect(failure).not.toContain('fatal:');
   });
 
+  it('redacts a key in a Node crash message before keeping the start of it', async () => {
+    const key = 'sk-test-crash-51d8e0b7a2c94f36';
+    vi.stubEnv('OPENAI_API_KEY', key);
+    const failure = await stepFailure(acp({
+      command: process.execPath,
+      args: ['-e', 'throw new Error("y".repeat(1980) + process.env.OPENAI_API_KEY)'],
+    }));
+    expect(failure).toContain(`the agent exited (code 1): Error: ${'y'.repeat(1980)}<secret:`);
+    expect(failure).not.toContain('sk-test');
+  });
+
   it('decodes stderr as one UTF-8 stream when a character spans writes', async () => {
     const key = 'synthetic-token-café-test-value';
     vi.stubEnv('OPENAI_API_KEY', key);

@@ -112,7 +112,7 @@ export async function startSession(
     });
     child.on('exit', (code, exitSignal) => {
       const read = child.stderr.closed ? Promise.resolve() : once(child.stderr, 'close', { signal: AbortSignal.timeout(EXIT_GRACE_MS) }).catch(() => undefined);
-      void read.then(() => reject(new Error(`the agent exited (${exitSignal ?? `code ${code}`})${stderr === '' ? '' : `: ${lastLine(stderr)}`}`)));
+      void read.then(() => reject(new Error(`the agent exited (${exitSignal ?? `code ${code}`})${stderr === '' ? '' : `: ${exitReason(stderr)}`}`)));
     });
   });
   exited.catch(() => undefined);
@@ -401,7 +401,14 @@ function mergeCall(
   return call;
 }
 
-function lastLine(text: string): string {
-  const written = redactSecrets(text.trim());
-  return written.slice(written.lastIndexOf('\n') + 1).slice(-2000);
+function exitReason(stderr: string): string {
+  const written = redactSecrets(stderr.trim()).replaceAll('\r\n', '\n');
+  const lastLine = written.slice(written.lastIndexOf('\n') + 1);
+  const crash = /^Node\.js v\S+$/.test(lastLine) ? nodeCrashMessage(written.slice(0, -lastLine.length)) : undefined;
+  return crash?.slice(0, 2000) ?? lastLine.slice(-2000);
+}
+
+function nodeCrashMessage(dump: string): string | undefined {
+  const [, ...afterExcerpts] = dump.split(/^.+:\d+\n.*\n[ \t]*\^+\n/m);
+  return afterExcerpts.at(-1)?.replace(/\n\S* {4,}at .*(?::\d+:\d+|<anonymous>)\S*(?: \{)?\n[^]*$/, '').trim();
 }
