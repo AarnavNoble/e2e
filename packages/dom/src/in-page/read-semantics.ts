@@ -2389,12 +2389,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         }
         return false;
       };
-      const isDropped = memoizedUp((el) => parentOrHostOf(el), (el: Element): boolean => {
-        if (hidesSubtree(el, styleOf(el))) return true;
-        if (slotPathOf(el).dropped) return true;
-        const parent = parentOrHostOf(el);
-        return parent !== null && isDropped(parent);
-      });
       const collectTextPatterns = (current: AllCandidateFilter, into: TextFilterPattern[]): void => {
         if (current.kind === 'text') into.push(current.pattern);
         else if (current.kind === 'any') for (const sub of current.filters) collectTextPatterns(sub, into);
@@ -2512,7 +2506,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         const index = include(el, parent, style);
         const node = nodes[index]!;
         markRoleRead(node, el, ariaHidden);
-        if (node.states.hidden && !isDropped(el) && isDrawnByLabel(el, style)) node.states.hidden = false;
         if (tag === 'iframe') markFrame(node, el, style);
         return index;
       };
@@ -2596,7 +2589,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     }
     interface Above {
       readonly unread: boolean;
-      readonly dropped: boolean;
       readonly ariaHidden: boolean;
     }
     const requestedByLocator = (el: Element): boolean => {
@@ -2609,9 +2601,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const tag = tagOf(el).toLowerCase();
       const unread = above.unread || SKIP_TAGS.indexOf(tag) !== -1;
       const style = styleOf(el);
-      const slotPath = slotPathOf(el);
-      const dropped = above.dropped || slotPath.dropped || hidesSubtree(el, style);
-      const ariaHidden = above.ariaHidden || slotPath.ariaHidden || (getAttr(el, 'aria-hidden') ?? '').toLowerCase() === 'true';
+      const ariaHidden = above.ariaHidden || slotPathOf(el).ariaHidden || (getAttr(el, 'aria-hidden') ?? '').toLowerCase() === 'true';
       let index = parent;
       if (!unread || requestedByLocator(el)) {
         if (nodes.length >= maxNodes) {
@@ -2621,13 +2611,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         index = include(el, parent, style);
         const node = nodes[index]!;
         markRoleRead(node, el, ariaHidden);
-        if (node.states.hidden && !dropped && isDrawnByLabel(el, style)) node.states.hidden = false;
         if (tag === 'iframe') {
           markFrame(node, el, style);
           return;
         }
       }
-      const inner: Above = { unread: unread || (OPAQUE_TAGS.indexOf(tag) !== -1 && tag !== 'svg' && tag !== 'math'), dropped, ariaHidden };
+      const inner: Above = { unread: unread || (OPAQUE_TAGS.indexOf(tag) !== -1 && tag !== 'svg' && tag !== 'math'), ariaHidden };
       for (const child of childrenOf(el)) walkAll(child, index, inner);
       const shadow = shadowRootOf(el);
       if (shadow !== null) {
@@ -2636,7 +2625,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     };
     const rootStyle = styleOf(element);
     const rootIndex = include(element, -1, rootStyle);
-    const root: Above = { unread: false, dropped: hidesSubtree(element, rootStyle), ariaHidden: (getAttr(element, 'aria-hidden') ?? '').toLowerCase() === 'true' };
+    const root: Above = { unread: false, ariaHidden: (getAttr(element, 'aria-hidden') ?? '').toLowerCase() === 'true' };
     markRoleRead(nodes[rootIndex]!, element, root.ariaHidden);
     for (const child of childrenOf(element)) walkAll(child, rootIndex, root);
     return observation() as SemanticResult<Mode, Registry>;
