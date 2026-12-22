@@ -179,6 +179,7 @@ describe('Chromium CDP selector and role-query parity', () => {
       <input type="text" placeholder="Hello" data-testid="ph-text">
       <input type="date" placeholder="Hello" data-testid="ph-date">
       <input type="color" placeholder="Hello" data-testid="ph-color">
+      <div role="textbox" contenteditable placeholder="Hello" data-testid="ph-editor"></div>
       <strong title="Label" data-testid="prohibited-strong">Word</strong>
       <p aria-label="Label" data-testid="prohibited-p">Para</p>
       <time aria-label="Label" data-testid="prohibited-time">noon</time>
@@ -200,6 +201,8 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=button[name="Alpha Beta"]', ['empty-block']);
     await expectSameAsPlaywright('role=button[name="AlphaBeta"]', []);
     await expectSameAsPlaywright('role=textbox[name="Hello"]', ['ph-text']);
+    expect(await pwPage.getByRole('textbox', { name: 'Hello', exact: true }).evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))).toEqual(['ph-text']);
+    expect((await handle.locate(byRole('textbox', 'Hello'), op)).map((node) => node.testId)).toEqual(['ph-text']);
     await expectSameAsPlaywright('role=strong[name="Label"]', []);
     await expectSameAsPlaywright('role=paragraph[name="Label"]', []);
     await expectSameAsPlaywright('role=time[name="Label"]', []);

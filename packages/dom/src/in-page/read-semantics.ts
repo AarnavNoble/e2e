@@ -1475,7 +1475,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (title !== null && title.trim() !== '') return title.trim();
     if (el instanceof HTMLInputElement && el.type === 'image') return 'Submit';
     if (isPlaceholderNamed(el, role)) {
-      const placeholder = getAttr(el, 'placeholder');
+      const placeholder = accnameOnly && !isNativeTextControl(el) ? null : getAttr(el, 'placeholder');
       if (placeholder !== null && placeholder.trim() !== '') return placeholder.trim();
       const ariaPlaceholder = getAttr(el, 'aria-placeholder');
       if (!accnameOnly && ariaPlaceholder !== null && ariaPlaceholder.trim() !== '') return ariaPlaceholder.trim();
@@ -1485,6 +1485,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   };
 
   const accessibleName = memoized((el: Element): string | null => nameAs(el, implicitRole(el)));
+
+  const isNativeTextControl = (el: Element): boolean => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 
   const isPlaceholderNamed = (el: Element, role: string | null): boolean => {
     if (el instanceof HTMLTextAreaElement) return true;
@@ -2348,7 +2350,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const needsRoleName = (el: Element, role: string): boolean => {
       if (prohibitsName(role)) return true;
       if (isPlaceholderNamed(el, role)) {
-        if (hasAttribute.call(el, 'aria-placeholder') || (isEditingHost(el) && editorPlaceholderOf(el) !== null)) return true;
+        if (hasAttribute.call(el, 'aria-placeholder') || (!isNativeTextControl(el) && hasAttribute.call(el, 'placeholder'))) return true;
+        if (isEditingHost(el) && editorPlaceholderOf(el) !== null) return true;
       }
       if (associatedLabels(el).some(needsAccname)) return true;
       const caption = namingChildOf(el);
