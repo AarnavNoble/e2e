@@ -85,6 +85,10 @@ export function whole(point: ViewportPoint): ViewportPoint {
   return { x: Math.round(point.x), y: Math.round(point.y) };
 }
 
+export function hundredths(point: ViewportPoint): ViewportPoint {
+  return { x: Math.trunc(point.x * 100) / 100, y: Math.trunc(point.y * 100) / 100 };
+}
+
 interface PlacedPoint {
   readonly point: ViewportPoint;
   readonly hit: boolean;
@@ -157,7 +161,7 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | { 
       checked = aimed;
     }
     if (target.frameId === target.page.mainFrame) {
-      return { point: whole(checked.point), local: checked.point, ownBox: checked.ownBox };
+      return { point: hundredths(checked.point), local: checked.point, ownBox: checked.ownBox };
     }
     const scrollUncoveredFrame = async (): Promise<string> => {
       if (!scroll) return 'the frame it is in is hidden, or something covers the frame there';
@@ -178,7 +182,7 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | { 
     }
     if (!first.hit) return scrollUncoveredFrame();
     if (typeof enabled === 'object') {
-      return { point: whole(first.point), local, ownBox };
+      return { point: hundredths(first.point), local, ownBox };
     }
     const framesToTick = [...first.ancestorFrameIds, target.frameId];
     const ticked = await beforeDeadline(target, waitFrames(target.page, framesToTick));
@@ -199,7 +203,7 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | { 
       if (frameMoved(second, third)) return 'the frame it is in is still moving';
       settled = third;
     }
-    return { point: whole(settled.point), local, ownBox };
+    return { point: hundredths(settled.point), local, ownBox };
   };
   await pollCondition({
     deadline: target.deadline,
@@ -234,7 +238,7 @@ async function aimAtQuads(target: NodeTarget, view: { readonly width: number; re
   for (const quad of await target.page.contentQuads(target.frameId, target.registryId)) {
     const shown = clipToView(quad, view);
     if (polygonArea(shown) <= 0.99) continue;
-    const point = whole({ x: shown.reduce((sum, { x }) => sum + x, 0) / shown.length, y: shown.reduce((sum, { y }) => sum + y, 0) / shown.length });
+    const point = hundredths({ x: shown.reduce((sum, { x }) => sum + x, 0) / shown.length, y: shown.reduce((sum, { y }) => sum + y, 0) / shown.length });
     if (!(await op(target, 'hitTest', point.x, point.y)).ok) return undefined;
     return { point, ownBox: await op(target, 'box') };
   }
@@ -284,7 +288,7 @@ export async function missedUnderPointer(target: NodeTarget, found: ActionableTa
     return pressable.ok ? undefined : `the element moved, was covered, or stopped taking the action as the pointer reached it: ${pressable.reason}`;
   }
   const placed = await toPage(target.page, target.frameId, found.local);
-  const now = whole(placed.point);
+  const now = hundredths(placed.point);
   if (!placed.hit || now.x !== found.point.x || now.y !== found.point.y) return 'the frame the element is in moved or was covered as the pointer reached it';
   const localX = found.local.x + (found.point.x - placed.point.x);
   const localY = found.local.y + (found.point.y - placed.point.y);

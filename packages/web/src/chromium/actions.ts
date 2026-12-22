@@ -29,7 +29,7 @@ import {
   type ViewportPoint,
   withTimeout,
 } from '@e2e-dev/core/engine';
-import { actionableTarget, beforeDeadline, confirmUnderPointer, ENDED, missedUnderPointer, op, requireEditableFocus, RETRY_ALIGNS, toPage, waitFrames, waitReady, whole, type ActionableTarget, type Box, type NodeTarget } from './actionability.ts';
+import { actionableTarget, beforeDeadline, confirmUnderPointer, ENDED, hundredths, missedUnderPointer, op, requireEditableFocus, RETRY_ALIGNS, toPage, waitFrames, waitReady, whole, type ActionableTarget, type Box, type NodeTarget } from './actionability.ts';
 import type { Session } from './cdp/connection.ts';
 import type { MouseButton } from './cdp/input.ts';
 import { classifyCdpActionError, classifyCdpInputError, isDisconnectedError, isPreMutationDetached, isStaleProtocolError, lostFocus, notActionable, stale } from './errors.ts';
@@ -1023,7 +1023,7 @@ async function hover(step: Step): Promise<void> {
 
 async function frameMoved(step: Step, target: ActionableTarget): Promise<boolean> {
   if (step.frameId === step.page.mainFrame) return false;
-  const now = whole((await toPage(step.page, step.frameId, target.local)).point);
+  const now = hundredths((await toPage(step.page, step.frameId, target.local)).point);
   return now.x !== target.point.x || now.y !== target.point.y;
 }
 
