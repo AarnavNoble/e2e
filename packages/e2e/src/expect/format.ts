@@ -60,9 +60,11 @@ function formatWithin(value: unknown, open: Set<Error>): string {
   if (types.isRegExp(value)) return String(value);
   if (isError(value)) return describeError(value, open);
   try {
+    if (types.isMap(value) || types.isSet(value)) return inspectValue(value, open);
     const json = JSON.stringify(value, (_key, nested: unknown) => {
       if (typeof nested === 'bigint') return `${nested}n`;
       if (vitestExpect().isAsymmetric(nested)) return describeMatcher(nested);
+      if (types.isMap(nested) || types.isSet(nested)) return inspectValue(nested, open);
       return isError(nested) ? describeError(nested, open) : nested;
     });
     if (json !== undefined) return json;
@@ -79,23 +81,23 @@ function inspectsAs(text: () => string): object {
   return { [inspect.custom]: text };
 }
 
-function forInspect(value: unknown, seen: Map<object, unknown>): unknown {
+function forInspect(value: unknown, seen: Map<object, unknown>, open: Set<Error>): unknown {
   if (typeof value !== 'object' || value === null) return value;
   if (vitestExpect().isAsymmetric(value)) return inspectsAs(() => describeMatcher(value));
-  if (isError(value)) return inspectsAs(() => format(value));
+  if (isError(value)) return inspectsAs(() => describeError(value, open));
   const known = seen.get(value);
   if (known !== undefined) return known;
   const prototype = Reflect.getPrototypeOf(value);
   if (types.isMap(value)) {
     const copy = Object.setPrototypeOf(new Map<unknown, unknown>(), prototype) as Map<unknown, unknown>;
     seen.set(value, copy);
-    Map.prototype.forEach.call(value, (nested: unknown, key: unknown) => Map.prototype.set.call(copy, forInspect(key, seen), forInspect(nested, seen)));
+    Map.prototype.forEach.call(value, (nested: unknown, key: unknown) => Map.prototype.set.call(copy, forInspect(key, seen, open), forInspect(nested, seen, open)));
     return copy;
   }
   if (types.isSet(value)) {
     const copy = Object.setPrototypeOf(new Set<unknown>(), prototype) as Set<unknown>;
     seen.set(value, copy);
-    Set.prototype.forEach.call(value, (nested: unknown) => Set.prototype.add.call(copy, forInspect(nested, seen)));
+    Set.prototype.forEach.call(value, (nested: unknown) => Set.prototype.add.call(copy, forInspect(nested, seen, open)));
     return copy;
   }
   const copyable =
@@ -107,20 +109,24 @@ function forInspect(value: unknown, seen: Map<object, unknown>): unknown {
   for (const key of Reflect.ownKeys(value)) {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (descriptor === undefined) continue;
-    Object.defineProperty(copy, key, 'value' in descriptor ? { ...descriptor, value: forInspect(descriptor.value, seen) } : descriptor);
+    Object.defineProperty(copy, key, 'value' in descriptor ? { ...descriptor, value: forInspect(descriptor.value, seen, open) } : descriptor);
   }
   return copy;
 }
 
+function inspectValue(value: unknown, open: Set<Error>): string {
+  return inspect(forInspect(value, new Map(), open), {
+    depth: 8,
+    compact: true,
+    breakLength: Infinity,
+    maxArrayLength: 50,
+    maxStringLength: Infinity,
+  });
+}
+
 export function formatStrict(value: unknown): string {
   try {
-    return inspect(forInspect(value, new Map()), {
-      depth: 8,
-      compact: true,
-      breakLength: Infinity,
-      maxArrayLength: 50,
-      maxStringLength: Infinity,
-    });
+    return inspectValue(value, new Set());
   } catch {
     return format(value);
   }

@@ -46,8 +46,8 @@ describe('value matchers', () => {
   it('toEqual compares Map and Set entries, not only own keys', () => {
     e2eExpect({ a: [1, { b: 2 }] }).toEqual({ a: [1, { b: 2 }] });
     failsWith(() => e2eExpect({ a: 1 }).toEqual({ a: 2 }), /to equal/);
-    failsWith(() => e2eExpect(new Map([['k', 1]])).toEqual(new Map([['k', 2]])), /to equal/);
-    failsWith(() => e2eExpect(new Set([1])).toEqual(new Set([2])), /to equal/);
+    failsWith(() => e2eExpect(new Map([['k', 1]])).toEqual(new Map([['k', 2]])), /'k' => 1.*to equal.*'k' => 2/);
+    failsWith(() => e2eExpect(new Set([1])).toEqual(new Set([2])), /Set\(1\) \{ 1 \}.*to equal.*Set\(1\) \{ 2 \}/);
   });
 
   it('truthy, falsy, null, undefined, and defined', () => {
@@ -186,6 +186,14 @@ describe('value matchers', () => {
     failsWith(() => e2eExpect(order).not.toMatchObject({ id: 7 }), /not to match object/);
     failsWith(() => e2eExpect(7 as unknown as object).toMatchObject({}), /requires an object/);
     failsWith(() => e2eExpect({}).toMatchObject(null as unknown as object), /takes an object/);
+  });
+
+  it('toMatchObject prints differing Map and Set entries', () => {
+    failsWith(() => e2eExpect(new Map([['sku', 1]])).toMatchObject(new Map([['sku', 2]])), /'sku' => 1.*to match object.*'sku' => 2/);
+    failsWith(
+      () => e2eExpect({ tags: new Set(['paid']) }).toMatchObject({ tags: new Set(['shipped']) }),
+      /Set\(1\) \{ 'paid' \}.*to match object.*Set\(1\) \{ 'shipped' \}/,
+    );
   });
 
   it('toMatchObject compares a RegExp by source and flags, and a URL by its href', () => {

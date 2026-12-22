@@ -69,6 +69,18 @@ function declined(): never {
 }
 
 describe('unordered collection equality', () => {
+  it('compares collection subclasses by entries except in strict equality', () => {
+    class Tags extends Set<string> {}
+    class Inventory extends Map<string, number> {}
+    for (const [actual, expected] of [
+      [new Tags(['paid']), new Set(['paid'])],
+      [new Inventory([['sku', 1]]), new Map([['sku', 1]])],
+    ] as const) {
+      e2eExpect(actual).toEqual(expected);
+      e2eExpect({ collection: actual }).not.toStrictEqual({ collection: expected });
+    }
+  });
+
   it('requires distinct matches for structurally equal Set entries and Map keys', () => {
     const a = { sku: 'A' };
     const copy = { ...a };
