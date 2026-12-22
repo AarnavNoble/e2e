@@ -210,6 +210,7 @@ describe('names from content and precedence', () => {
       <table>
         <tr data-testid="labelled-checkbox"><td><input type="checkbox" id="done"></td><td>Audit</td></tr>
         <tr data-testid="file"><td>Report</td><td><input type="file"></td></tr>
+        <tr data-testid="image-submit"><td>Statement</td><td><input type="image" src="${PIXEL}" width="20" height="20"></td></tr>
         <tr data-testid="labelled-switch"><td><x-toggle id="push" role="switch"></x-toggle></td></tr>
         <tr data-testid="labelled-button"><td><button id="go">Go</button></td><td>Deploy</td></tr>
       </table>
@@ -247,6 +248,7 @@ describe('names from content and precedence', () => {
       ['own-label', 'textbox', 'Inside'],
       ['labelled-checkbox', 'row', 'Done Audit'],
       ['file', 'row', 'Report Choose File'],
+      ['image-submit', 'row', 'Statement Submit'],
       ['labelled-switch', 'row', 'Notifications'],
       ['labelled-button', 'row', 'Launch Deploy'],
     ];

@@ -1154,6 +1154,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (NATIVE_CONTROL_TAGS.indexOf(tagOf(el)) === -1) return null;
     if (el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
     const title = (el.getAttribute('title') ?? '').trim();
+    if (title === '' && el instanceof HTMLInputElement && el.type === 'image') return 'Submit';
     if (title !== '' || !isPlaceholderNamed(el, null)) return title;
     return (el.getAttribute('placeholder') ?? '').trim();
   };
