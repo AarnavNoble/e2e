@@ -96,7 +96,7 @@ function pageArgumentDecoder(): (wire: unknown) => unknown {
 }
 
 type EvaluationReport =
-  | { ok: true; value?: JsonValue }
+  | { ok: true; value?: unknown }
   | { ok: false; message: string }
   | { ok: false; invalid: string };
 
@@ -120,6 +120,28 @@ export function pageValueEncoder(): (root: unknown) => string | undefined {
     return `${out}"`;
   };
   const ancestors: object[] = [];
+  let seen: Map<object, number> | undefined;
+  const unshared = (): Record<number, object> => ({ __proto__: null }) as Record<number, object>;
+  let started = unshared();
+  let written = 0;
+  const writtenAt = (value: object): number | undefined => {
+    try {
+      const at = seen?.get(value);
+      return typeof at === 'number' && started[at] === value ? at : undefined;
+    } catch {
+      seen = undefined;
+      return undefined;
+    }
+  };
+  const start = (value: object): void => {
+    started[written] = value;
+    try {
+      seen?.set(value, written);
+    } catch {
+      seen = undefined;
+    }
+    written += 1;
+  };
   const encode = (value: unknown): string => {
     if (value === null) return 'null';
     switch (typeof value) {
@@ -141,21 +163,35 @@ export function pageValueEncoder(): (root: unknown) => string | undefined {
     for (let i = 0; i < ancestors.length; i++) {
       if (ancestors[i] === value) return invalid('contains a cycle');
     }
+    const at = writtenAt(value);
+    if (at !== undefined) return `[2,${at}]`;
+    start(value);
     ancestors[ancestors.length] = value;
     let text = '';
     if (array) {
       for (let i = 0; i < value.length; i++) text += `${i === 0 ? '' : ','}${encode(value[i])}`;
-      text = `[${text}]`;
+      text = `[0,[${text}]]`;
     } else {
       const record = value as Record<string, unknown>;
       const names = keys(record);
-      for (let i = 0; i < names.length; i++) text += `${i === 0 ? '' : ','}${quote(names[i]!)}:${encode(record[names[i]!])}`;
-      text = `{${text}}`;
+      for (let i = 0; i < names.length; i++) text += `${i === 0 ? '' : ','}${quote(names[i]!)},${encode(record[names[i]!])}`;
+      text = `[1,[${text}]]`;
     }
     ancestors.length -= 1;
     return text;
   };
-  return (root) => (root === undefined ? undefined : encode(root));
+  return (root) => {
+    if (root === undefined) return undefined;
+    ancestors.length = 0;
+    started = unshared();
+    written = 0;
+    try {
+      seen = new Map();
+    } catch {
+      seen = undefined;
+    }
+    return encode(root);
+  };
 }
 
 export function compileEvaluation(source: string, hasArgument: boolean): (arg: unknown) => Promise<string> {
@@ -193,15 +229,83 @@ export function compileEvaluation(source: string, hasArgument: boolean): (arg: u
   }
 }
 
+function unreadable(cause?: unknown): TestError {
+  return new TestError('EVALUATE_FAILED', 'page evaluation returned an unreadable result', cause === undefined ? undefined : { cause });
+}
+
+interface DecodeFrame {
+  readonly id: number;
+  readonly body: readonly unknown[];
+  readonly list: JsonValue[] | undefined;
+  readonly record: Record<string, JsonValue>;
+  next: number;
+  values: number;
+}
+
+const MAX_RESULT_VALUES = 2 ** 28;
+
+function decodeValue(wire: unknown): JsonValue {
+  const built: JsonValue[] = [];
+  const complete: boolean[] = [];
+  const values: number[] = [];
+  const open: DecodeFrame[] = [];
+  const count = (frame: DecodeFrame | undefined, more: number): void => {
+    if (frame === undefined) return;
+    frame.values += more;
+    if (frame.values > MAX_RESULT_VALUES) {
+      throw new TestError('INVALID_ARGUMENT', `evaluate result holds more than ${String(MAX_RESULT_VALUES)} values, counting a shared object at each place it appears`);
+    }
+  };
+  const decode = (node: unknown): JsonValue => {
+    const parent = open.at(-1);
+    if (!Array.isArray(node)) {
+      count(parent, 1);
+      return node as JsonValue;
+    }
+    const [kind, body] = node as [unknown, unknown];
+    if (kind === 2) {
+      if (typeof body !== 'number' || complete[body] !== true) throw unreadable();
+      count(parent, values[body]!);
+      return built[body]!;
+    }
+    if (!Array.isArray(body) || (kind !== 0 && kind !== 1)) throw unreadable();
+    const id = built.length;
+    const list: JsonValue[] | undefined = kind === 0 ? [] : undefined;
+    const record: Record<string, JsonValue> = {};
+    built[id] = list ?? record;
+    open.push({ id, body, list, record, next: 0, values: 1 });
+    return built[id];
+  };
+  const root = decode(wire);
+  for (let frame = open.at(-1); frame !== undefined; frame = open.at(-1)) {
+    const at = frame.next;
+    if (at >= frame.body.length) {
+      complete[frame.id] = true;
+      values[frame.id] = frame.values;
+      open.pop();
+      count(open.at(-1), frame.values);
+      continue;
+    }
+    if (frame.list !== undefined) {
+      frame.next = at + 1;
+      frame.list.push(decode(frame.body[at]));
+    } else {
+      frame.next = at + 2;
+      Object.defineProperty(frame.record, String(frame.body[at]), { value: decode(frame.body[at + 1]), writable: true, enumerable: true, configurable: true });
+    }
+  }
+  return root;
+}
+
 export function decodeEvaluation(text: string): JsonValue | undefined {
   let report: EvaluationReport;
   try {
     // oxlint-disable-next-line e2e/no-unchecked-json -- the text is what compileEvaluation's own boundary wrote
     report = JSON.parse(text) as EvaluationReport;
   } catch (cause) {
-    throw new TestError('EVALUATE_FAILED', 'page evaluation returned an unreadable result', { cause });
+    throw unreadable(cause);
   }
-  if (report.ok) return report.value;
+  if (report.ok) return 'value' in report ? decodeValue(report.value) : undefined;
   if ('invalid' in report) throw new TestError('INVALID_ARGUMENT', `evaluate result ${report.invalid}`);
   throw new TestError('EVALUATE_FAILED', report.message);
 }

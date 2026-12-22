@@ -132,8 +132,9 @@ describe('screen.evaluate error boundaries', () => {
     await expect(browser.shown.evaluate('() => document.body')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(browser.shown.evaluate('() => document.querySelector("div").getBoundingClientRect().toJSON()'))
       .resolves.toMatchObject({ width: expect.any(Number) });
-    await expect(browser.shown.evaluate('() => { const item = { sku: "a" }; return [item, item]; }'))
-      .resolves.toEqual([{ sku: 'a' }, { sku: 'a' }]);
+    const [first, second] = await browser.shown.evaluate('() => { const item = { sku: "a" }; return [item, item]; }') as JsonValue[];
+    expect(first).toEqual({ sku: 'a' });
+    expect(second).toBe(first);
     await expect(browser.shown.evaluate('() => "quote \\" line\\n\\u2028 \\ud83d\\ude00 lone \\ud800"'))
       .resolves.toBe('quote " line\n\u2028 \ud83d\ude00 lone \ud800');
   });
@@ -152,6 +153,13 @@ describe('screen.evaluate error boundaries', () => {
     await expect(browser.shown.evaluate('() => typeof window.Map')).resolves.toBe('number');
     await expect(opened.handle.locate(selectorNode('div'), call({ timeoutMs: 5_000 })))
       .rejects.toMatchObject({ code: 'EVALUATE_FAILED', category: 'test' });
+  });
+
+  it('returns each object the page returned once the page replaced Map with one that lacks methods or lies', async () => {
+    await page.setContent('<script>window.Map = class {};</script>');
+    await expect(browser.shown.evaluate('() => { const item = { sku: "a" }; return [item, item]; }')).resolves.toEqual([{ sku: 'a' }, { sku: 'a' }]);
+    await page.setContent('<script>window.Map = class { set(key, id) { this.last = id; } get() { return this.last >= 1 ? 1 : undefined; } };</script>');
+    await expect(browser.shown.evaluate('() => [{ sku: "a" }, { sku: "b" }]')).resolves.toEqual([{ sku: 'a' }, { sku: 'b' }]);
   });
 
   it('runs keepNames output after the code deleted Object', async () => {
