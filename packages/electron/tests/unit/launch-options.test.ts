@@ -1,9 +1,10 @@
 import type { Screen } from '@e2e-dev/core/engine';
 import { describe, expect, it, vi } from 'vitest';
-import type { AppProcess, LaunchExtra, LaunchSetup } from '../../src/app-process.ts';
+import type { AppProcess, LaunchSetup } from '../../src/app-process.ts';
 import { electronExtension } from '../../src/electron.ts';
 import { createKeyboard } from '../../src/input-members.ts';
 import { createScreenMembers } from '../../src/screen-members.ts';
+import type { LaunchExtra } from '../../src/options.ts';
 import type { ElectronSurface } from '../../src/surface.ts';
 import { testSurface } from './helpers/surface.ts';
 import { testSteps } from './helpers/steps.ts';

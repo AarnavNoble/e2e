@@ -21,7 +21,7 @@ import type {
   VideoSegment,
 } from '@e2e-dev/core/engine';
 import { performAtPoint, performOnNode, pressKey, swipeWindow, typeText, type ActionContext } from './actions.ts';
-import { AppProcess, DISCARD_CLOSE_MS, RESTART_CLOSE_MS, type AppDownload, type AppEvents, type LaunchExtra } from './app-process.ts';
+import { AppProcess, DISCARD_CLOSE_MS, RESTART_CLOSE_MS, type AppDownload, type AppEvents } from './app-process.ts';
 import { answerWithin, Budget, withBudget } from './budget.ts';
 import { screenshotBytes, withPixels } from './capture.ts';
 import { desktopDriver, driverCall, requireAccessibility, type DesktopDriver } from './desktop-driver.ts';
@@ -35,7 +35,7 @@ import { outsideApp } from './file-bound.ts';
 import { menuItems, pressMenuPath } from './menu.ts';
 import { nativeCombo } from './native-keys.ts';
 import { locateIn, readWindow, snapshotOf, type ReadContext, type WindowRead } from './locate.ts';
-import { checkLaunchOptions, type ElectronAppOptions, type ResolvedElectronOptions } from './options.ts';
+import { checkLaunchOptions, type ElectronAppOptions, type LaunchExtra, type ResolvedElectronOptions } from './options.ts';
 import { retryWhileCommitting } from './page.ts';
 import { Recorder } from './video.ts';
 import { closedScreen, ROOT_ID, Windows, type AppWindow } from './windows.ts';

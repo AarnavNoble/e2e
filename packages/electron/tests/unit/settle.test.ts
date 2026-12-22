@@ -4,7 +4,7 @@ import { EngineError, type EngineCall } from '@e2e-dev/core/engine';
 import { describe, expect, it, vi } from 'vitest';
 import type { Budget } from '../../src/budget.ts';
 import type { DialogRouter } from '../../src/dialogs.ts';
-import { electronHandle } from '../../src/engine.ts';
+import { electronHandle } from '../../src/session-handle.ts';
 import type { ElectronSurface } from '../../src/surface.ts';
 import { call, testSurface } from './helpers/surface.ts';
 

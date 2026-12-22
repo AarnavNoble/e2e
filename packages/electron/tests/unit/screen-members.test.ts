@@ -1,6 +1,6 @@
 import { FIRST_SCREEN, type Screen } from '@e2e-dev/core/engine';
 import { describe, expect, it } from 'vitest';
-import { electronHandle } from '../../src/engine.ts';
+import { electronHandle } from '../../src/session-handle.ts';
 import { createScreenMembers } from '../../src/screen-members.ts';
 import type { ElectronSurface } from '../../src/surface.ts';
 import { testSteps } from './helpers/steps.ts';

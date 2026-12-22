@@ -1,10 +1,15 @@
 import { holdsSecret } from './fixture-arguments.ts';
-import type { LaunchExtra } from './app-process.ts';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { ConfigurationError, rejectUnknownKeys, TestError } from '@e2e-dev/core/engine';
 
 export const REFUSED_ENV: ReadonlySet<string> = new Set(['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS']);
+
+export interface LaunchExtra {
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+  readonly cwd?: string;
+}
 
 /**
  * Options of the Electron engine. Every optional value also accepts

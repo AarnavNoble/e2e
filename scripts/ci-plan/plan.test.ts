@@ -166,7 +166,7 @@ void test('runs the mobile leg, its providers, and the runner tests that read it
 });
 
 void test('runs the Electron jobs and the DOM conformance for the Electron engine and its testbed', () => {
-  assert.deepEqual(jobs(plan('packages/electron/src/page.ts')), { suites: ['web', 'packages'], packages: ['@e2e-dev/electron'], ...NOTHING, electron: true });
+  assert.deepEqual(jobs(plan('packages/electron/src/page.ts')), { suites: ['web', 'packages'], packages: ['@e2e-dev/electron'], ...NOTHING, install: true, electron: true });
   assert.deepEqual(jobs(plan('apps/electron-testbed/tests/window.e2e.ts')), { suites: [], packages: [], ...NOTHING, electron: true });
 });
 
