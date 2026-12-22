@@ -144,6 +144,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     followLabel: boolean;
     emptyState: boolean;
     widgetValue: boolean;
+    contentNames: boolean;
   } =
     options.mode.kind === 'tree'
       ? {
@@ -158,6 +159,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           followLabel: false,
           emptyState: false,
           widgetValue: false,
+          contentNames: true,
         }
       : {
           attributes: null,
@@ -171,6 +173,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           followLabel: true,
           emptyState: true,
           widgetValue: true,
+          contentNames: false,
         };
 
   const memoized = <T,>(compute: (el: Element) => T): ((el: Element) => T) => {
@@ -1457,7 +1460,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
     }
-    const contentRoles = accnameOnly ? ACCNAME_CONTENT_ROLES : NAME_FROM_CONTENT_ROLES;
+    const contentRoles = accnameOnly || !projection.contentNames ? ACCNAME_CONTENT_ROLES : NAME_FROM_CONTENT_ROLES;
     const fromContent = role === null ? localOf(el) === 'summary' && isHtml(el) : ACCNAME_CONTENT_ROLES.has(role);
     if (fromContent || (role !== null && contentRoles.has(role))) {
       const text = nameTextOf(el, true, el, fromContent);
@@ -2342,7 +2345,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (isPlaceholderNamed(el, role)) {
         if (hasAttribute.call(el, 'aria-placeholder') || (isEditingHost(el) && editorPlaceholderOf(el) !== null)) return true;
       }
-      if (NAME_FROM_CONTENT_ROLES.has(role) && !ACCNAME_CONTENT_ROLES.has(role)) return true;
       if (associatedLabels(el).some(needsAccname)) return true;
       const caption = namingChildOf(el);
       if (caption !== undefined && needsAccname(caption)) return true;
