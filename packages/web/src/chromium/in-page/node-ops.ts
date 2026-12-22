@@ -990,7 +990,12 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         took = true;
       };
       host.addEventListener('focus', onFocus, { once: true });
-      if (field) target.select();
+      if (isTextArea(target)) {
+        target.selectionStart = 0;
+        target.selectionEnd = target.value.length;
+      } else if (isInput(target)) {
+        target.select();
+      }
       if (isHtmlEl(host)) host.focus();
       host.removeEventListener('focus', onFocus);
       if (took && !target.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body) return 'replaced';

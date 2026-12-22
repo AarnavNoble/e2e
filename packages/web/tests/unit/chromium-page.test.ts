@@ -2735,18 +2735,23 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('fills at the caret a synchronous focus handler places, as it selects the contents before it focuses', async () => {
+  it('fills from the selection a synchronous focus handler leaves, as it selects the contents before it focuses', async () => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
-          document.body.innerHTML = '<input id="promo" value="SAVE10">';
+          document.body.innerHTML = '<input id="promo" value="SAVE10"><textarea id="note">old</textarea>';
           document.querySelector('#promo').addEventListener('focus', (event) => event.target.setSelectionRange(6, 6));
+          const note = document.querySelector('#note');
+          note.addEventListener('focus', () => {
+            if (note.selectionStart === note.selectionEnd) note.setSelectionRange(note.value.length, note.value.length);
+          });
         })()`,
       );
       await performOnNode(own, registry, (await onlyNode(own, '#promo')).ref, { kind: 'fill', value: 'NEW', sensitive: false }, call());
-      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#promo').value`)).toBe('SAVE10NEW');
+      await performOnNode(own, registry, (await onlyNode(own, '#note')).ref, { kind: 'fill', value: 'new', sensitive: false }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `[document.querySelector('#promo').value, document.querySelector('#note').value]`)).toEqual(['SAVE10NEW', 'new']);
     } finally {
       await own.close();
     }
