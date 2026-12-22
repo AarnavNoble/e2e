@@ -8,7 +8,7 @@ import { electronBinary } from './electron-binary.ts';
 
 const OPENER = `<title>Opener</title><button onclick="window.open('popup.html')">Open</button>`;
 
-const POPUP = `<title>Popup</title>
+const POPUP = `
 <style>body { margin: 0 } button { display: block; border: 0; width: 200px; height: 60px }</style>
 <button onclick="window.close()">CloseOnClick</button>
 <button onmousedown="window.close()">CloseOnMouseDown</button>
@@ -43,6 +43,7 @@ function quit() {
   const end = Date.now() + 1000;
   while (Date.now() < end);
 }
+document.title = 'Popup';
 </script>`;
 
 const MAIN = `const { app, BrowserWindow } = require('electron');
@@ -72,12 +73,16 @@ describe('a window closed by its own input on Electron', () => {
   type Session = Context<ReturnType<typeof electron>>;
   type Popup = Awaited<ReturnType<Session['waitForScreen']>>;
 
+  async function openPopup(session: Session): Promise<Popup> {
+    await session.screen.getByRole('button', 'Open').click();
+    return await session.waitForScreen({ title: 'Popup' });
+  }
+
   async function closeWith(inputs: [string, (popup: Popup) => Promise<void>][]): Promise<void> {
     await using session = await launch(host);
     await session.app.open();
     for (const [name, input] of inputs) {
-      const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
-      await expect.poll(() => popup.getByRole('checkbox', 'ShadowCloseOnChange').count(), { message: name }).toBe(1);
+      const popup = await openPopup(session);
       await input(popup);
       await expect.poll(async () => (await session.screens()).length, { message: name }).toBe(1);
     }
@@ -121,7 +126,7 @@ describe('a window closed by its own input on Electron', () => {
       ['AcceptBehind', (popup: Popup) => popup.getByText('AcceptBehind').check()],
       ['CustomCloseOnClick', (popup: Popup) => popup.getByRole('checkbox', 'CustomCloseOnClick').check()],
     ] as const) {
-      const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
+      const popup = await openPopup(session);
       await expect(check(popup), name).rejects.toMatchObject({ code: 'ACTION_FAILED' });
       await expect.poll(async () => (await session.screens()).length, { message: name }).toBe(1);
     }
@@ -130,7 +135,7 @@ describe('a window closed by its own input on Electron', () => {
   it('checks a custom box that removes itself as its app saves it, with no error in the app', async () => {
     await using session = await launch(host);
     await session.app.open();
-    const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
+    const popup = await openPopup(session);
     await popup.getByRole('checkbox', 'SaveAndLeave').check();
     expect(await popup.getByRole('checkbox', 'SaveAndLeave').count()).toBe(0);
     expect(await session.app.errors.snapshot()).toEqual([]);
@@ -139,7 +144,7 @@ describe('a window closed by its own input on Electron', () => {
   it('checks a box whose change navigates its window, without waiting for the window to close', async () => {
     await using session = await launch(host);
     await session.app.open();
-    const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
+    const popup = await openPopup(session);
     await popup.getByRole('checkbox', 'NavigateOnChange').check({ timeout: 500 });
     await expect.poll(() => popup.getByRole('button', 'Open').count()).toBe(1);
   });
@@ -155,7 +160,7 @@ describe('a window closed by its own input on Electron', () => {
   it('fails a key press whose element closes its window as it takes focus, before the key is sent', async () => {
     await using session = await launch(host);
     await session.app.open();
-    const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
+    const popup = await openPopup(session);
     await expect(popup.getByRole('textbox', 'CloseOnFocus').press('a')).rejects.toMatchObject({ code: 'ACTION_FAILED' });
   });
 
@@ -166,7 +171,7 @@ describe('a window closed by its own input on Electron', () => {
     ] as const) {
       await using session = await launch(host);
       await session.app.open();
-      const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
+      const popup = await openPopup(session);
       await expect(input(popup), name).rejects.toMatchObject({ code: 'ACTION_FAILED' });
     }
   });
