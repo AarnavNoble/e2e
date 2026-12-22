@@ -39,8 +39,8 @@
     "e2e": ">=0.23.1 <1"
   },
   "devDependencies": {
-    "@ai-sdk/openai": "4.0.139",
-    "@ai-sdk/typesafe-ai": "3.0.55",
+    "@ai-sdk/openai": "4.0.143",
+    "@ai-sdk/typesafe-ai": "3.0.58",
     "@e2e-dev/web": "workspace:*",
     "@types/node": "26.6.12",
     "ai": "7.1.11",

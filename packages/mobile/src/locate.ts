@@ -133,7 +133,8 @@ function matchesQuery(entry: ProjectedNode, query: SemanticQuery, withoutPackage
       const wanted = query.states ?? {};
       for (const key of STATE_KEYS) {
         const expected = wanted[key];
-        if (expected !== undefined && roleState(node, key) !== expected) return false;
+        if (expected === undefined) continue;
+        if (roleState(node, key) !== expected || (key === 'checked' && node.states?.checked === undefined && entry.raw.checked === 'mixed')) return false;
       }
       if (query.level !== undefined && node.level !== query.level) return false;
       return true;

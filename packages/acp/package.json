@@ -56,7 +56,7 @@
   },
   "devDependencies": {
     "@e2e-dev/web": "workspace:*",
-    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "26.6.12",
     "e2e": "workspace:*",
     "typescript": "7.0.2",

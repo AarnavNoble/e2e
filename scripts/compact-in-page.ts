@@ -4,17 +4,16 @@ import { pathToFileURL } from 'node:url';
 import { transformSync } from '@swc-next/transformer';
 
 export function compactJavaScript(source: string, filename = 'in-page.js'): string {
-  const output = transformSync(source, {
-    filename,
-    comments: 'none',
-    parser: { lang: 'js', sourceType: 'module', comments: 'none' },
-    generator: { minify: true },
-  });
-  const errors = output.diagnostics.filter((diagnostic) => diagnostic.severity === 'error');
-  if (errors.length > 0) {
-    throw new Error(`failed to compact ${filename}:\n${errors.map((diagnostic) => diagnostic.message).join('\n')}`);
+  try {
+    return transformSync(source, {
+      filename,
+      comments: 'none',
+      parser: { lang: 'js', sourceType: 'module', comments: 'none' },
+      generator: { minify: true },
+    }).code;
+  } catch (cause) {
+    throw new Error(`failed to compact ${filename}:\n${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
-  return output.code;
 }
 
 function collectJsFiles(target: string, into: string[] = []): string[] {

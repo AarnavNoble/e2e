@@ -55,6 +55,21 @@ describe('locator expressions over a device snapshot', () => {
     expect(combos({ pressed: false })).toEqual(['Size', 'Color', 'Store']);
   });
 
+  it('matches a mixed checkbox on neither checked state', () => {
+    const nodes: RawNode[] = [
+      { ref: '@e1', index: 0, depth: 0, type: 'application', label: 'Shop', rect: { x: 0, y: 0, width: 390, height: 844 } },
+      { ref: '@e2', index: 1, parentIndex: 0, depth: 1, type: 'checkbox', label: 'All', checked: 'mixed', rect: { x: 0, y: 100, width: 390, height: 44 } },
+      { ref: '@e3', index: 2, parentIndex: 0, depth: 1, type: 'checkbox', label: 'Milk', checked: false, rect: { x: 0, y: 150, width: 390, height: 44 } },
+    ];
+    let counter = 0;
+    const { index } = projectSnapshot(nodes, { mintId: () => `n${++counter}` });
+    const boxes = (states: SemanticQuery['states']): string[] =>
+      resolveExpression(query('role', 'checkbox', { states }), index, 'ios').map((entry) => entry.node.name ?? '');
+    expect(boxes({ checked: false })).toEqual(['Milk']);
+    expect(boxes({ checked: true })).toEqual([]);
+    expect(boxes({})).toEqual(['All', 'Milk']);
+  });
+
   it('drops hidden nodes from any query kind when it says visible', () => {
     expect(names(query('text', 'Hidden'))).toEqual(['Hidden']);
     expect(names(query('text', 'Hidden', { visible: true }))).toEqual([]);
