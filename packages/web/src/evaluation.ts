@@ -106,8 +106,23 @@ type EvaluationReport =
   | { ok: false; invalid: string };
 
 export function pageValueEncoder(): (root: unknown) => string | undefined {
-  const { getPrototypeOf, keys } = ({}).constructor as ObjectConstructor;
+  const { getOwnPropertyDescriptor, getPrototypeOf, hasOwn, keys, prototype: objectPrototype } = ({}).constructor as ObjectConstructor;
   const { isArray } = ([] as unknown[]).constructor as ArrayConstructor;
+  const ownData = (prototype: object, name: string): unknown => {
+    const descriptor = getOwnPropertyDescriptor(prototype, name);
+    return descriptor && hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+  };
+  const source = ownData(getPrototypeOf(() => {}) as object, 'toString');
+  const hasFrameMethod = (prototype: object, name: string): boolean => {
+    const method = ownData(prototype, name);
+    if (typeof method !== 'function' || typeof source !== 'function') return false;
+    const functionPrototype: unknown = getPrototypeOf(method);
+    if (typeof functionPrototype !== 'function' || getPrototypeOf(functionPrototype) !== prototype) return false;
+    const frameSource = ownData(functionPrototype, 'toString');
+    if (typeof frameSource !== 'function' || getPrototypeOf(frameSource) !== functionPrototype || source.call(frameSource) !== source.call(source)) return false;
+    const local = ownData(objectPrototype, name);
+    return typeof local === 'function' && source.call(method) === source.call(local);
+  };
   // oxlint-disable-next-line typescript/unbound-method -- captured before any page code runs and called with .call on each string
   const charCodeAt = ''.charCodeAt;
   const hex = '0123456789abcdef';
@@ -164,7 +179,10 @@ export function pageValueEncoder(): (root: unknown) => string | undefined {
     }
     const array = isArray(value);
     const prototype: unknown = getPrototypeOf(value);
-    if (!array && prototype !== null && getPrototypeOf(prototype) !== null) return invalid('must be JSON-safe');
+    if (!array && prototype !== null && prototype !== objectPrototype) {
+      if (typeof prototype !== 'object' || getPrototypeOf(prototype) !== null) return invalid('must be JSON-safe');
+      if (!hasFrameMethod(prototype, 'valueOf') && !hasFrameMethod(prototype, 'hasOwnProperty') && !hasFrameMethod(prototype, 'toString')) return invalid('must be JSON-safe');
+    }
     for (let i = 0; i < ancestors.length; i++) {
       if (ancestors[i] === value) return invalid('contains a cycle');
     }

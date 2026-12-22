@@ -882,7 +882,7 @@ const title = await screen.evaluate<string>('document.title');
 
 | Throws | When |
 | --- | --- |
-| `INVALID_ARGUMENT` | `arg` or the return value is not JSON: a string, number, boolean, `null`, or an array or plain object of those. A class instance, such as a `DOMRect` or an element, is not: return `rect.toJSON()` or the fields you need. Also when the return value holds more than 268,435,456 values, counting an object the result reaches more than once at each place it appears. |
+| `INVALID_ARGUMENT` | `arg` or the return value is not JSON: a string, number, boolean, `null`, or an array or plain object of those. A plain object from an iframe or `Object.create(null)` works. For a class instance or an object with a custom prototype, copy the fields you need into a plain object, or use `rect.toJSON()` for a `DOMRect`. Also when the return value holds more than 268,435,456 values, counting an object the result reaches more than once at each place it appears. |
 | `EVALUATE_FAILED` | The evaluated code threw, or the page replaced a JavaScript built-in such as `Map` that the engine needs. The error carries the message. |
 | `ACTION_FAILED` | The evaluation timed out. |
 | `ENGINE_FAILURE` | The page closed or the context was lost. |
