@@ -222,7 +222,7 @@ export function compileEvaluation(source: string, hasArgument: boolean): (arg: u
           }
           return '{"ok":false,"message":"evaluate result cannot be read"}';
         }
-      })((${pageValueEncoder.toString()})(), (${pageArgumentDecoder.toString()})(), async () => ((result) => typeof result === 'function' ? result(${hasArgument ? 'arguments[0]' : ''}) : result)((${source}\n)));
+      })((${pageValueEncoder.toString()})(), (${pageArgumentDecoder.toString()})(), async () => ((result) => typeof result === 'function' ? result(${hasArgument ? 'arguments[0]' : 'undefined'}) : result)((${source}\n)));
     `) as (arg: unknown) => Promise<string>;
   } catch (cause) {
     throw new TestError('EVALUATE_FAILED', message(cause), { cause });

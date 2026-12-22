@@ -65,11 +65,11 @@ describe('init scripts', () => {
     const initScripts: WebOptions['initScripts'] = [
       "const step = 'source'; (window.trail ??= []).push(step);",
       { path: 'from-file.js' },
-      () => { (window.trail ??= []).push('function'); },
+      (...args: unknown[]) => { (window.trail ??= []).push(`function:${args.length}`); },
       { method() { (window.trail ??= []).push('method'); } }.method,
     ];
     await attempt({ initScripts }, async (browser, surface) => {
-      const expected = ['source', 'file', 'function', 'method'];
+      const expected = ['source', 'file', 'function:1', 'method'];
       await browser.shown.navigate('/framed');
       expect(await seenAtBoot(browser)).toEqual(expected);
       expect(await browser.shown.evaluate(() => window.frames[0]!.seenAtBoot ?? null)).toEqual(expected);

@@ -98,7 +98,7 @@ async function initScriptSource(
 ): Promise<string> {
   if (typeof script === 'string') return script;
   if (typeof script === 'function') {
-    return `(() => {\n${KEEP_NAMES_HELPER}\n(${pageFunctionSource(script)}\n)(${arg === undefined ? '' : jsonLiteral(arg)});\n})();`;
+    return `(() => {\n${KEEP_NAMES_HELPER}\n(${pageFunctionSource(script)}\n)(${arg === undefined ? 'undefined' : jsonLiteral(arg)});\n})();`;
   }
   const file = resolvePath(script.path);
   try {

@@ -76,12 +76,12 @@ describe('screen.evaluate error boundaries', () => {
     });
   });
 
-  it('preserves JSON results, explicit arguments, and zero-argument invocation', async () => {
+  it('preserves JSON results and explicit arguments, and calls a function with one argument when none is given', async () => {
     await expect(browser.shown.evaluate((value: { count: number }) => ({ count: value.count + 1 }), { count: 4 }))
       .resolves.toEqual({ count: 5 });
     await expect(browser.shown.evaluate('async () => ({ success: false, message: "ordinary data" })'))
       .resolves.toEqual({ success: false, message: 'ordinary data' });
-    await expect(browser.shown.evaluate('function () { return arguments.length; }')).resolves.toBe(0);
+    await expect(browser.shown.evaluate('function () { return [arguments.length, typeof arguments[0]]; }')).resolves.toEqual([1, 'undefined']);
     await expect(browser.shown.evaluate('function () { return arguments.length; }', null)).resolves.toBe(1);
     const store = { name: 'Mill' };
     await expect(browser.shown.evaluate((list: { stores: object[]; selected: object }) => list.stores.indexOf(list.selected), { stores: [store], selected: store }))
