@@ -1012,7 +1012,9 @@ async function hover(step: Step): Promise<void> {
       throw stale('the element left the document before the pointer reached it');
     }
     const before = target.ownBox;
-    if (before !== null && after.box !== null && sameBox(before, after.box) && !(await frameMoved(step, target))) return;
+    const now = after.box;
+    if (before !== null && now !== null && sameBox(before, now) && !(await frameMoved(step, target))) return;
+    if (after.reached && now !== null && !(await op(step, 'hitTest', now.x + now.width / 2, now.y + now.height / 2)).ok) return;
   } finally {
     const release = (): void => step.page.releaseGroup(step.frameId, group);
     if (watched === undefined) release();
