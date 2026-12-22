@@ -93,10 +93,11 @@ describe('init scripts', () => {
   it('adds a test script after the configured ones, from the next document on, for the rest of the attempt', async () => {
     await attempt({ initScripts: ["(window.trail ??= []).push('config');"] }, async (browser, surface) => {
       await browser.shown.navigate('/');
-      await browser.addInitScript((wallet) => { (window.trail ??= []).push(`wallet:${wallet.address}`); }, { address: '0xabc' });
+      let issued = 0;
+      await browser.addInitScript((wallet) => { (window.trail ??= []).push(`wallet:${wallet.address}`); }, { get address() { issued += 1; return `0xab${issued}`; } });
       expect(await seenAtBoot(browser)).toEqual(['config']);
       await browser.shown.reload();
-      expect(await seenAtBoot(browser)).toEqual(['config', 'wallet:0xabc']);
+      expect(await seenAtBoot(browser)).toEqual(['config', 'wallet:0xab1']);
 
       const arg = JSON.parse('{"__proto__":{"own":true}}') as { __proto__: { own: boolean } };
       await browser.addInitScript(() => { JSON.parse = () => ({}); });
@@ -106,7 +107,7 @@ describe('init scripts', () => {
       await browser.addInitScript({ path: 'from-file.js' });
       await surface.reset(operation());
       await browser.shown.navigate('/');
-      expect(await seenAtBoot(browser)).toEqual(['config', 'wallet:0xabc', 'own __proto__:true', 'file']);
+      expect(await seenAtBoot(browser)).toEqual(['config', 'wallet:0xab1', 'own __proto__:true', 'file']);
     });
     await attempt({}, async (browser) => {
       await browser.shown.navigate('/');

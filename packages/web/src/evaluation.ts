@@ -32,15 +32,15 @@ export function pageFunctionSource(fn: (...args: never[]) => unknown): string {
   }
 }
 
-export function encodeArgument(arg: unknown): unknown {
+export function snapshotArgument(arg: unknown, label: string): JsonValue | undefined {
   const copies = new Map<object, object>();
   const copy = (value: unknown): unknown => {
     if (typeof value !== 'object' || value === null) return value;
     const known = copies.get(value);
     if (known !== undefined) return known;
-    if (isSecret(value)) throw new ConfigurationError('POLICY_DENIED', 'evaluate argument must not contain a Secret');
+    if (isSecret(value)) throw new ConfigurationError('POLICY_DENIED', `${label} must not contain a Secret`);
     const prototype: unknown = Object.getPrototypeOf(value);
-    if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) throw new TestError('INVALID_ARGUMENT', 'evaluate argument must be JSON-safe');
+    if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) throw new TestError('INVALID_ARGUMENT', `${label} must be JSON-safe`);
     const target: unknown[] | Record<string, unknown> = Array.isArray(value) ? [] : {};
     copies.set(value, target);
     if (Array.isArray(target)) {
@@ -51,7 +51,12 @@ export function encodeArgument(arg: unknown): unknown {
     return target;
   };
   const snapshot = copy(arg);
-  validateJsonValue(snapshot, 'evaluate argument');
+  validateJsonValue(snapshot, label);
+  return snapshot as JsonValue | undefined;
+}
+
+export function encodeArgument(arg: unknown): unknown {
+  const snapshot = snapshotArgument(arg, 'evaluate argument');
   const seen = new Map<object, number>();
   const encode = (value: unknown): unknown => {
     if (Object.is(value, -0)) return [3];

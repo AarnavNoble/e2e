@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core';
 import type { JsonValue } from '@e2e-dev/core';
-import { EngineError, isTimeoutReason, TestError, validateJsonValue, type EngineCall, type EngineStepFactory } from '@e2e-dev/core/engine';
+import { EngineError, isTimeoutReason, TestError, type EngineCall, type EngineStepFactory } from '@e2e-dev/core/engine';
+import { snapshotArgument } from './evaluation.ts';
 import type { BrowserLaunchOptions, BrowserName } from './browser-connection.ts';
 import { readThroughNavigation, throughNavigation } from './navigation-reads.ts';
 import { isClassified, isNavigationRace, translatePwError } from './support.ts';
@@ -230,12 +231,12 @@ export function webMcpOf(step: EngineStepFactory, host: WebMcpHost): WebMcp {
       const answer = await host.run(operationCall, label, (tab) => tab.list(label), (cause, operationLabel) => host.translate(cause, operationLabel));
       return answer.tools;
     }),
-    callTool: step({ name: 'screen.webMcp.callTool', label: (name) => String(name as unknown) }, async (operationCall, name: string, input?: { readonly [key: string]: JsonValue } | null) => {
+    callTool: step({ name: 'screen.webMcp.callTool', label: (name) => String(name as unknown) }, async (operationCall, name: string, given?: { readonly [key: string]: JsonValue } | null) => {
       const label = 'screen.webMcp.callTool';
       if (typeof name !== 'string' || name === '') {
         throw new TestError('INVALID_ARGUMENT', `${label}: name must be a non-empty string`);
       }
-      validateJsonValue(input, `${label} input`);
+      const input = snapshotArgument(given, `${label} input`);
       if (input !== undefined && input !== null && (typeof input !== 'object' || Array.isArray(input))) {
         throw new TestError('INVALID_ARGUMENT', `${label}: input must be an object, got ${Array.isArray(input) ? 'an array' : `a ${typeof input}`}`);
       }

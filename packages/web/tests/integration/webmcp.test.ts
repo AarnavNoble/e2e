@@ -240,8 +240,10 @@ describe('screen.webMcp', () => {
       });
     });
 
-    it.skipIf(!installed)('calls a tool and resolves with its result', async () => {
+    it.skipIf(!installed)('calls a tool and resolves with its result, reading the input once', async () => {
       expect(await browser.shown.webMcp.callTool('add', { a: 2, b: 40 })).toEqual({ content: [{ type: 'text', text: '42' }] });
+      let serial = 39;
+      expect(await browser.shown.webMcp.callTool('add', { a: 2, get b() { serial += 1; return serial; } })).toEqual({ content: [{ type: 'text', text: '42' }] });
     });
 
     it.skipIf(!installed)('calls a tool with an empty object when no input is given, and the tool acts on the page', async () => {
