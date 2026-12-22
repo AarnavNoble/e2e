@@ -475,6 +475,23 @@ describe('browser route and waitForResponse decisions', () => {
     }
   });
 
+  it('reads the loading title while a route handler holds a link navigation', async () => {
+    await browser.route('/checkout', (route) => route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><title>Order checkout</title><a href="${origin}/report">Open sales report</a>`,
+    }));
+    await browser.shown.navigate('/checkout');
+    let pending: string | undefined;
+    await browser.route('**/report', async (route) => {
+      pending = await browser.shown.title();
+      await route.fulfill({ contentType: 'text/html', body: '<title>Sales report</title>' });
+    });
+    const [link] = await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'link', exact: true } } }, call({ timeoutMs: 5_000 }));
+    await surface.perform(link!.ref, { kind: 'tap' }, call({ timeoutMs: 5_000 }));
+    expect(pending).toBe(`Loading ${origin}/report`);
+    expect(await browser.shown.title()).toBe('Sales report');
+  });
+
   it('finishes an action when the page opens a dialog right after it and the handler answers later', async () => {
     let answer = (): void => undefined;
     const answered = new Promise<void>((resolve) => {

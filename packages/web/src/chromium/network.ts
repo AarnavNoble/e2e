@@ -453,7 +453,7 @@ export class CdpNetworkManager {
   private readonly responses = new Set<Listener<PageResponse>>();
   private readonly abortListeners = new Set<AbortListener>();
   private readonly aborted = new Map<string, string>();
-  private readonly heldDocuments = new Map<string, number>();
+  private readonly heldDocuments = new Map<string, { readonly count: number; readonly url: string }>();
   private readonly readBody: ReadBody;
   private readonly headers: HeadersMap | undefined;
   private routes: Route[] = [];
@@ -469,18 +469,18 @@ export class CdpNetworkManager {
     return () => void this.abortListeners.delete(listener);
   }
 
-  holdsDocument(frameId: string): boolean {
-    return this.heldDocuments.has(frameId);
+  heldDocument(frameId: string): string | undefined {
+    return this.heldDocuments.get(frameId)?.url;
   }
 
-  private holdDocument(frameId: string): () => void {
-    this.heldDocuments.set(frameId, (this.heldDocuments.get(frameId) ?? 0) + 1);
+  private holdDocument(frameId: string, url: string): () => void {
+    this.heldDocuments.set(frameId, { count: (this.heldDocuments.get(frameId)?.count ?? 0) + 1, url });
     let held = true;
     return () => {
       if (!held) return;
       held = false;
-      const count = (this.heldDocuments.get(frameId) ?? 1) - 1;
-      if (count > 0) this.heldDocuments.set(frameId, count);
+      const current = this.heldDocuments.get(frameId);
+      if (current !== undefined && current.count > 1) this.heldDocuments.set(frameId, { count: current.count - 1, url: current.url });
       else this.heldDocuments.delete(frameId);
     };
   }
@@ -919,7 +919,7 @@ export class CdpNetworkManager {
     };
     const routes = this.routes.filter((route) =>
       route.limit?.spent !== true && route.matches(request.url) && routeMethodMatches(route.pattern, request.method));
-    const release = routes.length > 0 && event.resourceType === 'Document' ? this.holdDocument(frameId) : () => undefined;
+    const release = routes.length > 0 && event.resourceType === 'Document' ? this.holdDocument(frameId, request.url) : () => undefined;
     const next = async (): Promise<void> => {
       const route = routes.shift();
       if (!route) return resume();
