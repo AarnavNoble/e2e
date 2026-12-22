@@ -173,6 +173,15 @@ describe('web({ colorScheme, reducedMotion })', () => {
     expect(() => web({ app: { url: 'https://app.example' }, connect, colorScheme: 'dark', reducedMotion: 'reduce' })).not.toThrow();
   });
 
+  it('includes colorScheme and reducedMotion in replayProfile when set', () => {
+    expect(web({ app: { url: 'https://app.example' }, colorScheme: 'dark' }).replayProfile?.(undefined)).toMatchObject({ colorScheme: 'dark' });
+    expect(web({ app: { url: 'https://app.example' }, reducedMotion: 'reduce' }).replayProfile?.(undefined)).toMatchObject({ reducedMotion: 'reduce' });
+    expect(web({ app: { url: 'https://app.example' }, colorScheme: 'no-preference', reducedMotion: 'no-preference' }).replayProfile?.(undefined)).toMatchObject({
+      colorScheme: 'no-preference',
+      reducedMotion: 'no-preference',
+    });
+  });
+
   it('rejects any other value as INVALID_CONFIG, listing the ones it takes', () => {
     const refused = (message: string) => expect.objectContaining({ code: 'INVALID_CONFIG', message });
     expect(() => web({ colorScheme: 'Dark' } as unknown as WebOptions)).toThrow(

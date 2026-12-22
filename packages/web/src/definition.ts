@@ -53,15 +53,20 @@ export function defineWebEngine(settings: WebSettings, options: WebOptions): Eng
     validateOverrides: (overrides) => { contextSettings(settings, overrides); },
     replayProfile: (overrides) => {
       const { viewport, locale, timezoneId } = contextSettings(settings, overrides);
+      const { colorScheme, reducedMotion } = settings.media;
       const defaultSize = viewport?.width === DEFAULT_VIEWPORT.width && viewport.height === DEFAULT_VIEWPORT.height;
       const defaultBrowser = settings.browserName === 'chromium' && !settings.touchscreen;
-      if (defaultBrowser && defaultSize && locale === undefined && timezoneId === undefined) return undefined;
+      const defaultMedia = colorScheme === undefined && reducedMotion === undefined;
+      const defaultProfile = defaultSize && defaultMedia && locale === undefined && timezoneId === undefined;
+      if (defaultBrowser && defaultProfile) return undefined;
       return {
         browser: settings.browserName,
         viewport,
         locale,
         timezoneId,
         ...(settings.touchscreen ? { touchscreen: true } : {}),
+        ...(colorScheme === undefined ? {} : { colorScheme }),
+        ...(reducedMotion === undefined ? {} : { reducedMotion }),
       };
     },
     provision: (provisionOptions) => prepareWeb(settings, provisionOptions),
