@@ -889,7 +889,7 @@ Arquivos de teste, diretórios ou globs relativos à raiz do projeto:
 
 | Opção | Descrição |
 | --- | --- |
-| `--reporter <ids>` | Substitui os reporters embutidos em `config.reporters`, separados por vírgula: `list`, `dot`, `line`, `json`, `junit`, `markdown`, `ctrf`. Padrão: a configuração. Um reporter embutido definido na configuração, como `junit({ outputFile })`, mantém as opções dele. Junto com `json`, os reporters `list`, `dot` e `line` imprimem no stderr. Dois de `list`, `dot` e `line` juntos são `INVALID_CONFIG`. [Outros reporters](/reference/reporters) na configuração continuam rodando. |
+| `--reporter <ids>` | Substitui os reporters embutidos em `config.reporters`, separados por vírgula ou com a flag repetida: `list`, `dot`, `line`, `json`, `junit`, `markdown`, `ctrf`. Padrão: a configuração. Um reporter embutido definido na configuração, como `junit({ outputFile })`, mantém as opções dele. Junto com `json`, os reporters `list`, `dot` e `line` imprimem no stderr. Dois de `list`, `dot` e `line` juntos, em uma flag ou em duas, são `INVALID_CONFIG`. [Outros reporters](/reference/reporters) na configuração continuam rodando. |
 | `--output <dir>` | O diretório de resultados desta execução, prevalecendo sobre a opção [`output`](/reference/config#output) da configuração: o relatório, os arquivos dos reporters, o trace de IA, `results/` e `sessions/`. Padrão: a configuração, ou `.e2e`. É resolvido a partir da raiz do projeto e precisa ser um diretório dentro dela, não a própria raiz; a raiz e os outros diretórios que a execução não pode ocupar (listados lá) são `INVALID_CONFIG`. `results/` é limpo assim que os testes começam; uma reexecução com `--last-failed` mantém o que o relatório anterior nomeia. |
 | `--cache-dir <dir>` | O diretório do cache de replay desta execução, prevalecendo sobre [`E2E_CACHE_DIR`](/reference/environment#replay-cache) e [`cache.dir`](/reference/config#cache). Padrão: `E2E_CACHE_DIR`, depois `cache.dir`, depois `.e2e/cache`. É resolvido a partir da raiz do projeto; `~` ou um `~/` no início é o diretório home. O modo do cache continua como configurado. Com um `cache.store` personalizado, é `INVALID_CONFIG`. |
 | `--timings <file>` | O [histórico de tempos](/ci#cache-the-timings-history) a atualizar quando a execução termina, no lugar de `<output>/timings.json`. Com mais de um worker, os arquivos sem tempo registrado começam primeiro, depois os demais, dos mais longos para os mais curtos. É resolvido a partir da raiz do projeto. Um arquivo ausente ou inválido conta como sem histórico, nunca como erro. |
@@ -995,23 +995,27 @@ Ela os lê do `report.json` que esta execução sobrescreve,
   primeira execução e todas as reexecuções desde então como um único documento
   report-1, com o mesmo id de execução de `report.json`. Ele mantém os testes
   que passaram na primeira execução e as tentativas de cada teste ao longo das
-  execuções, então um teste que falhou e depois passou é `flaky`. O
-  histórico descarta os testes que a coleta confirma terem sido removidos.
-  Uma execução sem `--last-failed` remove o arquivo de histórico.
+  execuções, então um teste que falhou e depois passou é `flaky`. Se um
+  filtro deixa de fora um teste que `--max-failures` pulou, o relatório
+  combinado mostra `failed` mesmo quando a reexecução esgota o orçamento de
+  passos. O histórico descarta os testes que a coleta confirma terem sido
+  removidos e os alvos removidos da configuração. Filtrar com `--target`
+  mantém o histórico dos outros alvos. Uma execução sem `--last-failed`
+  remove o arquivo de histórico.
 - Um teste é identificado por alvo e agente.
 - Sem relatório, é `NO_LAST_RUN`. Quando nada falhou na execução anterior, a
   flag não seleciona nada: `NO_TESTS`, a menos que haja `--pass-with-no-tests`.
 
 `--retries` e `--workers` fora do intervalo falham com `INVALID_CONFIG` antes
 de qualquer coisa iniciar, como falharia o valor da configuração. `--target`,
-`--tag`, `--exclude-tag` e `--agent` consideram cada nome uma só vez. Um
-valor vazio (`--tag ''`, ou `--tag "$TAGS"` com a variável não definida) é um
-erro de uso, código de saída 2, nunca uma seleção mais ampla. Um `--reporter`
-vazio é o mesmo erro de uso, nunca uma execução sem reporters. Uma flag
-numérica (`--retries`, `--workers`, `--max-failures`, um tempo limite) aceita
-só dígitos decimais: um valor vazio (`--retries "$RETRIES"` com a variável
-não definida), `0x1` ou `1e3` é o mesmo erro de uso, nunca lido como outro
-número.
+`--tag`, `--exclude-tag`, `--agent` e `--reporter` consideram cada nome uma
+só vez. Um valor vazio (`--tag ''`, ou `--tag "$TAGS"` com a variável não
+definida) é um erro de uso, código de saída 2, nunca uma seleção mais ampla.
+Um `--reporter` vazio é o mesmo erro de uso, nunca uma execução sem
+reporters. Uma flag numérica (`--retries`, `--workers`, `--max-failures`, um
+tempo limite) aceita só dígitos decimais: um valor vazio
+(`--retries "$RETRIES"` com a variável não definida), `0x1` ou `1e3` é o
+mesmo erro de uso, nunca lido como outro número.
 
 Os argumentos de arquivo e `--selection` restringem os arquivos e as linhas
 antes de o e2e verificar `.only`. A CI rejeita testes focados só dentro desse
@@ -1125,7 +1129,7 @@ linha de JSON OTLP. As chamadas ao modelo usam as
 [convenções semânticas de GenAI](https://github.com/open-telemetry/semantic-conventions-genai).
 
 Instale `@e2e-dev/otel` e `ai@^7.1.4` para usar `--ai-trace`. O runner carrega
-o gravador apenas quando você ativa o tracing de IA. Se o pacote estiver
+o registrador apenas quando você ativa o tracing de IA. Se o pacote estiver
 ausente, o comando sai com código 2 antes de os testes começarem. Execuções no
 mesmo processo excluem chamadas sem relação feitas pelo host.
 
@@ -1170,8 +1174,8 @@ O e2e oculta segredos em nomes de atributos, chaves JSON e texto. Se dois nomes
 ficarem idênticos, o e2e acrescenta ` (2)` ao segundo para que ambos os valores
 sobrevivam. Ele ignora atributos numéricos que o exportador OTLP não consegue
 codificar com segurança e substitui valores estruturados ilegíveis por
-`[content omitted]`. Se o trace não puder ser gravado, a execução relata
-`REPORT_WRITE_FAILED` e ainda grava o relatório de testes.
+`[content omitted]`. Se o trace não puder ser escrito, a execução relata
+`REPORT_WRITE_FAILED` e mesmo assim escreve o relatório de testes.
 
 Para carregar o trace em um visualizador, envie o arquivo por POST para o receptor JSON OTLP/HTTP dele.
 
@@ -1972,7 +1976,7 @@ correspondente.
 | --- | --- |
 | `--output <dir>` | Obrigatório. Um diretório novo para o `report.json`, os artefatos locais copiados, as páginas de trace e a saída dos reporters. Relativo à raiz do projeto. Com `--config`, a raiz do projeto é o diretório que contém essa configuração. |
 | `--config <path>` | A configuração a carregar para os reporters de execução concluída. Padrão: a configuração mais próxima, se houver. Com uma configuração em um subdiretório, os reporters usam como raiz dos caminhos de código-fonte e de trace a configuração padrão mais próxima nesse diretório ou acima dele. |
-| `--reporter <ids>` | Reporters de execução concluída, separados por vírgula (`json`, `junit`, `markdown` ou `ctrf`). Substitui os reporters embutidos escolhidos na configuração e mantém os reporters de terceiros configurados. `list`, `dot` e `line` imprimem a partir dos eventos ao vivo de uma execução, então a flag os recusa. Um deles citado na configuração carrega mesmo assim, e imprime só onde os outros reporters escreveram os arquivos deles. |
+| `--reporter <ids>` | Reporters de execução concluída, separados por vírgula ou com a flag repetida (`json`, `junit`, `markdown` ou `ctrf`). Substitui os reporters embutidos escolhidos na configuração e mantém os reporters de terceiros configurados. `list`, `dot` e `line` imprimem a partir dos eventos ao vivo de uma execução, então a flag os recusa. Um deles citado na configuração carrega mesmo assim, e imprime só onde os outros reporters escreveram os arquivos deles. |
 
 Os reporters precisam implementar um hook de execução concluída. O comando lê
 relatórios concluídos e não reproduz eventos ao vivo. O veredito final do

@@ -104,9 +104,11 @@ filtre por texto, por exemplo `screen.getByRole('listitem').filter({ hasText: 'I
 
 <Note>
 Uma consulta por papel nunca corresponde a um nó oculto da árvore de
-acessibilidade: um nó que não é renderizado, ou um nó sob `aria-hidden`. Nos
-outros tipos de consulta, `visible: true` mantém só os nós que são
-renderizados, a mesma verificação que `toBeVisible()` faz, então um nó
+acessibilidade: um nó que não é renderizado, ou um nó sob `aria-hidden`. Na
+web, o conteúdo inerte, como a página atrás de um `<dialog>` modal, mesmo assim
+corresponde, como no Playwright, embora `screen.tree()` o deixe de fora (veja
+[Conteúdo inerte](/reference/web#inert-content)). Nos outros tipos de
+consulta, `visible: true` mantém só os nós que são renderizados, a mesma verificação que `toBeVisible()` faz, então um nó
 `aria-hidden` que mesmo assim é pintado conta como visível. Veja
 [Duplicatas ocultas](#hidden-duplicates). Em um dispositivo ou em um app
 desktop, uma consulta por papel pula todo nó que a engine marca como oculto, o
@@ -345,6 +347,9 @@ await screen.getByTestId('memory-list', { visible: true }).getByRole('listitem')
 - Um filho que define `visibility: visible` sob um pai oculto está visível.
 - Na web, texto diretamente sob um elemento `display: contents` com
   `visibility: hidden` está oculto, enquanto o Playwright o considera visível.
+- Na web, um elemento `display: contents` em volta de um `<slot>` está visível
+  quando um elemento atribuído ao slot está, enquanto o Playwright o considera
+  oculto.
 - Na web, tudo dentro de um `<iframe>` oculto está oculto, incluindo frames de
   origem cruzada.
 - Funciona com escopos, `filter`, `first`, `last` e `nth`:
@@ -567,7 +572,8 @@ const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height
 | --- | --- |
 | `INVALID_ARGUMENT` | Uma opção desconhecida, um `clip` que não é um retângulo de tamanho positivo, ou um `clip` sem nada dentro do viewport ou da página. |
 | `UNSUPPORTED_CAPABILITY` | A engine não faz capturas de tela, `fullPage` em uma engine que não consegue capturar além do viewport, `clip` em uma engine sem `observe` ou cuja captura de tela não é PNG, ou, no Electron, uma página inteira com mais de 16.384 pixels de imagem em um dos lados (recorte a captura). |
-| `POLICY_DENIED` | No iOS e no Android, um campo seguro na tela não informa os limites (a área) a mascarar. |
+| `ACTION_FAILED` | No Chromium, a página ficou ocupada demais para ser mascarada, como durante um script longo ou um widget de terceiros que nunca responde, até o tempo limite de ação. |
+| `POLICY_DENIED` | No iOS e no Android, um campo seguro na tela não informa os limites (a área) a mascarar. No Chromium, um frame da página não pode ser mascarado, ou a página mudou enquanto a captura de tela era feita. A captura de tela inteira é retida. |
 | `ENGINE_FAILURE` | A captura falhou. |
 
 <Note>
@@ -668,15 +674,18 @@ await screen.tapAt({ x: '50%', y: '50%' });
   porcentagem do viewport de `'0%'` a `'100%'`, arredondada para uma unidade
   inteira (`'100%'` é a última). As duas formas podem ser misturadas:
   `{ x: '50%', y: 120 }`.
-- Nada é resolvido nem esperado; a página decide onde o toque cai.
+- Nada é resolvido; a página decide onde o toque cai. Em um alvo mobile, um
+  ponto dado em números, sem nenhuma leitura da tela desde a última ação,
+  primeiro espera o que resta do orçamento de `transition`
+  ([referência mobile](/reference/mobile)), dentro de `actionTimeout`.
 - Usa `config.actionTimeout`.
 - Prefira um localizador quando a árvore lista o controle, já que um ponto
   muda junto com o layout. Para um ponto dentro de um nó, `tap({ position })`
   lê a caixa do nó para você.
 
-Com a
-[emulação de tela sensível ao toque](/reference/web#touchscreen)
-ativada na engine web, envia um toque na tela.
+Com a emulação de tela sensível ao toque ativada na engine
+[web](/reference/web#touchscreen) ou
+[Electron](/reference/electron#touchscreen), envia um toque na tela.
 
 | Lança | Quando |
 | --- | --- |
@@ -704,10 +713,11 @@ await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 
 - Recebe um `ScreenPoint` de números ou porcentagens, na mesma unidade de
   [`tapAt`](#screen-tapat).
-- A página ou o dispositivo decide o que recebe o gesto. Em um navegador,
-  envia dois toques na tela com a
-  [emulação de tela sensível ao toque](/reference/web#touchscreen)
-  ativada e, caso contrário, um clique duplo com o botão principal.
+- A página ou o dispositivo decide o que recebe o gesto. Em um navegador ou
+  no Electron, envia dois toques na tela com a emulação de tela sensível ao
+  toque ativada ([web](/reference/web#touchscreen),
+  [Electron](/reference/electron#touchscreen)) e, caso contrário, um clique
+  duplo com o botão principal.
 - Em um dispositivo, envia dois toques no ponto, como `doubleTap()` faz em um
   nó. Veja
   [Limitações conhecidas de dispositivos](/mobile#known-device-limitations)
@@ -764,19 +774,20 @@ evento de roda do mouse para `distance` do contêiner e ignora `duration`.
 Mover o ponteiro pode acionar estados de hover. Dentro de um iframe,
 `distance` usa o tamanho do viewport, então chame
 [`locator.swipe()`](#swipe) no painel para rolar pelo tamanho do próprio
-painel. Com a
-[emulação de tela sensível ao toque](/reference/web#touchscreen)
-ativada, envia arrastos por toque em vez de um evento de roda, sem mover o
+painel. Com a emulação de tela sensível ao toque ativada
+([web](/reference/web#touchscreen), [Electron](/reference/electron#touchscreen)),
+envia arrastos por toque em vez de um evento de roda, sem mover o
 ponteiro, seguindo as regras de dispositivo acima (dentro de um iframe na web,
 `distance` continua usando o tamanho do viewport).
 
 Passe `{ from, to, duration? }` para deslizar entre dois pontos do viewport,
 por exemplo para revelar as ações de uma linha ou fechar uma sheet. Ele roda
 como um gesto de deslizar por toque em um dispositivo e como um arrasto de
-ponteiro nos outros casos. Com a
-[emulação de tela sensível ao toque](/reference/web#touchscreen)
-ativada, envia um gesto de deslizar por toque em um navegador, e um caminho
-curto demais para rolar falha com `ACTION_FAILED`.
+ponteiro nos outros casos. Com a emulação de tela sensível ao toque ativada
+([web](/reference/web#touchscreen), [Electron](/reference/electron#touchscreen)),
+envia um gesto de deslizar por toque distribuído ao longo de `duration`
+(300 ms por padrão), e um caminho curto demais para rolar falha com
+`ACTION_FAILED`.
 
 - `from` e `to` recebem números ou porcentagens na mesma unidade de
   [`tapAt`](#screen-tapat).
@@ -817,10 +828,10 @@ await feed.scrollUntilVisible(feed.getByText('Design review'));
   que uma lista virtualizada não role o alvo para além da tela sem que ele
   seja visto.
 - `duration` define quanto tempo cada arrasto por toque leva em um
-  dispositivo, ou em um navegador com a
-  [emulação de tela sensível ao toque](/reference/web#touchscreen)
-  ativada. Um arrasto mais lento limita a rolagem por inércia,
-  para que linhas curtas não sejam puladas.
+  dispositivo, ou em um navegador ou no Electron com a emulação de tela
+  sensível ao toque ativada ([web](/reference/web#touchscreen),
+  [Electron](/reference/electron#touchscreen)). Um arrasto mais lento limita
+  a rolagem por inércia, para que linhas curtas não sejam puladas.
 - `timeout` ignora `config.actionTimeout` e cobre a busca inteira, incluindo
   cada gesto de deslizar.
 - Em `screen`, cada etapa desliza o contêiner sob o centro da tela, ou a tela
@@ -1123,7 +1134,7 @@ Uma ação aceita só as opções que a sua assinatura nomeia.
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | A engine não lista o tipo da ação em `actions`; lançado antes de chegar à engine. |
 | `INVALID_ARGUMENT` | Uma chave de opção que a ação não aceita, incluindo `trial`, `force` ou `noWaitAfter` do Playwright, ou um valor negativo, `NaN` ou infinito em `timeout`. Lançado antes de o nó ser resolvido, então o controle nunca é tocado. |
-| `LOCATOR_NOT_FOUND` | Nenhuma correspondência antes do tempo limite. |
+| `LOCATOR_NOT_FOUND` | Nenhuma correspondência antes do tempo limite. Para um nome de papel ou um filtro `hasText` dado como string, o erro pode sugerir até três nomes acessíveis parecidos. |
 | `LOCATOR_AMBIGUOUS` | Mais de uma correspondência. |
 | `ACTION_FAILED` | A ação pode já ter sido efetivada; ela nunca é repetida. |
 
@@ -1167,11 +1178,12 @@ await row.click({ modifiers: ['Shift'] });
 await screen.getByText('Shipping address').tap({ count: 3 });
 ```
 
-Com a emulação de tela sensível ao toque ativada no Chromium via
-[`web({ touchscreen: true })`](/reference/web#touchscreen), `tap` envia
-entrada de toque e `click` envia um clique de mouse. Caso contrário, os dois
-enviam um clique de mouse em um navegador e um toque em um dispositivo. As
-opções são `TapOptions`:
+Com a emulação de tela sensível ao toque ativada via
+[`web({ touchscreen: true })`](/reference/web#touchscreen) ou
+[`electron({ touchscreen: true })`](/reference/electron#touchscreen), `tap`
+envia entrada de toque e `click` envia um clique de mouse. Caso contrário, os
+dois enviam um clique de mouse em um navegador e um toque em um dispositivo.
+As opções são `TapOptions`:
 
 - `count`: quantos toques seguidos, um inteiro seguro positivo, padrão 1. Em
   um navegador, os cliques chegam como um único clique múltiplo, então um
@@ -1213,11 +1225,12 @@ dblclick(options?: ClickOptions): Promise<void>;
 await screen.getByRole('cell', 'Q3 budget').doubleTap();
 ```
 
-Com a
-[emulação de tela sensível ao toque](/reference/web#touchscreen)
-ativada, `doubleTap` envia dois toques na tela e `dblclick` envia um clique duplo de
-mouse. Caso contrário, os dois enviam um clique duplo de mouse em um navegador
-e dois toques em um dispositivo. Aceita `timeout` e `modifiers`, com as mesmas
+Com a emulação de tela sensível ao toque ativada
+([web](/reference/web#touchscreen),
+[Electron](/reference/electron#touchscreen)), `doubleTap` envia dois toques na
+tela e `dblclick` envia um clique duplo de mouse. Caso contrário, os dois
+enviam um clique duplo de mouse em um navegador e dois toques em um
+dispositivo. Aceita `timeout` e `modifiers`, com as mesmas
 regras e os mesmos erros de [`tap`](#tap).
 
 #### `secondaryTap`
@@ -1277,6 +1290,8 @@ await expect(phone).toHaveValue('(555) 123-4567');
 
 Se o formatador precisar de mais tempo, use `clear()` seguido de
 [`pressSequentially`](#presssequentially) com um `delay` maior.
+
+Na web, chamar `fill()` ou `clear()` em um checkbox, ou digitar texto não numérico em um campo numérico, falha com `ACTION_FAILED`.
 
 <Note>
 Na web, `fill` define o valor diretamente e não dispara eventos de tecla. Um
@@ -1367,6 +1382,16 @@ ao fechar uma aba de popup no Firefox ou em controles ARIA personalizados
 `checkbox`, `switch` e `radio` em todos os navegadores, então use `click()`
 nesses casos.
 
+Em um dispositivo, dê um test id único a um controle de alternância cujo
+rótulo ou limites mudam com o estado, para que o novo estado possa ser
+confirmado, e use `tap()` em um controle de alternância que pede confirmação
+antes de mudar.
+
+| Lança | Quando |
+| --- | --- |
+| `ACTION_FAILED` | O estado de marcação do controle não mudou depois do clique ou do toque antes do tempo limite. Um controle de dispositivo que estava entre controles parecidos, ou que a leitura depois do toque não encontra, passa sem confirmação; só falha um controle encontrado ainda no estado antigo, o que inclui um controle parecido ou um controle com o mesmo test id que toma o lugar dele. |
+| `UNSUPPORTED_CAPABILITY` | Em um dispositivo, o controle de alternância correspondido não expõe estado de marcação, então o toque o alternaria às cegas. Lançado antes do toque. |
+
 #### `uncheck`
 
 ```ts
@@ -1379,7 +1404,8 @@ await screen.getByRole('checkbox', 'Remember me').uncheck();
 
 | Lança | Quando |
 | --- | --- |
-| `ACTION_FAILED` | Um radio nativo marcado, que só outro radio do mesmo grupo desmarca. |
+| `ACTION_FAILED` | Um radio marcado (na web, um nativo; em um dispositivo, qualquer radio), que só outro radio do mesmo grupo desmarca, ou um controle cujo estado de marcação não mudou depois do clique ou do toque antes do tempo limite. Um controle de dispositivo que estava entre controles parecidos, ou que a leitura depois do toque não encontra, passa sem confirmação; só falha um controle encontrado ainda no estado antigo, o que inclui um controle parecido ou um controle com o mesmo test id que toma o lugar dele. |
+| `UNSUPPORTED_CAPABILITY` | Em um dispositivo, o controle de alternância correspondido não expõe estado de marcação, então o toque o alternaria às cegas. Lançado antes do toque. |
 
 #### `selectOption`
 
@@ -1459,7 +1485,7 @@ mesmas entradas.
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | Um caminho vazio ou ausente, um caminho sob um diretório que o runner não consegue percorrer, um payload inválido, caminhos e payloads misturados, ou payloads que somam 50 MiB ou mais. |
+| `INVALID_ARGUMENT` | Um caminho vazio ou ausente, um caminho sob um diretório que o runner não consegue percorrer, um payload inválido, caminhos e payloads misturados, ou payloads que somam 50 MiB ou mais. Passar vários arquivos para um input sem `multiple` também falha com esse código. |
 | `UNSUPPORTED_CAPABILITY` | Em um dispositivo, ou para payloads em uma engine que não declara `setInputFilePayloads`. |
 | `ACTION_FAILED` | Um botão que não abre nenhum seletor de arquivos. |
 
@@ -1473,10 +1499,10 @@ dragTo(target: Locator, options?: ActionOptions): Promise<void>;
 await screen.getByText('Design review').dragTo(screen.getByRole('region', 'Done'));
 ```
 
-Com a
-[emulação de tela sensível ao toque](/reference/web#touchscreen)
-ativada, `dragTo` envia eventos de toque e não inicia o arrastar e soltar do
-HTML (`draggable="true"`).
+Com a emulação de tela sensível ao toque ativada
+([web](/reference/web#touchscreen),
+[Electron](/reference/electron#touchscreen)), `dragTo` envia eventos de toque
+e não inicia o arrastar e soltar do HTML (`draggable="true"`).
 
 | Lança | Quando |
 | --- | --- |
@@ -1509,9 +1535,10 @@ await screen.getByTestId('feed').swipe({ direction: 'down', distance: 0.25 });
 Aceita as opções direcionais de [`screen.swipe`](#screen-swipe) mais
 `timeout`, sem a forma `{ from, to }`. `distance` é uma fração do tamanho do
 elemento ao longo do eixo do gesto. Em um dispositivo, o arrasto atravessa o
-elemento. Na web, envia um evento de roda do mouse sobre o elemento, ou
-arrastos por toque através dele com a
-[emulação de tela sensível ao toque](/reference/web#touchscreen) ativada.
+elemento. Na web e no Electron, envia um evento de roda do mouse sobre o
+elemento, ou arrastos por toque através dele com a emulação de tela sensível
+ao toque ativada ([web](/reference/web#touchscreen),
+[Electron](/reference/electron#touchscreen)).
 
 #### `scrollTo`
 
@@ -1584,6 +1611,9 @@ const message = await screen.getByRole('alert').textContent();
   de fora, e um `<br>` é lido como um espaço.
 - Um nó que em si não é renderizado, como um nó com `display: none`, retorna
   o texto do DOM, como `innerText` faz.
+- O texto que um shadow root aberto renderiza é incluído, depois dos filhos
+  do próprio host, como o `toHaveText` do Playwright o lê. O texto de um root
+  fechado não é.
 
 #### `inputValue`
 
@@ -1752,7 +1782,9 @@ fração de dp, porque o Android informa pixels físicos inteiros (por exemplo,
 100,19 para uma altura de 100 dp na densidade 2,625). Compare tamanhos no
 Android com uma tolerância, como `toBeCloseTo(value, 0)`. É `null` para um nó
 que não gera caixa no layout (`display: none` nele ou em um ancestral). Um nó
-com `visibility: hidden` mantém a caixa.
+com `visibility: hidden` mantém a caixa. Na web, a caixa de uma forma SVG com
+contorno inclui o contorno, como a do Playwright, então uma `<line>`
+horizontal com `stroke-width="12"` tem 12 pixels de altura.
 
 #### `screenshot`
 
@@ -1782,7 +1814,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 | `LOCATOR_AMBIGUOUS` | Mais de uma correspondência. |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | A rolagem ou a captura falhou ou excedeu o tempo limite, como em uma correspondência na web cuja animação nunca termina. |
 | `UNSUPPORTED_CAPABILITY` | A engine não faz capturas de tela, ou produz uma que não é PNG. |
-| `POLICY_DENIED` | No iOS e no Android, um campo seguro na tela não informa os limites (a área) a mascarar. |
+| `POLICY_DENIED` | No iOS e no Android, um campo seguro na tela não informa os limites (a área) a mascarar. No Chromium, um frame da página não pode ser mascarado, ou a página mudou enquanto a captura de tela era feita. A captura de tela inteira é retida. |
 
 #### `count`
 

@@ -256,15 +256,27 @@ plano, como um app baseado em documentos, precisa de `headed: true` ou de
 ## Mantenha um estado autenticado
 
 `context.storage.get()` lê os cookies e o local storage de um contexto de
-navegador como um único `Blob`. Passe esse blob para `launch()` para começar
-com o login feito. `storage.set(blob)` substitui o armazenamento de um contexto
-aberto, e `storage.clear()` o esvazia. Uma engine sem armazenamento para ler,
-como `mobile()`, lança `UNSUPPORTED_CAPABILITY`.
+navegador, ou os dados persistidos de um app mobile, como um único `Blob`.
+Passe esse blob para `launch(engine, { app, storage })` em uma execução
+posterior para começar com o login feito. `storage.set(blob)` substitui o
+armazenamento de um contexto aberto. `storage.clear()` limpa o armazenamento
+do navegador ou redefine o app mobile. No iOS, a redefinição mantém os itens
+do keychain, então o app pode continuar com o login feito. Uma engine sem
+armazenamento para ler lança `UNSUPPORTED_CAPABILITY`.
+
+Em um navegador, você também pode reutilizar o login em um segundo contexto:
 
 ```ts
 const storage = await context.storage.get();
 await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
 ```
+
+No mobile, instale o app antes de restaurar e chame `app.open()` depois. Uma
+segunda inicialização local precisa de outro dispositivo livre. Use um
+simulador iOS dedicado, porque o snapshot inclui todo o keychain do
+simulador. No Android, ler o armazenamento interrompe o app, e as chaves do
+Keystore ficam no dispositivo. Veja
+[o suporte a armazenamento no mobile](/mobile#what-differs-from-the-web).
 
 O blob contém credenciais em texto puro: mantenha-o fora de logs e do
 controle de versão, e criptografe-o você mesmo se for salvá-lo em disco. Ele

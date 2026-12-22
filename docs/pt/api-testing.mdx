@@ -25,8 +25,10 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 ```
 
 Cada chamada aparece como um passo no relatório, como `GET /api/users`, e
-termina quando os cabeçalhos da resposta chegam. Leia o corpo uma vez, ou chame
-`response.clone()` antes de ler para obter uma segunda cópia.
+termina quando os cabeçalhos da resposta chegam. Com `integrity`, o passo e o
+tempo limite dele também cobrem a leitura e a verificação do corpo inteiro da
+resposta. Leia o corpo uma vez, ou chame `response.clone()` antes de ler para
+obter uma segunda cópia.
 
 [`toBeOK`](/reference/expect#tobeok) exige um status 2xx. Quando falha, ele
 informa o status e também a origem e o caminho da resposta.
@@ -50,11 +52,16 @@ matcher passar.
 
 ## Parâmetros de consulta, formulários e uploads
 
-`params` adiciona parâmetros de consulta à URL. `body` aceita texto, um
-formulário multipart, um formulário, um `Blob` ou bytes. Formulários definem
-o próprio tipo de conteúdo. Texto usa `text/plain;charset=UTF-8`, a menos que
-você defina um tipo de conteúdo. Um `Blob` envia o seu `type`. Bytes não têm
-tipo de conteúdo, a menos que você defina um em `headers`.
+`params` acrescenta parâmetros de consulta à URL. `body` aceita texto,
+formulários multipart ou URL-encoded, um `Blob`, bytes ou um stream. Defina
+`duplex: 'half'` ao passar um stream. Uploads em stream falham em
+redirecionamentos 301, 302, 307 e 308. Só um 303 redireciona o upload para um
+GET sem corpo.
+
+Corpos de formulário definem o próprio tipo de conteúdo. Texto usa
+`text/plain;charset=UTF-8`, a menos que você defina um tipo de conteúdo. Um
+`Blob` envia o seu `type`. Bytes não têm tipo de conteúdo, a menos que você
+defina um em `headers`.
 
 ```ts title="tests/reports-api.e2e.ts"
 import { test, expect } from 'e2e';

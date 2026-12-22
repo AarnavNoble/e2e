@@ -95,7 +95,7 @@ normalização NFC, sem nenhum caractere NUL.
 
 | Lança | Quando |
 | --- | --- |
-| `COLLECTION_ERROR` | Dois testes no mesmo arquivo têm o mesmo caminho do título: os títulos dos grupos e depois o do próprio teste. |
+| `COLLECTION_ERROR` | Dois testes no mesmo arquivo têm o mesmo caminho do título (os títulos dos grupos e depois o do próprio teste), a menos que as listas efetivas de [`platforms`](#platforms) ou [`targets`](#targets) deles sejam disjuntas. A coleta compara as listas da mesma opção sem resolver as plataformas dos alvos. |
 
 #### `test.skip`
 
@@ -111,10 +111,19 @@ test.skip('not on this tenant'); // inside a body, always
 - Para pular na coleta por opção, use a opção [`skip`](#skip).
 - No registro, retorna um `TestCase`; dentro de um corpo, `void`.
 
-Dentro de um corpo, para uma condição que você só conhece em tempo de execução:
+`test.skip`, `test.fixme`, `test.fail` e `test.slow` verificam se uma
+condição de tempo de execução é truthy.
 
-- Quando a condição é verdadeira, a chamada lança um erro, como a do
-  Playwright. Nada depois da chamada roda.
+- Com uma condição truthy, `test.skip` lança um erro para pular o teste.
+  Nada depois da chamada roda.
+- Uma condição falsy não faz nada. O TypeScript exige um `boolean`, mas o
+  JavaScript também aceita valores como `0` ou uma variável de ambiente não
+  definida.
+- Uma string sozinha ou `undefined` é sempre um motivo, então a chamada pula
+  o teste. O Playwright trata `test.skip(undefined)` e `test.skip('')` como
+  chamadas sem efeito.
+- Aguarde uma Promise ou chame uma função antes de passar o resultado como
+  condição.
 - Sem nenhuma falha antes da chamada, o teste é informado como `skipped` com
   `reason`, sem nova tentativa.
 - Os passos anteriores à chamada ficam no relatório como rodaram.
@@ -132,7 +141,9 @@ Dentro de um corpo, para uma condição que você só conhece em tempo de execu�
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | Chamado em um teste de preparação com uma condição verdadeira, ou sem condição. Um teste de preparação não pode ser pulado porque outros testes dependem das sessões dele. |
+| `INVALID_ARGUMENT` | Chamado em um teste de preparação com uma condição truthy, ou sem condição. Um teste de preparação não pode ser pulado porque outros testes dependem das sessões dele. |
+| `INVALID_ARGUMENT` | Uma condição que é uma Promise ou uma função dentro de um teste em execução, dos hooks dele ou das fixtures dele. |
+| `INVALID_ARGUMENT` | Uma condição truthy, ou nenhuma, em um hook `afterEach` ou na desmontagem de uma fixture de teste depois de um teste que não foi pulado, quando o veredito do teste já foi definido. O Playwright, em vez disso, marca como pulado um teste que passou. Depois de uma falha, o Playwright mantém a falha, mas muda mesmo assim o status esperado para pulado, então uma falha que `test.fail()` esperava se torna inesperada. Depois de um teste pulado sem erro anterior, como uma asserção suave com falha ou uma desmontagem com falha, a chamada não registra erro, e o resto desse hook ou dessa desmontagem não roda. |
 | `COLLECTION_ERROR` | A forma condicional, fora do corpo de um teste. |
 | `COLLECTION_ERROR` | A forma de registro, dentro de um grupo serial. Defina [`skip`](#skip) no `describe` serial em vez disso. |
 
@@ -177,7 +188,9 @@ test.fixme(); // inside a body, always
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | Chamado em um teste de preparação com uma condição verdadeira, ou sem condição. Um teste de preparação não pode ser pulado porque outros testes dependem das sessões dele. |
+| `INVALID_ARGUMENT` | Chamado em um teste de preparação com uma condição truthy, ou sem condição. Um teste de preparação não pode ser pulado porque outros testes dependem das sessões dele. |
+| `INVALID_ARGUMENT` | Uma condição que é uma Promise ou uma função dentro de um teste em execução, dos hooks dele ou das fixtures dele. |
+| `INVALID_ARGUMENT` | Uma condição truthy, ou nenhuma, em um hook `afterEach` ou na desmontagem de uma fixture de teste depois de um teste que não foi pulado, como em `test.skip`. |
 | `COLLECTION_ERROR` | A forma condicional, fora do corpo de um teste. Use `test.fixme(title, fn)` na coleta. |
 | `COLLECTION_ERROR` | A forma de registro, dentro de um grupo serial. Defina [`skip`](#skip) no `describe` serial em vez disso. |
 
@@ -315,6 +328,8 @@ Para marcar todos os testes de um grupo, use [`describe.fail`](#describe-fail).
 
 - O corpo continua rodando depois da chamada. Um hook `beforeEach` também
   pode marcar o teste.
+- Como em [`test.skip`](#test-skip), uma condição falsy não faz nada.
+  Uma string sozinha ou `undefined` sempre marca o teste como falha esperada.
 - Uma asserção ou ação com falha, um erro lançado ou um tempo limite esgotado
   deixam o teste como `passed`. O relatório guarda o motivo e o erro.
 - Se o teste passar, ele fica `failed` com `UNEXPECTED_PASS`. Remova a marca
@@ -327,7 +342,8 @@ Para marcar todos os testes de um grupo, use [`describe.fail`](#describe-fail).
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | Uma condição verdadeira em um teste de preparação, em um membro de grupo serial, em um hook `afterEach` ou na desmontagem de uma fixture. |
+| `INVALID_ARGUMENT` | Uma condição que é uma Promise ou uma função dentro de um teste em execução, dos hooks dele ou das fixtures dele. |
+| `INVALID_ARGUMENT` | Uma condição truthy em um teste de preparação, em um membro de grupo serial, em um hook `afterEach` ou na desmontagem de uma fixture. |
 | `COLLECTION_ERROR` | A forma condicional, fora do corpo de um teste, ou a opção `fail` dentro de um grupo serial. |
 
 #### `test.setTimeout`
@@ -381,15 +397,17 @@ test('renders the report', async ({ platform }) => {
 - Como no Playwright, ele marca uma tentativa como lenta uma única vez: uma
   segunda chamada, no corpo ou em um hook `beforeEach`, não faz nada. Um
   `test.setTimeout` posterior substitui o tempo limite mesmo assim.
-- Com uma condição falsa, não faz nada. O motivo é para quem lê e não vai
-  para o relatório.
+- Como em [`test.skip`](#test-skip), uma condição falsy não faz nada.
+  Uma string sozinha ou `undefined` sempre triplica o tempo limite na primeira
+  chamada. O relatório omite o motivo.
 - Não existe `test.slow(title, fn)`. Chame `test.slow()` no início do corpo,
   ou passe `timeout`.
 
 | Lança | Quando |
 | --- | --- |
+| `INVALID_ARGUMENT` | Uma condição que é uma Promise ou uma função dentro do corpo de um teste ou de um hook. |
 | `INVALID_ARGUMENT` | Uma chamada de um hook `afterEach` ou `afterAll` ou da desmontagem de uma fixture; ou de código que um teste ou hook deixou rodando depois de terminar. |
-| `COLLECTION_ERROR` | Uma chamada fora de um teste ou hook em execução, mesmo com uma condição falsa, ou `test.slow(title, fn)`. Use a opção `timeout` nesse caso. |
+| `COLLECTION_ERROR` | Uma chamada fora de um teste ou hook em execução, mesmo com uma condição falsy, ou `test.slow(title, fn)`. Use a opção `timeout` nesse caso. |
 
 #### `test.step`
 
@@ -417,8 +435,10 @@ test('buys a ticket', async ({ app, screen }) => {
 - Em uma fixture, chame-o antes ou depois de `use()`. Em uma fixture de teste,
   um `test.step` em volta de `use()` faz o teste falhar com `STEP_NOT_AWAITED`.
 - Um [`expect.soft`](/reference/expect#soft-assertions) com falha dentro do
-  passo não faz esse passo falhar. Um `test.skip()` ali dentro pula o teste, e o
-  passo passa.
+  passo não faz esse passo falhar. Um `test.skip()` dentro de um passo encerra
+  o passo sem fazê-lo falhar. O teste ou hook segue mesmo assim as
+  [regras de `test.skip()`](#test-skip), incluindo a recusa de um pulo na
+  desmontagem depois de um veredito diferente de pulado.
 - [`e2e run --step`](/reference/cli#e2e-run) pausa antes de cada chamada feita
   dentro do passo, não antes do próprio `test.step`.
 
@@ -870,6 +890,9 @@ interno prevalece.
 test('uses Face ID', { platforms: ['ios'] }, async ({ screen }) => {});
 ```
 
+- Testes no mesmo arquivo com `platforms` disjuntas podem ter o mesmo caminho
+  do título.
+
 #### `targets`
 
 Nomes dos [alvos](/reference/config#targets) da configuração em que o teste
@@ -1018,7 +1041,7 @@ describe('checkout', { serial: true }, () => {
 | Lança | Quando |
 | --- | --- |
 | `COLLECTION_ERROR` | Um membro define `retries`, `trace`, `video`, `session`, `sessions`, `platforms`, `targets`, `skip`, `only` ou um `serial` aninhado. |
-| `COLLECTION_ERROR` | Um `describe` dentro do grupo define `targets`. |
+| `COLLECTION_ERROR` | Um `describe` dentro do grupo define `trace`, `video`, `session`, `sessions`, `platforms`, `targets`, `skip`, `only` ou `fail`. |
 | `COLLECTION_ERROR` | Um membro é registrado por `test.skip(title, fn)`, `test.todo(title)`, `test.skipIf`, `test.runIf` ou `test.fixme(title, fn)`. |
 
 #### `parallel`

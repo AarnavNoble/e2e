@@ -777,7 +777,7 @@ export interface DeviceLease {
 do runner. A requisição traz `platform`, `runId`, `targetName`, `slot`,
 `slots`, `app` (o `app.bundleId` do alvo), o `appPath` resolvido,
 `agentDeviceVersion` (para um serviço que inicia um daemon de uma versão
-escolhida), `projectRoot`, `env`, um `signal` de interrupção e um `log` que
+escolhida), `projectRoot`, `env`, um `signal` de cancelamento e um `log` que
 chega ao reporter.
 
 - Leia tokens de `request.env`, não de `process.env`. Leia arquivos do projeto
@@ -987,10 +987,10 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | Na web | Em um dispositivo |
 | --- | --- |
 | `screen.navigate('/path')` e o verbo `navigate` do agente | Não há URL de app. `app.open()` inicia `app.bundleId` do zero, e `screen.navigate(url)` abre um deep link ou um link web nele. Com [`app.linkBase`](/reference/config#linkbase), `screen.navigate('/path')` abre o caminho como um link |
-| `test.setup` salva uma sessão, `session:` a restaura | Não disponível. Um simulador não tem snapshot de sessão portátil; faça login em cada teste ou pré-carregue dados no app |
+| `test.setup` salva uma sessão, `session:` a restaura | Simuladores iOS locais (contêiner do app, App Groups, preferências, keychain de todo o simulador) e emuladores ou dispositivos Android locais (`/data/data/<package>` via `run-as` para builds depuráveis, ou root em emuladores Google APIs), além de qualquer `DeviceProvider` que implemente `storage`. Exige um `app.bundleId` no formato DNS reverso instalado antes. O backend local embutido não suporta dispositivos iOS físicos (um `DeviceProvider` com `storage` define o próprio suporte a dispositivos); provedores hospedados sem `storage` não conseguem salvar sessões. |
 | Entrada de segredos | `type_secret` e `screen.getByLabel(...).fill(secret)` preenchem segredos declarados em campos seguros |
 | `--video` grava um screencast WebM | `--video` grava um MP4 da tela do dispositivo (`videoTouches: true` mostra os toques), ou mantém a gravação do próprio provedor de dispositivos |
-| O cache se ancora no caminho da página | O cache se ancora na localização `<bundle id> / <screen title>`, com o título lido da barra de navegação no iOS e da toolbar no Android |
+| O cache se ancora no caminho da página | O cache se ancora em `<bundle id> / <screen title>`. O iOS usa o título da barra de navegação ou, quando não há barra, o [primeiro título no topo](/reference/mobile#replay-cache-on-a-device). O Android usa o título da toolbar |
 
 ### Limitações conhecidas de dispositivos
 
@@ -1027,6 +1027,41 @@ export function cloudDevices(options: { provider: string; plugin: string; device
   transferência (o emulador do Android 16 é um deles), `context.clipboard()` e
   `context.setClipboard()` lançam `UNSUPPORTED_CAPABILITY`. Para verificar uma
   cópia, cole em um campo e leia o campo de volta.
+- Em simuladores iOS, `test.setup` / `session` faz um snapshot do banco de
+  dados do keychain do simulador junto com o contêiner do app. Use simuladores
+  de teste dedicados, não simuladores com contas pessoais.
+- A restauração de sessão no mobile roda quando uma tentativa é iniciada,
+  antes das fixtures que chamam `app.install()`. Defina `app.bundleId` como o
+  bundle id ou nome do pacote (não um nome de exibição) e instale o app no
+  dispositivo de cada worker antes (não passe `{ reinstall: true }` em uma
+  fixture depois da restauração).
+- Tanto salvar (`session.save()`) quanto restaurar (`{ session }`) limpam o
+  estado persistido do app quando a tentativa termina (em simuladores iOS
+  locais, isso também zera o keychain do simulador; em dispositivos Android
+  locais, a captura e a limpeza cobrem só `/data/data/<package>`, não o
+  armazenamento externo específico do app, `/data/user_de/0/<package>` nem
+  contas do `AccountManager` do Android, então limpe esses separadamente se o
+  app guarda credenciais neles; um `DeviceProvider` com `storage` define a
+  própria limpeza por meio de `clear`), para que credenciais de login não
+  passem para um teste posterior sem sessão naquele worker.
+- No Android, o usuário 0 precisa estar ativo. As chaves do Keystore são
+  vinculadas ao dispositivo e não podem ser exportadas: apps que usam
+  `expo-secure-store`, `EncryptedSharedPreferences` ou `react-native-keychain`
+  só descriptografam sessões restauradas no mesmo emulador. Use `workers: 1`
+  para o dispositivo principal e faça login separadamente em qualquer segundo
+  dispositivo aberto por [`launch`](/reference/context#launch). Armazenamento
+  sem criptografia (`SharedPreferences`, `AsyncStorage`, SQLite, MMKV,
+  WebView) é transferido entre emuladores. A captura no Android interrompe o
+  app (`am force-stop --user 0`) antes de arquivar `/data/data/<package>`,
+  para que os bancos SQLite e os arquivos WAL deles formem um snapshot
+  consistente em caso de crash. Isso deixa o dispositivo no launcher. Chame
+  `session.save()` no fim do `test.setup` (ou chame `app.open()` de novo antes
+  de fazer outras asserções de tela).
+- Quando `AGENT_DEVICE_DAEMON_BASE_URL` aponta um alvo sem provedor para um
+  daemon remoto do agent-device, os handles abertos omitem `storage` para que
+  o backend local não mexa em dispositivos no host errado (o que faz
+  `session.save()` e `{ session }` falharem com `UNSUPPORTED_CAPABILITY`); use
+  um `DeviceProvider` com `storage` para daemons remotos.
 - Em um iPhone Duo, `--video` grava a tela que estava ativa quando a gravação
   começou. Depois que `context.fold` move o app para a outra tela, o resto do
   vídeo fica preto.

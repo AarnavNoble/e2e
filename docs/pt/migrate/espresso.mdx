@@ -329,7 +329,10 @@ fica fora do relatório e da ocultação de segredos.
 - [Localizadores](/reference/screen) são estritos. Uma ação sobre várias
   correspondências falha com `LOCATOR_AMBIGUOUS`. Restrinja com `.filter()`,
   `.first()` ou `.nth()`.
-- Um dispositivo não tem `test.setup` nem `{ session }`. Veja
+- `test.setup` e `{ session }` funcionam em emuladores e dispositivos Android
+  locais com o usuário 0 ativo e um build depurável ou acesso root.
+  Dispositivos hospedados precisam de um `DeviceProvider` que implemente
+  `storage`. Veja
   [o que muda em relação à web](/mobile#what-differs-from-the-web).
 
 ## Próximos passos

@@ -362,11 +362,11 @@ contexto em vez disso. `app.open({ restart: true })` continua disponível.
 
 #### `headers`
 
-Cabeçalhos adicionados a toda requisição que começa na origem do app: o
-esquema, o host e a porta de `app.url`. Uma requisição que começa em outra
-porta, em um subdomínio ou em qualquer outro host não recebe nenhum, assim como
-um handshake de WebSocket, mesmo para a origem do app. Um redirecionamento
-mantém os cabeçalhos com que a requisição começou, para qualquer origem.
+Cabeçalhos adicionados a toda requisição que começa na origem do app: o esquema,
+o host e a porta de `app.url`. Uma requisição que começa em outra porta, em um
+subdomínio ou em qualquer outro host não recebe nenhum, e um handshake de
+WebSocket também não, mesmo para a origem do app. Um redirecionamento mantém os
+cabeçalhos com que a requisição começou, para qualquer origem.
 
 ```ts
 web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
@@ -699,7 +699,8 @@ filtro em um documento com mais de 50.000 elementos) falha sem nova tentativa
 como `ENGINE_FAILURE`, em vez de retornar correspondências parciais. Cadeias de
 seletores do frame principal que usam `.first()`, `.last()`, `.nth()` ou
 `.filter({ hasText / hasNotText })` são restringidas dentro da página antes de
-o limite valer. Em páginas grandes, restrinja as outras consultas a no máximo
+o limite valer, também quando o seletor roda `within` um `locator()` só de
+seletores. Em páginas grandes, restrinja as outras consultas a no máximo
 50.000 elementos candidatos.
 
 Passe `within` para rodar o seletor dentro de outro localizador, como faz o
@@ -797,8 +798,9 @@ Os erros são os mesmos na página e dentro de um frame:
 | --- | --- |
 | `INVALID_LOCATOR` | Um seletor vazio, aqui ou no `locator` do frame. |
 | `INVALID_LOCATOR` | O `locator` do frame recebe um segundo argumento. |
+| `INVALID_LOCATOR` | No Chromium, o seletor corresponde a um elemento e ele não é um iframe, como um `<div>` de placeholder que ficou com o id do iframe. Falha de imediato, até para `toHaveCount(0)`. |
 | `LOCATOR_NOT_FOUND` | Nenhum frame corresponde. |
-| `LOCATOR_AMBIGUOUS` | Vários frames correspondem. |
+| `LOCATOR_AMBIGUOUS` | Vários elementos correspondem, mesmo que só um seja um iframe. |
 
 <a id="goto" />
 
@@ -826,7 +828,8 @@ await screen.navigate('/dashboard', { waitUntil: 'load', timeout: 10_000 });
 | `POLICY_DENIED` | Uma URL cujo esquema não é `http:` nem `https:`. `about:blank` é aceito. Em um alvo cujo [`app.url` é um arquivo](/reference/config#a-file-as-the-app), uma URL `file:` fora do diretório desse arquivo, ou que indique um diretório. |
 | `APP_URL_REQUIRED` | Uma URL relativa, em um alvo que não declara `app.url`. |
 | `INVALID_ARGUMENT` | Um evento desconhecido em `waitUntil` ou uma opção diferente de `timeout` e `waitUntil`. |
-| `ACTION_FAILED` | A navegação falhou. |
+| `APP_UNREACHABLE` | O navegador não conseguiu se conectar ao servidor. |
+| `ACTION_FAILED` | A resposta é `204 No Content` ou inicia um download, ou a navegação falha por outro motivo. |
 
 <a id="url-title" />
 
@@ -977,7 +980,9 @@ await screen.mouse.up();
 ```
 
 `move(x, y)` move o ponteiro, `wheel(deltaX, deltaY)` faz rolagem, e `down`
-e `up` pressionam e soltam o botão principal.
+e `up` pressionam e soltam o botão principal. No Chromium, pressionar `Escape`
+durante um arrasto HTML cancela o arrasto, como acontece com um usuário: a
+página recebe `dragend` e nenhum `keydown`, e `up` não solta nada.
 
 #### WebMCP
 
@@ -1474,7 +1479,7 @@ expect(analytics.count).toBe(0);
   registrando durante `app.close()`, `app.open({ restart: true })`,
   `context.storage.clear()` e restauração de sessão.
 - `tracker.waitFor(predicate?, options?)` retorna a próxima requisição que
-  ainda não retornou, inclusive uma que terminou antes da chamada. Por padrão,
+  ele ainda não retornou, inclusive uma que terminou antes da chamada. Por padrão,
   espera até a resposta chegar ou a requisição falhar; passe
   `{ stage: 'request' }` para retornar assim que a página a enviar. Com um
   predicado assíncrono, os candidatos são verificados de forma concorrente e a
@@ -1487,14 +1492,14 @@ expect(analytics.count).toBe(0);
 - `requests()` mantém as primeiras 2.000 requisições correspondentes, e `count`
   continua contando além delas, então `last()` fica na 2.000ª. `clear()`
   esvazia o histórico e zera `count`, a posição de `waitFor` e o orçamento de
-  corpos. `stop()`, ou sair de um bloco `await using`, para de registrar novas
+  corpos. `stop()`, ou sair de um bloco `await using`, encerra o registro de novas
   requisições e mantém legíveis as que já foram registradas.
 - Um `waitFor` que falha lista o que o rastreador viu por método, caminho e
   status, nunca cabeçalhos, valores de query nem corpos.
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | Um padrão ou uma opção inválida; um predicado assíncrono em `trackRequests` (faz o próximo passo falhar); um `stage` de `waitFor` diferente de `'request'` ou `'settled'`. |
+| `INVALID_ARGUMENT` | Um padrão ou uma opção inválida; um predicado assíncrono em `trackRequests` (faz o próximo passo falhar); um `waitFor` com `stage` diferente de `'request'` ou `'settled'`. |
 | `APP_URL_REQUIRED` | Um padrão relativo em um alvo sem `app.url`. |
 | `ACTION_FAILED` | `tracker.waitFor()` atingiu o tempo limite, o rastreador parou ou o contexto fechou sem nenhuma requisição correspondente restante, ou mais de 2.000 requisições corresponderam sem nenhuma correspondência restante em `requests()`; não foi possível ler um corpo. Um predicado de `trackRequests` que lança erro faz o próximo passo falhar. |
 
@@ -1684,10 +1689,13 @@ await off();
 
 - Um `alert`, `confirm` ou `prompt` não tratado faz o próximo passo falhar,
   então registre o handler antes da ação que abre o diálogo.
+- Um diálogo `beforeunload` não tratado é aceito, então o navegador sai da
+  página. Use `'dismiss'` para permanecer na página.
 - O handler é `'accept'`, `'dismiss'` ou uma função que recebe o `Dialog`.
-- Um handler em forma de função precisa chamar `accept(text?)` ou
-  `dismiss()`. Se não chamar nenhum dos dois, o diálogo é dispensado, como
-  acontece com um diálogo não tratado.
+- Um handler em forma de função precisa chamar `accept(text?)` ou `dismiss()`.
+  Se não chamar nenhum dos dois, o diálogo é dispensado, como acontece com um
+  `alert`, `confirm` ou `prompt` não tratado. Um `beforeunload` que o handler
+  deixa sem resposta também é dispensado, então o navegador permanece na página.
 - Um handler que lança um erro faz o próximo passo falhar com esse erro ou,
   quando nenhum passo vem depois, faz a tentativa falhar no final. Se o
   handler lançar antes de responder, o diálogo é dispensado.
@@ -1696,7 +1704,7 @@ Os erros aparecem no próximo passo, não em `onDialog`:
 
 | Lança | Quando |
 | --- | --- |
-| `APP_NOT_OPEN` | Um handler em forma de função não respondeu de nenhum dos dois jeitos, ou nenhum handler tratou o diálogo. |
+| `APP_NOT_OPEN` | Um handler em forma de função não respondeu de nenhum dos dois jeitos, ou nenhum handler tratou um `alert`, `confirm` ou `prompt`. |
 | `ASSERTION_FAILED` | O `expect` do handler falhou. |
 | `ENGINE_FAILURE` | O handler lançou um erro não classificado. |
 
@@ -2262,7 +2270,8 @@ root, ou filtre com `has`. Um shadow root fechado declarado em HTML
 O agente não vê conteúdo inerte, então nunca mira em um controle que não
 recebe entrada:
 
-- Um elemento com o atributo `inert`, e tudo abaixo dele.
+- Um elemento com o atributo `inert`, e tudo abaixo dele, exceto um
+  `<dialog>` modal aberto dentro dele, que o navegador mantém interativo.
 - Tudo fora de um `<dialog>` modal, aberto com `showModal()` ou com um
   comando `show-modal`. Com vários abertos, só o último exibido fica.
   Quando o e2e não consegue saber qual é esse diálogo, não deixa nada de

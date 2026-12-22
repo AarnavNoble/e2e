@@ -373,7 +373,7 @@ fica fora do relatório e da ocultação de segredos.
 | Capabilities do WebDriverAgent como `usePrebuiltWDA` | Nada a definir. O agent-device faz o build do próprio runner e o assina |
 | Lógica composta de `-ios predicate string`, flags de `UiSelector` e `fromParent()` | Uma consulta `getBy*` com `filter({ has })` ou uma `RegExp` |
 | Arquivos de feature do Gherkin | Um teste por cenário. Um passo pode ser um objetivo `agent.act` |
-| Sessões salvas, `test.setup` e `{ session }` | Faça login em cada teste ou pré-carregue dados no app. Um dispositivo não tem sessão para salvar, veja [O que muda em relação à web](/mobile#what-differs-from-the-web) |
+| Sessões salvas, `test.setup` e `{ session }` | Funcionam em simuladores iOS locais, emuladores e dispositivos Android locais, e `DeviceProvider`s que implementam `storage`. Dispositivos iOS físicos e provedores sem `storage` fazem login em cada teste, veja [O que muda em relação à web](/mobile#what-differs-from-the-web) |
 | Um grid ou hub de dispositivos, outras nuvens de dispositivos | Um provedor hospedado, ou um `DeviceProvider` que você escreve |
 | `sauce:options` | Escreva um [`DeviceProvider`](/mobile#hosted-devices) |
 | Appium Inspector | `screen.debug()`, ou [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) para a sessão ao vivo de um agente de código |

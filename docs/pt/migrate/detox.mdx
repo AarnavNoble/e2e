@@ -213,7 +213,10 @@ deixado de fora de propósito.
 - [Localizadores](/reference/screen) são estritos. Uma ação sobre várias
   correspondências falha com `LOCATOR_AMBIGUOUS`. Restrinja com `.filter()`,
   `.first()` ou `.nth()`.
-- Um dispositivo não tem `test.setup` nem `{ session }`. Veja
+- `test.setup` e `{ session }` funcionam em simuladores iOS locais, emuladores
+  Android e `DeviceProvider`s que implementam `storage` (o backend local
+  embutido não suporta dispositivos iOS físicos, e provedores sem `storage` não
+  conseguem salvar sessões). Veja
   [o que muda em relação à web](/mobile#what-differs-from-the-web).
 
 ## Próximos passos

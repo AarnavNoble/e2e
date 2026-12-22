@@ -591,7 +591,7 @@ expect(status).toBe('paid');
 
 #### `toEqual`
 
-Faz uma comparação de igualdade estrutural recursiva, como a do Jest.
+Compara valores de forma recursiva.
 
 ```ts
 expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
@@ -600,7 +600,9 @@ expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 - Primitivos são comparados com `Object.is`, então `NaN` é igual a `NaN` e `0`
   não é igual a `-0`.
 - Arrays e objetos simples são comparados pelo conteúdo, `Date` pelo instante,
-  `RegExp` pelo padrão e pelas flags, `Map` e `Set` pelas entradas.
+  `RegExp` pelo padrão e pelas flags, `Map` e `Set` pelas entradas. Cada
+  entrada precisa corresponder a uma entrada distinta da outra coleção, em
+  qualquer ordem.
 - Uma propriedade cujo valor é `undefined` é tratada como ausente, e um array
   esparso é igual a um array que contém `undefined`.
 - Tipos de classe não são comparados: uma instância de classe é igual a um
@@ -858,9 +860,10 @@ expect(users.map((user) => user.name)).toContain('Ada');
 
 #### `toBeOK`
 
-Exige uma [`WebResponse`](/reference/request#webresponse) cujo status seja
-2xx, de 200 a 299. O matcher aceita o que `request`,
-`context.waitForResponse` e `route.fetch()` retornam.
+Exige um status de 200 a 299 em uma
+[`Response`](/reference/request#response) do Fetch vinda de `request` ou em uma
+[`WebResponse`](/reference/request#webresponse) vinda de
+`context.waitForResponse` ou de `route.fetch()`.
 
 ```ts
 const created = await request.post('/api/orders', { json: { sku: 'A1' } });
@@ -871,16 +874,16 @@ expect(created).toBeOK();
 - A falha informa o status, além da origem e do caminho de `response.url`,
   sem as credenciais, a query ou o fragmento dessa URL. Uma URL que não seja
   absoluta com `http` ou `https` fica de fora. O corpo nunca é lido.
-- Um número de status e outros tipos que não são `WebResponse` não compilam, e
-  `Response | undefined` sob `strictNullChecks` também não. Um valor tipado
-  como `any` compila. Em uma função auxiliar genérica, tipe o parâmetro como
+- Passe a própria resposta. Um número de status não compila, e `Response |
+  undefined` sob `strictNullChecks` também não. Um valor tipado como `any`
+  compila. Em uma função auxiliar genérica, tipe o parâmetro como
   `Response | WebResponse`.
 - Em tempo de execução, um objeto com um `status` numérico e uma `url` do tipo string
   é verificado como resposta. Um valor com um desses campos ausente ou de outro
   tipo falha como `ASSERTION_FAILED`, inclusive negado.
 - Para fazer polling de um status 2xx em um endpoint que suporta `HEAD`, use
   `await expect.poll(() => request.head('/api/jobs/7')).toBeOK()`.
-  Se você precisar de `GET` mas verificar só o status, cancele cada corpo antes
+  Se você precisa de `GET` mas só verifica o status, cancele cada corpo antes
   de retornar a resposta para que novas tentativas não deixem streams abertos.
 
   ```ts

@@ -223,8 +223,9 @@ de fazer commit.
 
 ## Confira o que foi enviado ao modelo
 
-Rode um passo `agent.act` ou `agent.assert` de novo, ao vivo, e registre o
-que o agente fez:
+Instale [`@e2e-dev/otel`](/reference/cli#output) junto com `ai@^7.1.4` e
+depois rode um passo `agent.act` ou `agent.assert` de novo, ao vivo, para
+registrar as chamadas ao modelo.
 
 <CodeGroup>
 ```bash npm
@@ -244,9 +245,10 @@ bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 chamadas ao modelo, tokens, parcela do cache de prompt e custo, quando o
 provedor informa um. Veja [Saída de depuração](/reference/cli#debug-output).
 
-`--ai-trace` escreve `.e2e/ai-trace.json` com todas as chamadas ao modelo.
-Leia esse arquivo com o unbox-ai, como mostra [Saída](/reference/cli#output),
-para ver os prompts e as chamadas de ferramenta. Um passo reproduzido não faz
+`--ai-trace` escreve cada chamada ao modelo em `.e2e/ai-trace.json` como um
+span do OpenTelemetry. Envie o arquivo para um backend do OpenTelemetry, como
+mostra [Saída](/reference/cli#output), para ver os prompts e as chamadas de
+ferramenta. Um passo reproduzido não faz
 chamada ao modelo e não deixa trace de IA, então `--no-cache` captura o fluxo
 inteiro no trace e descarta a hipótese de uma [gravação](/cache)
 desatualizada. [Como funcionam os passos do agente](/agent-steps) explica o

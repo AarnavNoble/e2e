@@ -63,6 +63,13 @@ Passe a chave de API que o seu provedor espera, como `AI_GATEWAY_API_KEY` (veja
 [Modelos](/models)). Suítes só com localizadores não precisam de nenhuma chave
 de modelo.
 
+Você pode omitir a chave se todo `agent.act` for reproduzido do
+[cache commitado](/cache#commit-the-replay-cache) e todas as verificações
+usarem localizadores. Uma gravação ausente ou desatualizada que recorre à
+execução ao vivo, `agent.assert` e `agent.waitFor` precisam de um `model`
+explícito. Sem um, a chamada falha com `MODEL_UNAVAILABLE`. Com `--no-cache`, o
+agente embutido verifica se há um modelo antes do primeiro passo.
+
 <Warning>
 Todo job com uma chave de API a expõe ao código dos seus testes, à configuração
 e às dependências. Dê segredos apenas a branches em que você confia. Rode o

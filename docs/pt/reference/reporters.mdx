@@ -227,6 +227,9 @@ reporters: ['list', 'ctrf'],
   tentativas anteriores são `retryAttempts`, e uma nova tentativa que a
   execução cortou depois dela só é contada, em `extra`. Um teste que falhou e
   depois passou tem `flaky: true`.
+- Para um teste de preparação mesclado, o CTRF usa o shard de menor número que
+  chegou ao veredito mesclado. `report.json` mantém as tentativas de todos os
+  shards.
 - Em um [grupo serial](/reference/test#serial), um teste roda de novo quando
   o grupo tenta novamente, então ele tem `retries` mesmo quando passou todas
   as vezes; uma ferramenta que lê `retries` como instabilidade o conta como

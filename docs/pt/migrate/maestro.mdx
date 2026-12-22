@@ -228,7 +228,10 @@ deixado de fora de propósito.
   `context.alert('accept')`.
 - Chamadas por [`context.unstable_raw`](/reference/mobile#unstable_raw) não
   são passos. Elas ficam fora do relatório, do trace, do cache do agente e da ocultação.
-- Um dispositivo não tem `test.setup` nem `{ session }`, veja
+- `test.setup` e `{ session }` funcionam em simuladores iOS locais, emuladores
+  e dispositivos Android locais, e `DeviceProvider`s que implementam `storage`
+  (o backend local embutido não suporta dispositivos iOS físicos, e provedores
+  sem `storage` não conseguem salvar sessões). Veja
   [o que muda em relação à web](/mobile#what-differs-from-the-web).
 
 ## Próximos passos

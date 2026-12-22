@@ -345,21 +345,38 @@ Test lines: 2, 1 failed.
 - `expect.soft` guarda as falhas para o fim da chamada, que então falha com
   elas.
 - O resultado lista as linhas que rodaram. Uma leitura mostra o valor dela ali
-  quando o código não retorna nada e não registra nada no log. Caso contrário,
-  use `return` com o valor.
+  quando o código não retorna nada e não registra nada no log. Para
+  `reader.read()` e `iterator.next()` no corpo de uma resposta, o resultado
+  mostra a contagem de chunks e de bytes do stream. Para ver valores
+  específicos, use `return` com eles.
 - As linhas que passam, exceto as leituras, entram no rascunho de
   [`test_lines`](#test_lines) na ordem em que rodaram. Uma leitura é uma
   chamada em `screen` ou em um localizador que resolve com um valor, ou
   `snapshot()` em `app.logs`, em `app.errors`, em `logs` ou `errors` de uma
-  tela, ou em um fluxo de `watch()`. Qualquer outra chamada em `app` ou em um
-  membro da engine em `context` entra no rascunho seja qual for o retorno. Uma
-  chamada que retorna sem uma promise, como `app.logs.subscribe()`, não deixa
-  linha, então adicione essa chamada ao teste você mesmo. Uma inscrição
-  que o código faz termina quando a chamada da ferramenta retorna. Um objeto
-  com que uma chamada resolve, como uma nova aba ou a resposta de uma chamada
-  de `request`, ganha uma linha `const` que o nomeia, e `json()`, `text()` e
-  `body()` dessa resposta são leituras. Um argumento que uma linha não
-  consegue escrever, como um `FormData`, bytes, um `Map` ou um iterador de
+  tela, ou em um stream de `watch()`. Qualquer outra chamada em `app` ou em um
+  membro da engine em `context` entra no rascunho seja qual for o retorno.
+  Chamadas que retornam sem uma promise, como `app.logs.subscribe()`,
+  geralmente não deixam linha. Adicione essas chamadas ao teste você mesmo.
+  Qualquer inscrição que o código cria termina quando a chamada da ferramenta
+  retorna. Um objeto com que uma chamada resolve, como uma nova aba ou uma
+  resposta de `request`, ganha uma linha `const` que o nomeia.
+- O passo da requisição termina nos cabeçalhos, a menos que você defina
+  `integrity`. O rascunho mantém chamadas como `json()` e `text()` para que o
+  teste falhe se a transferência for interrompida antes do fim. Se você ler
+  chunks com `getReader()` ou `for await`, restaure o loop onde o rascunho
+  deixa um comentário. Antes da primeira chamada em `response.body`, o
+  rascunho verifica que o corpo existe, como o TypeScript estrito exige.
+- Para ler um corpo duas vezes, chame `response.clone()` antes da leitura. O
+  rascunho dá nome ao clone ou ao par de streams de `body.tee()` para poder
+  reutilizá-los. Quando você cancela os dois ramos, diretamente ou por meio de
+  leitores, o rascunho aguarda os dois com `Promise.all`. Se outras linhas
+  rodam entre as chamadas, o rascunho inicia o primeiro cancelamento no lugar
+  e aguarda os dois na segunda chamada. Leia ou cancele os corpos não
+  terminados para liberar conexões antes de a sessão fechar. Você pode
+  repassar o corpo de uma resposta, um clone ou um ramo de `tee()` como um
+  upload com `duplex: 'half'`.
+- Um argumento que uma linha não consegue escrever, como um `FormData`,
+  bytes, um stream de upload personalizado, um `Map` ou um iterador de
   cabeçalhos de uso único, entra no rascunho como uma expressão que lança um
   erro quando o teste roda e diz o que construir. Uma linha que passa uma
   função que o servidor chama, como um handler de rota, entra no rascunho com
@@ -441,6 +458,11 @@ Test line: await screen.getByRole("button", "Sign in").tap();
   Uma linha que falharia nunca é impressa.
 - Uma ação que falhou não imprime nem registra linha. O rascunho mostra uma
   ação sem linha como um comentário `//`.
+- O `screen` de um teste continua na
+  [primeira aba](/reference/context#which-screen-a-call-goes-to). Para uma
+  ação em outra aba, o rascunho indica `context.screens()`, mesmo que essa aba
+  seja a única que sobrou. Na web, `screen.navigate()` ou `app.open()` pode
+  reabrir a primeira aba, e as ações dela voltam a ganhar linhas.
 
 | Ação | Linha |
 | --- | --- |

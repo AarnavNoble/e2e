@@ -800,9 +800,10 @@ identity: 'checkout-web', // default: the URL's origin and base path (a file: UR
 ```
 
 Uma URL `file:` não tem origem, então o padrão dela é a URL inteira. Defina
-um valor estável para reutilizar entradas entre URLs de preview ou
-caminhos de build com versão. Com uma [porta livre](#free-ports), o padrão
-deriva do `:0` declarado, não da porta que a execução escolhe.
+um valor estável para reutilizar entradas entre URLs de preview, caminhos de
+build com versão ou builds com um bundle id por branch. Com uma
+[porta livre](#free-ports), o padrão deriva do `:0` declarado, não da porta
+que a execução escolhe.
 
 <Note>
 Apps diferentes precisam ter identidades diferentes. Uma identidade
@@ -2192,14 +2193,15 @@ um segredo, e `CI` troca os padrões abaixo.
 | Configuração | Ordem |
 | --- | --- |
 | URL base | o `app.url` do alvo, obrigatório no carregamento da configuração para `web()` (`INVALID_CONFIG` se faltar); [`app.linkBase`](#linkbase) para `screen.navigate(path)` em um dispositivo sem `app.url`; um app fixado de mobile, Electron ou desktop é iniciado sem URL antes da primeira operação de tela |
-| Modelo do agente embutido | `agents.<name>.model`, depois `MODEL_UNAVAILABLE` na aquisição de `agent` |
+| Modelo do agente embutido | `agents.<name>.model`, obrigatório para chamadas ao vivo |
 | Modelo do executor personalizado | `agents.<name>.model`, ou o modelo que o executor trouxe; dois valores diferentes são `INVALID_CONFIG` |
 | Credencial do modelo | a variável do próprio pacote do provedor ou a chave passada na construção, lida pelo provedor na primeira chamada ao modelo |
 | Nome de usuário e senha da credencial | a variável `E2E_USER_*`, depois o valor da configuração |
 
-O agente embutido verifica a falta de um modelo uma vez por execução, quando a
-fixture `agent` é adquirida pela primeira vez, e encerra a execução com código
-de saída 2. Um [executor](#executor) personalizado pode implementar `act` e
+Sem um modelo, o agente embutido pode reproduzir gravações. A primeira chamada
+ao vivo encerra a execução com `MODEL_UNAVAILABLE` (código de saída 2). Com o
+cache desligado, a verificação acontece na seleção do agente. Um
+[executor](#executor) personalizado pode implementar `act` e
 `assert` sem um modelo. `waitFor` e `extract` ainda precisam de um, a menos
 que o executor [responda aos julgamentos por conta própria](/executors#what-the-executor-handles).
 

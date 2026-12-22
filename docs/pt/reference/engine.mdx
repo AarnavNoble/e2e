@@ -434,13 +434,13 @@ o harness tocou antes, ou o modelo disse que o campo já está com o foco.
 
 | Membro | Descrição |
 | --- | --- |
-| `type` | Digita `options.text` no campo com foco como uma pessoa digitaria, pelo caminho de teclado da plataforma. Onde a plataforma tem eventos de tecla, o app precisa recebê-los: definir o valor sem pressionar teclas não está em conformidade, já que `locator.pressSequentially` e o `type` do agente contam com o app reagindo como reage a um usuário. Com `replace`, limpe o campo primeiro. |
+| `type` | Digita `options.text` pelo caminho de teclado da plataforma no controle com foco (ou direto na key window quando nenhum controle informa foco, nas engines que suportam isso). Onde a plataforma tem eventos de tecla, o app precisa recebê-los: definir o valor sem pressionar teclas não está em conformidade, já que `locator.pressSequentially` e o `type` do agente contam com o app reagindo como reage a um usuário. Com `replace`, limpe primeiro o campo editável com foco. |
 | `press` | Envia uma tecla da [gramática de teclas](#keys), com os `modifiers` pressionados, para o que estiver com o foco. O harness já validou o formato da tecla. |
 | `dismiss` | Esconde um teclado virtual. Deixe-o indefinido em uma plataforma sem teclado virtual. |
 
 | Lança | Quando |
 | --- | --- |
-| `NOT_ACTIONABLE` | `type` quando nada que aceita texto está com o foco. |
+| `NOT_ACTIONABLE` | `type` quando nada que aceita as teclas está com o foco (por exemplo, nenhum campo editável na web ou, no desktop, um controle desabilitado, um item de status, um app sem janela ou `replace: true` sem um campo editável). |
 | `UNSUPPORTED_CAPABILITY` | `press` com uma tecla que a superfície não consegue entregar. |
 
 ### Ciclo de vida
@@ -1888,9 +1888,9 @@ async locate(expression) {
   de consulta mantêm esse nó, e `visible` lê `states.hidden`.
 - Com `mixed`, uma consulta `role` que pede `checked` ou `pressed` pula cada nó
   para o qual a opção responde `true`, seja qual for o valor pedido. Na web, é
-  um checkbox indeterminado ou um radio sob um papel marcável, ou `aria-checked`
-  ou `aria-pressed` definido como `mixed`, que o seletor de papel do Playwright
-  também trata como nem marcado nem desmarcado.
+  um checkbox ou radio que esteja indeterminado e sob um papel marcável, ou
+  `aria-checked` ou `aria-pressed` definido como `mixed`, que o seletor de
+  papel do Playwright também trata como nem marcado nem desmarcado.
 - Com `labels`, uma consulta `label` corresponde às strings que o callback
   retorna para um nó, em vez do `name` dele. Na web, elas vêm de cada alvo de
   `aria-labelledby`, senão de `aria-label`, senão de cada `<label>` associado,

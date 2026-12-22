@@ -382,18 +382,21 @@ await screen.keyboard.type('hello');
 
 - O `press` de um localizador precisa de um controle que receba o foco do
   teclado. Para um app sem nenhum, como a Calculadora, use
-  `screen.keyboard.press()`.
+  `screen.keyboard.press()` ou `screen.keyboard.type()`.
 - Ele torna a janela dessa tela a key window do app primeiro.
-- `type` acrescenta ao que o campo em foco contém; não limpa o campo antes.
+- `type` envia teclas ao controle em foco (inclusive áreas de texto somente
+  leitura, como a do Terminal.app) ou direto à janela quando nenhum controle
+  informa foco; não limpa nada antes. A ferramenta `type` do agente sem alvo,
+  com `replace: true`, mesmo assim exige um campo de texto editável em foco.
 - [Teclas](#keys) lista as teclas que `press` aceita e onde uma tecla chega.
 
 | Lança | Quando |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | `press`: a tecla não está na gramática de teclas, não corresponde a nenhuma tecla neste sistema operacional (`Insert` no macOS, `+` ou um caractere como `!` ou `é`), precisa do teclado real no Windows enquanto o app está em segundo plano, ou é um atalho que a engine recusa. |
-| `APP_NOT_OPEN` | `press` ou `type`: o app não está rodando, como depois de `app.close()`. Inicie o app com `app.open()`. Também um `press` cujo contexto fechou antes de a tecla chegar ao driver; nada foi enviado. |
+| `APP_NOT_OPEN` | `press` ou `type`: o app não está rodando, como depois de `app.close()`. Inicie o app com `app.open()`. Também um `press` ou `type` cujo contexto fechou antes de as teclas chegarem ao driver; nada foi enviado. |
 | `ACTION_FAILED` | `press`: o app roda mas não tem janela, ou, sem `physicalInput`, a janela ativa não é a key window do app ou (no macOS) o item de menu do atalho está desabilitado enquanto o app está em segundo plano, ou (no Windows) um diálogo mantém a janela desabilitada além do tempo limite. No macOS, também um [Copiar, Recortar ou Colar em segundo plano](#keys) sem texto selecionado, sem nada copiado ou em um campo de senha, ou uma edição em segundo plano cujo campo em foco passou para outra janela do app. Nada foi enviado. |
 | `INVALID_ARGUMENT` | `type`: `text` não é uma string. |
-| `ACTION_FAILED` | `type`: nenhum campo tem o foco do teclado, o controle em foco não aceita texto, ou o texto contém um caractere NUL. Nada foi enviado. |
+| `ACTION_FAILED` | `type`: o app roda sem janela, a janela não é a key window do app (sem `physicalInput`), o controle em foco está desabilitado ou pertence a um item de status, o texto contém um caractere NUL, ou (para o `type` sem alvo do agente com `replace: true`) nenhum campo de texto editável tem o foco do teclado. Nada foi enviado quando a recusa vem antes da primeira tecla; se o foco ou a key window mudar no meio da digitação, os caracteres anteriores podem já ter chegado ao app. |
 
 <a id="closeapp" />
 
@@ -530,8 +533,9 @@ ponteiro real. Teclas e digitação passam então a usar o teclado real.
 ### Teclas
 
 `press` e a digitação enviam teclas só para o controle em foco na key window do
-app. Sem `physicalInput`, uma janela tornada ativa com `activate()` que não é a
-key window não recebe nenhuma.
+app, ou direto para a key window quando nenhum controle informa foco. Sem
+`physicalInput`, uma janela tornada ativa com `activate()` que não é a key
+window não recebe nenhuma.
 
 - `press` suporta teclas nomeadas, letras, dígitos e
   ``, . / ; ' [ ] \ - = ` ``. `Insert` não tem tecla em um teclado de Mac,
@@ -814,6 +818,17 @@ O id de nó de uma linha vem do texto dela, então duas linhas com o mesmo
 texto e sem test id podem passar um mesmo id de uma para a outra conforme
 entram e saem de vista. Depois de uma rolagem, localize a linha de novo em vez
 de agir sobre um id lido antes da rolagem.
+
+Contêineres irmãos sem nome ou parecidos (como os blocos de uma visualização
+em ícones, painéis de rolagem irmãos e cartões com texto ou controles
+distintos) mantêm os ids de nó em leituras sem mudança, reordenações,
+inserções ou remoções de irmãos e edições de valores ou estados de campos,
+quando o texto ou a estrutura deles os diferencia. Mudar o texto que
+identifica o próprio contêiner, ou transformar pela primeira vez um item sem
+nome isolado em vários irmãos parecidos, dá a ele um novo id. Controles
+interativos idênticos sem rótulo distinto nem test id continuam recebendo ids
+novos a cada leitura, para que uma ação em um controle removido nunca atinja
+um irmão.
 
 ### Não suportado
 

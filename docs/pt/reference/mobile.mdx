@@ -343,10 +343,25 @@ aparecer ou de se mover. Aumente o valor para transições mais lentas.
 - Um controle que não se moveu recebe a ação na hora só quando a visibilidade
   do teclado não mudou. Abrir ou fechar o teclado também consome o orçamento
   restante.
+- No iOS, `focus()` e `pressSequentially()` podem aguardar o tempo de
+  transição restante enquanto o foco se estabiliza, inclusive no mesmo campo
+  de texto quando ele não se moveu.
 - Um gesto de deslizar na tela em um teste aguarda o fim do orçamento
   restante. Dentro de `screen.scrollUntilVisible()`, os gestos seguintes
   limitam essa espera a 500 ms. Os toques seguintes continuam usando
   `transition`.
+- Uma ação de um teste em um ponto da tela (`screen.tapAt`, `screen.doubleTapAt`,
+  `screen.swipe({ from, to })`) também aguarda o fim do orçamento restante
+  quando nada leu a tela desde a última ação: o teste escolheu o ponto às
+  cegas, e um ponto não tem controle para verificar se houve movimento, então
+  ações às cegas consecutivas em pontos aguardam entre si mesmo com a tela
+  parada.
+- Um ponto definido a partir de uma leitura feita depois da última ação sai na
+  hora: uma porcentagem (ela lê o viewport), `tap({ position })`,
+  `click({ position })`, e um `tap_at` ou `swipe_at` reproduzido.
+- A espera conta para o tempo limite da ação. Um tempo limite curto demais
+  para o resto do orçamento, ou para o `duration` de um gesto de deslizar
+  depois dele, falha com `ACTION_FAILED` e não envia nada.
 
 Se o controle mudar durante a espera, a ação volta a encontrá-lo dentro do
 próprio tempo limite antes de agir.
@@ -408,8 +423,9 @@ export default {
   dispositivo que reserva.
 - Sem `bundleId`, o bundle id ou pacote instalado passa a ser o app que o
   teste inicia.
-- Declare uma `identity` quando o caminho do build muda a cada execução (com
-  uma versão nele), para que as gravações sobrevivam à mudança de nome.
+- Declare uma `identity` quando o caminho do build ou o bundle id muda a cada
+  build (uma versão no caminho, um sufixo de bundle id por branch), para que
+  as gravações sobrevivam à mudança de nome.
 
 | Lança | Quando |
 | --- | --- |
@@ -546,7 +562,7 @@ próxima tentativa espera que eles terminem.
 | `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` abre um link no app fixado. `openApp` inicia o app ou o traz para o primeiro plano. Com `{ restart: true }`, inicia um processo novo. `closeApp` encerra o app e mantém o armazenamento dele. `reset` limpa o armazenamento. |
 | `artifacts` | Capturas de tela com dados ocultados em `screenshots/NNN-<label>.png`; uma captura de tela que não pode ter os dados ocultados falha em vez de ser salva. Vídeo, quando o [modo de vídeo](/reference/config#video) da tentativa grava, como `video/video.mp4`, ou a gravação do próprio provedor de dispositivos. |
 | `location` | `<bundle id> / <screen title>`, a âncora do cache de replay. O iOS usa o título da barra de navegação. Sem barra de navegação, o iOS usa o primeiro título desenhado apenas se ele começar no terço superior da tela. O Android usa o título da toolbar. |
-| `storage` | Embutido nos dispositivos locais suportados. Provedores hospedados ativam com `DeviceProvider.storage` (`get`, `set`, `clear`). |
+| `storage` | Embutido nos dispositivos locais suportados. Provedores hospedados ativam o recurso com `DeviceProvider.storage` (`get`, `set`, `clear`). |
 
 ### Armazenamento de sessão
 
@@ -557,7 +573,7 @@ antes da primeira escrita em `set` para invalidar referências de tela
 desatualizadas. A [limpeza](#storage-cleanup) também cobre chamadas de provedor
 que falharam.
 
-Snapshots locais usam um `Blob` `.tar.gz` em memória com limite de payload de
+Snapshots locais usam um Blob `.tar.gz` em memória com limite de payload de
 128 MiB, 1 MiB de espaço extra para o manifesto e overhead do tar, e limite
 comprimido de 64 MiB. Dispositivos iOS físicos, hosts iOS fora do macOS, daemons
 remotos selecionados por `AGENT_DEVICE_DAEMON_BASE_URL` e provedores sem
@@ -571,7 +587,7 @@ porque a limpeza apagaria dados em um dispositivo que você já tem aberto.
   Mantenha o app instalado até a limpeza terminar. Se você desinstalá-lo, o
   worker não consegue verificar a limpeza de App Groups e bloqueia a
   reutilização. Reinstale o mesmo build antes de tentar a limpeza novamente.
-- **Android:** O usuário 0 precisa estar ativo. A captura para o app e lê
+- **Android:** O usuário 0 precisa estar ativo. A captura interrompe o app e lê
   `/data/data/<package>` via `run-as` ou root, excluindo `cache`, `code_cache`
   e `lib`. Salve por último ou chame `app.open()` novamente. A restauração e a
   limpeza substituem todas as entradas de nível superior, exceto `lib`, sem
@@ -585,19 +601,19 @@ porque a limpeza apagaria dados em um dispositivo que você já tem aberto.
 ### Limpeza do armazenamento
 
 A engine agenda a limpeza antes de chamar `get()` ou `set()` de um provedor.
-Uma leitura que falhou ou uma escrita parcial ainda exige `clear()` antes da
+Uma leitura que falhou ou uma escrita parcial também exige `clear()` antes da
 reutilização. Se um provedor rejeita um snapshot malformado com
 `ConfigurationError('SESSION_INVALID')`, a engine preserva o código e substitui
 a mensagem do provedor.
 
-Antes de uma operação de armazenamento, o worker grava um recibo no diretório
-temporário do sistema operacional. Ele registra o trabalho pendente e quais
-apps precisam de limpeza, não o snapshot. Um worker substituto limpa esses apps
-antes de reutilizar o dispositivo. Se a limpeza falhar, o worker falha ao
-iniciar com `ENGINE_FAILURE` e tenta a limpeza novamente na próxima
-inicialização. Se o recibo estiver ilegível ou um worker anterior deixou uma
-operação pendente, esse slot não pode ser reutilizado nesta execução. Verifique
-se a operação parou e limpe o dispositivo antes de iniciar uma nova execução.
+Antes de uma operação de armazenamento, o worker escreve um recibo no diretório
+temporário do sistema operacional. Ele registra o trabalho pendente e quais apps
+precisam de limpeza, não o snapshot. Um worker substituto limpa esses apps antes
+de reutilizar o dispositivo. Se a limpeza falhar, o worker falha ao iniciar com
+`ENGINE_FAILURE` e tenta a limpeza novamente na próxima inicialização. Se o
+recibo estiver ilegível ou se um worker anterior tiver deixado uma operação
+pendente, esse slot não pode ser reutilizado nesta execução. Verifique se a
+operação parou e limpe o dispositivo antes de iniciar uma nova execução.
 
 ### App
 
@@ -1012,7 +1028,11 @@ test('offline banner', { platforms: ['android'] }, async ({ app, screen, context
 Todo método assíncrono é um passo registrado chamado `context.<method>`,
 limitado por `config.actionTimeout`. Os métodos que mudam a tela contam como
 ações para o orçamento de [`transition`](#transition); essa entrada lista
-quais são.
+quais são. Os métodos de dispositivo, exceto
+[`foregroundApp()`](#foregroundapp), podem rodar antes de `app.open()` sem
+iniciar um app; as leituras de tela continuam exigindo `app.open()` ou
+`screen.navigate()`. Depois de [`app.close()`](#close), os métodos que precisam
+de uma sessão ativa falham com `APP_NOT_OPEN` até um app abrir de novo.
 
 | Lança | Quando |
 | --- | --- |
@@ -1841,7 +1861,10 @@ gravação foi encerrada.
 O cache de replay se ancora na [`location`](#capabilities) que um dispositivo
 informa, `<bundle id> / <screen title>`. Um passo gravado em
 `com.apple.Preferences / General` só é reproduzido quando o app Settings está
-de novo em General.
+de novo em General. Quando a árvore de um simulador é lida pelo serviço de
+acessibilidade, como no [Revyl](/integrations/revyl), ela não tem barra de
+navegação, e o título da tela é o primeiro título desenhado, quando esse
+título começa no terço superior da tela.
 
 ```ts
 await screen.getByText('General').tap();
@@ -1855,6 +1878,10 @@ await agent.act('Open About and read the iOS version');
 - Troque de app entre os passos.
 - Um passo gravado depois de [`screen.navigate(url)`](#navigate) é reproduzido
   quando o link leva de novo à mesma tela.
+- Com uma [`app.identity`](/reference/config#identity), a localização nomeia o
+  app em teste por essa identidade em vez do bundle id, então uma gravação é
+  reproduzida em um build com outro bundle id, como `com.example.app.pr123`.
+  Qualquer outro app mantém o próprio bundle id.
 
 ## Relacionados
 
