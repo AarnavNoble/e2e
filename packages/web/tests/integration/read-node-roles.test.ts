@@ -802,7 +802,7 @@ describe('HTML-AAM implicit roles in Chromium role queries', () => {
 
   it('filters testId candidates by value and positions a selector within another in-page past 50000 elements, and fails broad queries with at most 50000', async () => {
     const tab = await testPage(handle);
-    await tab.setContent('<div id="root"></div>');
+    await tab.setContent('<div id="root"></div><section data-testid="sec"><div class="wrapper"><div class="inner"><button>Go</button></div></div></section>');
     await tab.evaluate(() => {
       const root = document.getElementById('root')!;
       const frag = document.createDocumentFragment();
@@ -820,6 +820,11 @@ describe('HTML-AAM implicit roles in Chromium role queries', () => {
     const within: LocatorExpression = { kind: 'custom', type: 'selector', value: 'span', scope: { kind: 'custom', type: 'selector', value: '#root' } };
     const last = await handle.locate({ kind: 'index', source: within, index: 'last' }, op);
     expect(last.map((node) => node.testId)).toEqual(['r50000']);
+    const light: LocatorExpression = { kind: 'custom', type: 'selector', value: 'css:light=[data-testid="r1234"]', scope: { kind: 'custom', type: 'selector', value: '#root' } };
+    expect((await handle.locate(light, op)).map((node) => node.testId)).toEqual(['r1234']);
+    const button: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } }, scope: { kind: 'custom', type: 'selector', value: 'div.wrapper > div.inner' } };
+    expect((await handle.locate({ kind: 'filter', source: { kind: 'custom', type: 'selector', value: 'section' }, has: button }, op)).map((node) => node.testId)).toEqual(['sec']);
+    expect(await handle.locate({ kind: 'filter', source: { kind: 'custom', type: 'selector', value: 'section' }, hasNot: button }, op)).toEqual([]);
     await expect(
       handle.locate({ kind: 'query', query: { kind: 'testId', value: { kind: 'regexp', source: '^r', flags: '' } } }, op),
     ).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('at most 50000 candidates') });

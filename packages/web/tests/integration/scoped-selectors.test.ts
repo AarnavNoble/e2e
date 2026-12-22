@@ -23,7 +23,12 @@ const PAGE = `
 <article data-testid="outer"><article data-testid="inner"><p class="direct" data-testid="early">early</p></article><p class="direct" data-testid="late">late</p></article>
 <ol id="plans" aria-label="Plans"><li data-testid="basic">Basic</li><style>li { margin: 0 }</style><li data-testid="pro">Pro</li><li data-testid="team">Team</li></ol>
 <div id="host" data-testid="host"></div>
+<section class="pair" data-testid="pair-1"><div class="wrapper"><div class="inner"><button>One</button></div></div></section>
+<section class="pair" data-testid="pair-2"><div class="wrapper"><div class="inner"><button>Two</button></div></div></section>
+<section data-testid="deck"><div><button data-testid="d1">D1</button></div></section>
+<seat-map data-testid="seats"></seat-map><button class="seat" data-testid="9a">9A</button>
 <script>
+  document.querySelector('seat-map').attachShadow({ mode: 'open' }).innerHTML = '<div id="row" data-testid="row"><button class="seat" data-testid="3a">3A</button></div>';
   const root = document.getElementById('host').attachShadow({ mode: 'closed' });
   root.innerHTML = '<ul aria-label="Shadow"><li class="x" data-testid="s1">shade</li></ul>';
 </script>
@@ -81,6 +86,7 @@ describe('a selector scoped inside a locator', () => {
     ['nested scope matches, in scope order rather than document order', 'article', ':scope > .direct', ['late', 'early']],
     ['a position, which picks from the matches of every scope match together', 'ul', 'li >> nth=0', ['a1']],
     ['children the page does not render, such as a <style>', '#plans', ':scope > *', ['basic', null, 'pro', 'team']],
+    ['a light-tree selector, from a scope inside an open shadow root', '#row', 'css:light=button', ['3a']],
   ])('matches Playwright for %s', async (_case, scope, selector, expected) => {
     expect(await playwright(page.locator(scope).locator(selector))).toEqual(expected);
     expect(await located(css(selector, css(scope)))).toEqual(expected);
@@ -118,6 +124,22 @@ describe('a selector scoped inside a locator', () => {
     const withGrouped: LocatorExpression = { kind: 'filter', source: css('section'), has: css('.v', css('[role="group"]')) };
     expect(await located(withGrouped)).toEqual(await playwright(page.locator('section').filter({ has: page.locator('[role="group"]').locator('.v') })));
     expect(await located(withGrouped)).toEqual(['grouped']);
+    const withLight: LocatorExpression = { kind: 'filter', source: css('#row'), has: css('css:light=button') };
+    expect(await located(withLight)).toEqual(await playwright(page.locator('#row').filter({ has: page.locator('css:light=button') })));
+    expect(await located(withLight)).toEqual(['row']);
+    const lightUnderFirst = css('css:light=button', { kind: 'index', source: css('#row'), index: 'first' });
+    expect(await located(lightUnderFirst)).toEqual(await playwright(page.locator('#row').first().locator('css:light=button')));
+    expect(await located(lightUnderFirst)).toEqual(['3a']);
+    expect(await located({ kind: 'filter', source: css('#row'), has: css('*css:light=button') })).toEqual(['row']);
+    const firstLightInDiv: LocatorExpression = { kind: 'filter', source: css('[data-testid="deck"], seat-map'), has: css('css:light=button >> nth=0', css('div')) };
+    expect(await located(firstLightInDiv)).toEqual(await playwright(page.locator('[data-testid="deck"], seat-map').filter({ has: page.locator('div').locator('css:light=button >> nth=0') })));
+    expect(await located(firstLightInDiv)).toEqual(['deck', 'seats']);
+    const firstInner = css('css:light=.inner >> nth=0', css('.wrapper'));
+    const pwFirstInner = page.locator('.wrapper').locator('css:light=.inner >> nth=0').getByRole('button');
+    const withButton: LocatorExpression = { kind: 'filter', source: css('section.pair'), has: { kind: 'query', query: { kind: 'role', value: exact('button') }, scope: firstInner } };
+    expect(await located(withButton)).toEqual(await playwright(page.locator('section.pair').filter({ has: pwFirstInner })));
+    expect(await located(withButton)).toEqual(['pair-1', 'pair-2']);
+    expect(await located({ kind: 'filter', source: css('section.pair'), hasNot: { kind: 'query', query: { kind: 'role', value: exact('button') }, scope: firstInner } })).toEqual([]);
   });
 
   it('follows its scope into a frame, and finds nothing under a scope a hidden frame hides', async () => {
