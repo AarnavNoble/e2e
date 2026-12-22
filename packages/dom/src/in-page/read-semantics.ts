@@ -215,6 +215,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return value === null ? null : value.toLowerCase() === 'true';
   };
 
+  const ARIA_EXPANDED_ROLES = ['application', 'button', 'checkbox', 'combobox', 'gridcell', 'link', 'listbox', 'menuitem', 'row', 'rowheader', 'tab', 'treeitem', 'columnheader', 'menuitemcheckbox', 'menuitemradio', 'switch'];
+
   const ARIA_CHECKED_ROLES = ['checkbox', 'menuitemcheckbox', 'option', 'radio', 'switch', 'menuitemradio', 'treeitem'];
 
   const isMixed = (el: Element, role: string | null): boolean => {
@@ -2188,7 +2190,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
     const disabled = isDisabled(target);
 
-    const expanded = ariaBoolean(el, 'aria-expanded');
     const pressed = ariaBoolean(el, 'aria-pressed');
     const secure = elMatches(el, options.secureFieldSelector);
     let selection: string | null = null;
@@ -2228,6 +2229,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const rect = rawRect.width > 0 || rawRect.height > 0 || clientRectsOf(el).length > 0 ? rawRect : null;
     const role = isDocumentRoot ? 'document' : roleOf(el, tag);
     const level = levelOf(el, tag, role);
+    const expanded = tag === 'details' && isHtml(el) && ARIA_EXPANDED_ROLES.indexOf(role ?? '') !== -1 ? getAttr(el, 'open') !== null : ariaBoolean(el, 'aria-expanded');
 
     return {
       role,

@@ -102,6 +102,20 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=group[disabled=false][include-hidden]', ['fs', 'fs-shadow', 'og-enabled']);
   });
 
+  it('reads the expanded state of a <details> role=button from its open attribute, as Playwright does', async () => {
+    await setBoth(`
+      <details role="button" open data-testid="open"><summary>Hint</summary>Mix blue and yellow.</details>
+      <details role="button" data-testid="closed"><summary>Tip</summary>Add white.</details>
+    `);
+    const expandedIds = async (expanded: boolean): Promise<(string | undefined)[]> =>
+      (await handle.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true }, states: { expanded } } }, op)).map(
+        (node) => node.testId,
+      );
+    expect(await pwPage.getByRole('button', { expanded: true }).getAttribute('data-testid')).toBe('open');
+    expect(await expandedIds(true)).toEqual(['open']);
+    expect(await expandedIds(false)).toEqual(['closed']);
+  });
+
   it('finds a native optgroup by the name its label attribute gives, as Playwright does', async () => {
     await setBoth(`
       <select multiple aria-label="Sessions">
