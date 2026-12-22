@@ -12,7 +12,7 @@ import { HeldInput } from '../../src/chromium/cdp/input.ts';
 import { classifyCdpActionError } from '../../src/chromium/errors.ts';
 import { launchChromium, type LaunchedChromium } from '../../src/chromium/launch.ts';
 import { locate } from '../../src/chromium/locate.ts';
-import { CdpPage } from '../../src/chromium/page.ts';
+import { CdpPage, type CdpDialog } from '../../src/chromium/page.ts';
 import { CdpRefRegistry, measureCdpViewportIntersection as measureViewportIntersection, observePage, ROOT_NODE_ID, walkFrames, type ReadSettings } from '../../src/chromium/read.ts';
 import { frameNode, selectorNode } from '../../src/locators.ts';
 import { blobBytes, decodePng } from '../helpers/png.ts';
@@ -146,6 +146,16 @@ const PAGES: Readonly<Record<string, string>> = {
     };
   </script></body>`,
   '/renames-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.textContent = 'Delete'">Save</button><script>globalThis.taps = 0;</script></body>`,
+  '/deferred-overlay': `<!doctype html><body><div id="card" style="position:relative;width:200px;height:120px"><button onclick="globalThis.taps += 1" style="width:100%;height:100%">Blue jacket</button></div><script>
+    globalThis.taps = 0;
+    let entered = false;
+    card.addEventListener('mouseenter', () => { entered = true; });
+    const hitTest = Document.prototype.elementFromPoint;
+    document.elementFromPoint = function (x, y) {
+      if (entered && window.event === undefined && card.childElementCount === 1) card.insertAdjacentHTML('beforeend', '<div style="position:absolute;inset:30% 0 0 0;background:#000a">Quick view</div>');
+      return hitTest.call(this, x, y);
+    };
+  </script></body>`,
   '/scaled-drag': `<!doctype html><body style="margin:0"><div style="transform:scale(0.5);transform-origin:0 0;margin-left:100px">
     <iframe id="f" srcdoc="<body style='margin:0'><div id='src' draggable='true' ondragstart=&quot;event.dataTransfer.setData('text/plain','x')&quot; style='position:absolute;left:20px;top:20px;width:60px;height:30px;background:#ccc'>Drag</div><div id='dst' ondragover='event.preventDefault()' ondrop=&quot;this.dataset.dropped='yes'&quot; style='position:absolute;left:240px;top:200px;width:80px;height:40px;background:#eee'>Drop</div></body>" style="display:block;width:400px;height:300px;border:0"></iframe>
   </div></body>`,
@@ -991,6 +1001,39 @@ describe('CdpPage regressions on real Chromium', () => {
         await expect(performOnNode(own, registry, moved!.ref, { kind }, call(), { touchscreen: true })).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
         expect(await hits()).toEqual([]);
       }
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('taps a card button before the overlay that the card mounts in the next script after the pointer enters', async () => {
+    const own = await tab('/deferred-overlay');
+    try {
+      const [button] = await nodesOn(own, role('button', 'Blue jacket'));
+      await performOnNode(own, registry, button!.ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps')).toBe(1);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('finishes a tap whose click opens an alert that the dialog handler answers later', async () => {
+    const { targetId } = await browser.connection.root.send('Target.createTarget', { url: 'about:blank' });
+    let opened = (_dialog: CdpDialog): void => undefined;
+    const shown = new Promise<CdpDialog>((resolve) => {
+      opened = resolve;
+    });
+    const own = await CdpPage.attach({ connection: browser.connection, targetId, viewport: { width: 800, height: 600 }, onDialog: (dialog) => opened(dialog) });
+    try {
+      await own.navigate(`${origin}/plain`, { timeoutMs: 10_000, waitUntil: 'load' });
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<button onclick="setTimeout(() => alert(\\'Saved\\'))">Save</button>'`);
+      const [button] = await nodesOn(own, role('button', 'Save'));
+      const send = own.session.send.bind(own.session) as (method: string, params?: unknown) => Promise<unknown>;
+      own.session.send = ((method: string, params?: unknown) => (method === 'Page.enable' ? shown.then(() => send(method, params)) : send(method, params))) as typeof own.session.send;
+      await performOnNode(own, registry, button!.ref, { kind: 'tap' }, call(2_000));
+      const dialog = await shown;
+      expect(dialog.message()).toBe('Saved');
+      await dialog.accept();
     } finally {
       await own.close();
     }
