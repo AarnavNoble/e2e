@@ -60,6 +60,21 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(await rawIds(selector)).toEqual(expected);
   };
 
+  it('reads a labelled control\'s own content, not its <label>, when its aria-labelledby lists itself, as Playwright does', async () => {
+    await setBoth(`
+      <label id="org" for="picker">Organization</label><button role="combobox" id="picker" aria-labelledby="org picker" data-testid="picker">Acme</button>
+      <label id="alerts" for="toggle">Notifications</label><button role="switch" id="toggle" aria-labelledby="alerts toggle" aria-checked="false" data-testid="toggle">Off</button>
+      <label for="email">Email</label><span id="kind">Work</span><input id="email" aria-labelledby="kind email" placeholder="you@example.test" data-testid="email">
+    `);
+    const names = async (role: string): Promise<(string | undefined)[][]> =>
+      (await handle.locate(byRole(role), op)).map((node) => [node.testId, node.name]);
+    expect(await pwPage.getByRole('combobox', { name: 'Organization Acme', exact: true }).getAttribute('data-testid')).toBe('picker');
+    expect(await names('combobox')).toEqual([['picker', 'Organization Acme']]);
+    expect(await names('switch')).toEqual([['toggle', 'Notifications Off']]);
+    await expectSameAsPlaywright('role=switch[name="Notifications Off"]', ['toggle']);
+    await expectSameAsPlaywright('role=textbox[name="Work"]', ['email']);
+  });
+
   it('aligns raw role= disabled states for native controls, options, optgroups, and shadow-isolated fieldsets', async () => {
     await setBoth(
       `
