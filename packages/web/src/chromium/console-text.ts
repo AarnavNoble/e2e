@@ -72,13 +72,14 @@ export function exceptionEvent(details: Protocol.Runtime.ExceptionDetails): Extr
   const messageAt = message === undefined ? -1 : messageStart(head, message, shortened);
   const inheritedName = messageAt > 0 ? head.slice(0, messageAt) : undefined;
   const bareName = bare ? head : undefined;
-  const name = error ? (ownName ?? ERROR_NAME.exec(head)?.[1] ?? inheritedName ?? bareName) : undefined;
+  const shown = error ? (ownName ?? ERROR_NAME.exec(head)?.[1] ?? inheritedName ?? bareName) : undefined;
   const named = exception?.preview?.properties.find((property) => property.name === 'name' && property.type === 'string')?.value;
+  const name = error && named === '' ? '' : shown;
   const whole = named !== undefined && !(named.length === 100 && named[50] === '…');
   const constructedName = whole && exception?.className !== undefined && exception.className !== 'Object' ? named : undefined;
   return {
     type: 'pageError',
-    error: { name: name ?? constructedName ?? '', message: name === undefined ? head : head.slice(name.length + 2), stack: frames === -1 ? '' : described },
+    error: { name: name ?? constructedName ?? '', message: shown === undefined ? head : head.slice(shown.length + 2), stack: frames === -1 ? '' : described },
   };
 }
 
