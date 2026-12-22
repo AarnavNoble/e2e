@@ -947,7 +947,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         if (event.target === target) took = true;
       };
       prevRoot.addEventListener('focus', onFocus, true);
-      if (isHtmlEl(target) || isSvgEl(target)) target.focus();
+      if (isHtmlEl(target) || isSvgEl(target)) {
+        target.focus();
+        target.focus();
+      }
       prevRoot.removeEventListener('focus', onFocus, true);
       if (holdsFocus(target)) {
         if (resetSelection && !wasFocused && isInput(target)) {

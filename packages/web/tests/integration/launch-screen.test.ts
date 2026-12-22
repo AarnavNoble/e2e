@@ -40,6 +40,13 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
         response.end('<title>Ready</title><img src="/hangs">');
         return;
       }
+      if (request.url === '/cell-editor') {
+        response.end(`<!doctype html><div role="row"><div role="gridcell" id="price" tabindex="0">12</div><div role="gridcell" id="qty" tabindex="-1">5</div></div><script>
+          price.addEventListener('focus', () => { const field = document.createElement('input'); field.value = price.textContent; price.replaceChildren(field); field.select(); }, { once: true });
+          price.onkeydown = (event) => { if (event.target === price && event.key === 'ArrowRight') qty.focus(); };
+        </script>`);
+        return;
+      }
       if (request.url === '/lazy-editor') {
         response.end(`<!doctype html><label>Formula bar <input value="Total"></label><script>
           const original = document.querySelector('input');
@@ -313,5 +320,12 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     } finally {
       await context.dispose();
     }
+  });
+
+  it('gives focus back to the target before press() when its first focus mounts an editor inside it', async () => {
+    await using context = await open();
+    await context.screen.navigate('/cell-editor');
+    await context.screen.locator('#price').press('ArrowRight');
+    expect(await context.screen.evaluate(() => document.activeElement!.id)).toBe('qty');
   });
 });
