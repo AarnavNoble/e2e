@@ -158,3 +158,18 @@ it('types into a field the app replaced between reading focus and checking the f
   await surface.keyboard.type({ text: '12', replace: false }, operation());
   expect(await page.evaluate(() => document.querySelector('input')!.value)).toBe('12');
 });
+
+it.each([{ kind: 'focus' }, { kind: 'press', key: 'Enter' }] as const)('leaves focus and the key on the focused field when $kind targets an SVG button that cannot take focus, as Playwright does', async (action) => {
+  await page.evaluate(() => {
+    document.body.innerHTML = '<input id="note"><svg width="200" height="50"><g id="zoom" role="button" aria-label="Zoom in"><rect width="60" height="30"></rect></g></svg>';
+    const note = document.getElementById('note')!;
+    const log = (entry: string): void => { document.body.dataset.log = `${document.body.dataset.log ?? ''}${entry};`; };
+    note.addEventListener('keydown', (event) => log(`note got ${event.key}`));
+    note.addEventListener('blur', () => log('note blurred'));
+    document.getElementById('zoom')!.addEventListener('keydown', (event) => log(`zoom got ${event.key}`));
+    note.focus();
+  });
+  const [zoom] = await surface.locate({ kind: 'custom', type: 'selector', value: '#zoom' }, operation());
+  await surface.perform(zoom!.ref, action, operation());
+  expect(await page.evaluate(() => [document.activeElement?.id, document.body.dataset.log ?? ''])).toEqual(['note', action.kind === 'press' ? 'note got Enter;' : '']);
+});

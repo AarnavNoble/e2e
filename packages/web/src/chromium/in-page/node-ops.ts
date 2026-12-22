@@ -938,12 +938,12 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         prevActive.blur();
       }
       let took = false;
-      const onFocus = (): void => {
-        took = true;
+      const onFocus = (event: Event): void => {
+        if (event.target === target) took = true;
       };
-      target.addEventListener('focus', onFocus, { once: true });
+      prevRoot.addEventListener('focus', onFocus, true);
       if (isHtmlEl(target) || isSvgEl(target)) target.focus();
-      target.removeEventListener('focus', onFocus);
+      prevRoot.removeEventListener('focus', onFocus, true);
       if (holdsFocus(target)) {
         if (resetSelection && !wasFocused && isInput(target)) {
           try {
