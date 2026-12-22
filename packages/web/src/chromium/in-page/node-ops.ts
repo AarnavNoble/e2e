@@ -291,8 +291,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     return null;
   };
   const contentsBox = (element: Element): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null => {
-    if (clientRectsOf(element).length > 0 || getComputedStyle(element).display !== 'contents') return null;
-    if (shadowOf(element) === null) {
+    const style = getComputedStyle(element);
+    if (clientRectsOf(element).length > 0 || style.display !== 'contents') return null;
+    if (shadowOf(element) === null && style.visibility === 'visible') {
       const range = ownerDocOf(element).createRange();
       range.selectNodeContents(element);
       const direct = firstArea(Array.from(range.getClientRects()));
@@ -918,7 +919,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const element = live();
       if (enabled && isDisabled(element)) return { ok: false, reason: 'it is disabled' };
       if (isInert(element)) return { ok: false, reason: 'it is inert (a modal or the app blocks it)' };
-      if (getComputedStyle(element).visibility !== 'visible') return { ok: false, reason: 'it is not visible' };
+      const style = getComputedStyle(element);
+      if (style.visibility !== 'visible' && (style.display !== 'contents' || !visible(element))) return { ok: false, reason: 'it is not visible' };
       return { ok: true };
     },
     hitTest(x, y) {
