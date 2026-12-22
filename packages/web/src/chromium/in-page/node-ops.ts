@@ -1241,11 +1241,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       };
       const needsTwoFrames = scrolled || initial.own === null || animated();
       const scriptless = document.visibilityState !== 'hidden' && matchMedia('(scripting: none)').matches;
-      const frame = (): Promise<boolean> => {
-        if (document.visibilityState === 'hidden' || scriptless) return Promise.resolve(false);
-        return new Promise<boolean>((resolve) => {
-          const clock = Reflect.get(window, '__pwClock') as ClockHost['__pwClock'];
-          const native = clock?.builtins ?? window;
+      const frame = async (): Promise<boolean> => {
+        if (document.visibilityState === 'hidden' || scriptless) return false;
+        const clock = Reflect.get(window, '__pwClock') as ClockHost['__pwClock'];
+        const native = clock?.builtins ?? window;
+        const rendered = await new Promise<boolean>((resolve) => {
           const timer = native.setTimeout(() => {
             native.cancelAnimationFrame(request);
             resolve(false);
@@ -1255,6 +1255,18 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
             resolve(true);
           });
         });
+        if (clock?.controller.running?.() !== true) return rendered;
+        await new Promise<void>((resolve) => {
+          const timer = native.setTimeout(() => {
+            window.cancelAnimationFrame(request);
+            resolve();
+          }, 100);
+          const request = window.requestAnimationFrame(() => {
+            native.clearTimeout(timer);
+            resolve();
+          });
+        });
+        return rendered;
       };
       const changed = (before: ReturnType<typeof read>, after: ReturnType<typeof read>): boolean =>
         before === null || after === null ||

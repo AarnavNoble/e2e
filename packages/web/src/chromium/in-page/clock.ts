@@ -2,6 +2,7 @@ import type { ClockCall } from '../../clock.ts';
 
 interface Controller {
   now(): number;
+  running(): boolean;
   countTimers(): number;
   install(ms: number): void;
   fastForward(ms: number): Promise<void>;
@@ -151,6 +152,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
 
   const controller: Controller = {
     now,
+    running: () => !paused,
     countTimers: () => timers.size,
     install(ms) {
       if (timeOrigin === undefined) {

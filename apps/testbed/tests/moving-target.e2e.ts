@@ -19,6 +19,30 @@ test.describe('actions on moving elements', { platforms: ['web'] }, () => {
     expect(await screen.evaluate('window.when')).toBe('still');
   });
 
+  test('click waits for a requestAnimationFrame slide-in while an installed clock runs', async ({ screen, context }) => {
+    await context.clock.install({ time: new Date('2024-02-02T08:00:00Z') });
+    await screen.navigate(content(`
+      <button id=open>Open</button>
+      <div id=drawer style="position: fixed; top: 100px; left: -300px; width: 300px; height: 200px"><button id=apply style="margin: 20px">Apply</button></div>
+      <script>
+        const drawer = document.querySelector('#drawer');
+        document.querySelector('#open').onclick = () => {
+          const start = performance.now();
+          const step = () => {
+            const progress = Math.min(1, (performance.now() - start) / 600);
+            drawer.style.left = -300 + 300 * progress + 'px';
+            if (progress < 1) requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        };
+        document.querySelector('#apply').onclick = () => { window.appliedAt = drawer.getBoundingClientRect().left; };
+      </script>
+    `));
+    await screen.locator('#open').click();
+    await screen.locator('#apply').click();
+    expect(await screen.evaluate('window.appliedAt')).toBe(0);
+  });
+
   test('check reaches a visually hidden checkbox once its sliding label stops', async ({ screen }) => {
     await screen.navigate(content(`
       <style>
