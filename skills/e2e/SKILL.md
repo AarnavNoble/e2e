@@ -38,7 +38,7 @@ Never guess e2e APIs, config keys, or CLI flags from memory. Full, version-match
 
 ## Rules
 
-- **Setup:** Reuse the config, dependencies, tests and fixtures. Unless asked to add e2e, name the existing runner and ask first.
+- **Setup:** Reuse the config, dependencies, tests and fixtures. Unless asked to add e2e, name the existing runner and ask first. For a fresh install, omit the version for engine packages like `@e2e-dev/web`. They're versioned independently of `e2e`. If the project pins `e2e`, check the engine's peer dependencies.
 - **Provider choice:** For setup or migration, honor an explicit choice, including locators only. Otherwise reuse the configured provider. If none is set, ask which login to use for agent steps (Claude Code, Codex, GitHub Copilot, ChatGPT, OpenCode Console or SuperGrok) before offering a local model or API access. Stop and wait for the answer before running init, editing config or writing tests. Silence and missing API keys aren't opt-outs. Never request secrets.
 - **The engine takes the app:** write `web({ app: { url } })` or `mobile({ platform, app: { bundleId } })`. A target has no `app` or `command`; it holds `identity`, `environment`, and `needs`. To have the runner start a dev server, declare it in `services` with `server()` from `e2e` and point `web({ app: { service } })` at it. See `reference/config.mdx#server`.
 - **Open the app first:** nothing launches automatically. Start every UI test with `await app.open()` (or `await screen.navigate('/path')`). Any `screen.*` call before that fails with `APP_NOT_OPEN`.
