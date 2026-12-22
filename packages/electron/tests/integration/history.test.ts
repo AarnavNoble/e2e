@@ -154,6 +154,11 @@ describe('screen.back()', () => {
 
     expect((await frameUrls(context)).join()).toMatch(/\/inner$/);
     expect(await context.screen.title()).toBe('Outer');
+
+    await inFrame(context, '/inner', 'document.title = "Renamed"; history.pushState({ step: "two" }, ""); history.state.step');
+    await context.screen.back();
+
+    expect(await inFrame(context, '/inner', 'history.state')).toBeNull();
   });
 
   it('goes back to the document a cross-site frame showed before', async () => {
@@ -191,6 +196,28 @@ describe('screen.back()', () => {
     await context.screen.back();
 
     expect((await frameUrls(context)).join(' ')).toMatch(/\/middle http:\/\/127\.0\.0\.1:\d+\/deep$/);
+    expect(await context.screen.title()).toBe('Outer');
+  });
+
+  it('goes back through the entries that a same-site frame inside a cross-site frame made', async () => {
+    await using context = await launchApp(servers([
+      '<title>Outer</title><iframe src="http://localhost:{port}/middle"></iframe>',
+      '<title>Middle</title><iframe src="http://localhost:{port}/deep"></iframe>',
+      '<title>{path}</title><h1>{path}</h1>',
+    ]));
+    await context.app.open();
+    await frameLoaded(context, /\/deep$/, '/deep');
+
+    await inFrame(context, '/middle', 'document.querySelector("iframe").src += "2"');
+    await frameLoaded(context, /\/deep2$/, '/deep2');
+    await inFrame(context, '/deep2', 'location.hash = "two"');
+    await expect.poll(async () => (await frameUrls(context)).join(' ')).toMatch(/\/deep2#two$/);
+
+    await context.screen.back();
+    expect((await frameUrls(context)).join(' ')).toMatch(/\/middle http:\/\/localhost:\d+\/deep2$/);
+
+    await context.screen.back();
+    expect((await frameUrls(context)).join(' ')).toMatch(/\/middle http:\/\/localhost:\d+\/deep$/);
     expect(await context.screen.title()).toBe('Outer');
   });
 });
