@@ -148,6 +148,16 @@ describe('nested frame locators', () => {
     expect(matches.map((node) => node.name)).toEqual(['Save']);
   });
 
+  it('enters each frame of a frameset page and taps inside one', async () => {
+    const frame = (name: string, html: string) => `<frame name="${name}" src="data:text/html,${encodeURIComponent(html)}">`;
+    await page.setContent(`<frameset cols="200,*">${frame('menu', '<button onclick="this.textContent = \'Opened\'">Orders</button>')}${frame('main', '<h1>Dashboard</h1>')}</frameset>`);
+    const [orders] = await handle.locate(withinFrames(['frame[name=menu]'], buttonNamed('Orders')), operation);
+    await handle.perform(orders!.ref, { kind: 'tap' }, operation);
+    expect(await handle.locate(withinFrames(['frame[name=menu]'], buttonNamed('Opened')), operation)).toHaveLength(1);
+    const heading: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'heading', exact: true } } };
+    expect((await handle.locate(withinFrames(['frame[name=main]'], heading), operation)).map((node) => node.name)).toEqual(['Dashboard']);
+  });
+
   it('reads a has or hasNot locator from the same frame chain inside each match, and refuses one through other frames', async () => {
     const notes = '<ul><li><strong>Call recap</strong></li><li>Draft</li></ul>';
     await page.setContent(`<iframe id="outer" srcdoc="${attribute(`<iframe id="notes" srcdoc="${attribute(notes)}"></iframe>`)}"></iframe>`);

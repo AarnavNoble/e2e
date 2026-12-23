@@ -785,7 +785,7 @@ The errors are the same at the page and inside a frame:
 | --- | --- |
 | `INVALID_LOCATOR` | An empty selector, here or in the frame's `locator`. |
 | `INVALID_LOCATOR` | The frame's `locator` gets a second argument. |
-| `INVALID_LOCATOR` | On Chromium, the selector matches one element and it isn't an iframe, such as a placeholder `<div>` that took the iframe's id. It fails at once, even for `toHaveCount(0)`. |
+| `INVALID_LOCATOR` | On Chromium, the selector matches one element and it isn't an `<iframe>` or a frameset's `<frame>`, such as a placeholder `<div>` that took the iframe's id. It fails at once, even for `toHaveCount(0)`. |
 | `LOCATOR_NOT_FOUND` | No frame matches. |
 | `LOCATOR_AMBIGUOUS` | Several elements match, even if only one is an iframe. |
 
