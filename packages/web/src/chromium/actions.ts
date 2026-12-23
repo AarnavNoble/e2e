@@ -191,14 +191,14 @@ function act(step: Step, action: LocatorAction): Promise<void> {
       return scrollIntoView(step);
     case 'fill':
     case 'clear':
-      return followLabel(step).then((target) => fill(target, action.kind === 'fill' ? action.value : ''));
+      return fill(step, action.kind === 'fill' ? action.value : '');
     case 'check':
     case 'uncheck':
       return setChecked(step, action.kind === 'check');
     case 'press':
       return press(step, action.key);
     case 'selectOption':
-      return followLabel(step).then((target) => selectOption(target, action));
+      return selectOption(step, action);
     case 'setInputFiles':
       return step.remote ? readForRemote(resolvePaths(action.paths)).then((upload) => setInputFiles(step, upload)) : setInputFiles(step, resolvePaths(action.paths));
     case 'setInputFilePayloads':
@@ -329,9 +329,10 @@ async function scrollIntoView(step: Step): Promise<void> {
   });
 }
 
-async function fill(step: Step, value: string): Promise<void> {
+async function fill(label: Step, value: string): Promise<void> {
+  await waitReady(label, 'checkEditable');
+  const step = await followLabel(label);
   const { budget, page } = step;
-  await waitReady(step, 'checkEditable');
   const inSubframe = step.frameId !== page.mainFrame;
   const first = !budget.sent;
   const outcome = await sendOp(budget, step, 'fillValue', value);
@@ -436,17 +437,30 @@ async function watchChecked(control: Step): Promise<{ readonly reported: () => b
   return { reported: () => reported, stop };
 }
 
+async function toggleOf(control: Step, want: boolean, verb: string): Promise<{ readonly native: boolean } | undefined> {
+  const state = await op(control, 'checkState', want);
+  if (state.kind === 'none') throw notActionable(`Not a checkbox or radio button: the element has no checked state to ${verb}`);
+  if (state.kind === 'radio') throw notActionable('uncheck cannot clear a radio button; select another radio in its group');
+  return state.kind === 'already' ? undefined : state;
+}
+
 async function setChecked(step: Step, want: boolean): Promise<void> {
   const { page, budget } = step;
   const verb = want ? 'check' : 'uncheck';
-  const control = await followLabel(step);
-  const initial = await op(control, 'checkState', want);
-  if (initial.kind === 'none') throw notActionable(`Not a checkbox or radio button: the element has no checked state to ${verb}`);
-  if (initial.kind === 'already') return;
-  if (initial.kind === 'radio') throw notActionable('uncheck cannot clear a radio button; select another radio in its group');
-  if (control !== step) await waitReady(control, 'checkControlEnabled');
+  let control = await followLabel(step);
+  let toggle = await toggleOf(control, want, verb);
+  if (toggle === undefined) return;
+  if (control !== step) {
+    await waitReady(step, 'checkControlEnabled');
+    const current = await followLabel(step);
+    if (current.registryId !== control.registryId) {
+      control = current;
+      toggle = await toggleOf(control, want, verb);
+      if (toggle === undefined) return;
+    }
+  }
   const unchanged = (detail = ''): EngineError => notActionable(`${verb} clicked the control but its checked state did not change${detail}`);
-  const watch = initial.native ? await watchChecked(control) : undefined;
+  const watch = toggle.native ? await watchChecked(control) : undefined;
   const tabClosed = (): boolean => page.isClosed() && !page.connection.isClosed();
   const closedFailure = (): EngineError => watch?.reported() === undefined
     ? notActionable(`${verb} clicked the control, but its tab closed before its checked state could be read`)
@@ -526,9 +540,10 @@ async function press(step: Step, key: string): Promise<void> {
   ));
 }
 
-async function selectOption(step: Step, action: ActionOf<'selectOption'>): Promise<void> {
+async function selectOption(label: Step, action: ActionOf<'selectOption'>): Promise<void> {
   const option = typeof action.value === 'string' ? { label: action.value } : action.value;
-  await waitReady(step, 'checkSelect', option);
+  await waitReady(label, 'checkSelect', option);
+  const step = await followLabel(label);
   const outcome = await sendOp(step.budget, step, 'selectOption', option);
   if (!outcome.ok) throw notActionable(outcome.reason);
 }

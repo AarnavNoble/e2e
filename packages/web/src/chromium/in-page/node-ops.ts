@@ -966,7 +966,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return control === owner ? null : control;
     },
     checkControlEnabled() {
-      return isDisabled(live()) ? { ok: false, reason: 'the control its label names is disabled' } : { ok: true };
+      return isDisabled(labelled()) ? { ok: false, reason: 'the control its label names is disabled' } : { ok: true };
     },
     readCheckedAsLeft() {
       return owner !== null && isInput(owner) && (owner.type === 'checkbox' || owner.type === 'radio') ? checkedOf(owner) : null;
@@ -1057,7 +1057,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       else if (isMathEl(target)) MathMLElement.prototype.blur.call(target);
     },
     checkEditable() {
-      const element = live();
+      const element = labelled();
       const type = typeOf(element);
       const field = isTextArea(element) || (isInput(element) && (TEXT_INPUT_TYPES.has(type) || SET_VALUE_TYPES.has(type))) ? element : undefined;
       if (isDisabled(element)) return { ok: false, reason: 'it is disabled' };
@@ -1121,7 +1121,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return aria === 'true';
     },
     checkSelect(wanted) {
-      const element = live();
+      const element = labelled();
       if (isDisabled(element)) return { ok: false, reason: 'it is disabled' };
       if (isInert(element)) return { ok: false, reason: 'it is inert (a modal or the app blocks it)' };
       if (!visible(element)) return { ok: false, reason: 'it is not visible' };
