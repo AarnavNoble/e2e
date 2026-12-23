@@ -1388,11 +1388,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     async stableBox(wait = true) {
       const element = live();
+      const steady = elMatches(element, 'input, textarea, select') || isEditableEl(element)
+        ? element
+        : elClosest(element, 'button, [role=button], [role=checkbox], [role=radio]') ?? element;
       const read = () => {
         const ownBox = ops.box() ?? contentsBox(element);
         if (!isClippedHiddenCheckbox(element)) {
           if (ownBox === null) return null;
-          const { left, top, width, height } = elRect(element);
+          const { left, top, width, height } = elRect(steady);
           return { own: ownBox, point: null, left, top, width, height };
         }
         if (ownBox !== null && ownPointReachable(element, ownBox)) {
@@ -1422,14 +1425,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         return rawGetAnimations !== undefined ? rawGetAnimations.call(el) : [];
       };
       const animated = (now = false): boolean => {
-        for (let at: Element | null = element; at !== null; at = flatParent(at)) {
+        for (let at: Element | null = steady; at !== null; at = flatParent(at)) {
           if (animationsOf(at).some((animation) => (animation.pending || animation.playState === 'running') && mayAffectGeometry(animation, now))) return true;
         }
         return false;
       };
       const pendingAnimation = (): boolean => {
         if (document.visibilityState === 'hidden') return false;
-        for (let at: Element | null = element; at !== null; at = flatParent(at)) {
+        for (let at: Element | null = steady; at !== null; at = flatParent(at)) {
           if (animationsOf(at).some((animation) => animation.playState === 'running' && animation.pending && animation.timeline !== null && animation.timeline.currentTime !== null && mayAffectGeometry(animation))) return true;
         }
         return false;
@@ -1469,12 +1472,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         before.top !== after.top ||
         before.width !== after.width ||
         before.height !== after.height ||
-        before.own?.x !== after.own?.x ||
-        before.own?.y !== after.own?.y ||
-        before.own?.width !== after.own?.width ||
-        before.own?.height !== after.own?.height ||
-        before.point?.x !== after.point?.x ||
-        before.point?.y !== after.point?.y;
+        steady === element && (
+          before.own?.x !== after.own?.x ||
+          before.own?.y !== after.own?.y ||
+          before.own?.width !== after.own?.width ||
+          before.own?.height !== after.own?.height ||
+          before.point?.x !== after.point?.x ||
+          before.point?.y !== after.point?.y
+        );
       await frame();
       let after = read();
       let moving = false;

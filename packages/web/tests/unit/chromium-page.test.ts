@@ -2722,6 +2722,28 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('taps a badge that keeps bouncing inside a still button, as Playwright checks the button for stability', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `document.body.innerHTML = \`
+          <style>
+            @keyframes bounce { from { transform: translateY(-6px); } to { transform: translateY(6px); } }
+            #cart { display: inline-block; animation: bounce 0.6s linear infinite alternate; }
+          </style>
+          <button style="width:180px;height:56px" onclick="globalThis.opened = true"><span id="cart">Cart (2)</span></button>
+        \`;
+        globalThis.opened = false;`,
+      );
+      const badge = await onlyNode(own, '#cart');
+      await performOnNode(own, registry, badge.ref, { kind: 'tap' }, call(3_000));
+      expect(await own.evaluateMainWorld<boolean>(own.mainFrame, 'globalThis.opened')).toBe(true);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('reports invalid nth= and visible= selector values without calling them unknown engines', async () => {
     const own = await tab('/plain');
     try {
