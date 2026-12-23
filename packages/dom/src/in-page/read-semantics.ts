@@ -721,7 +721,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         add(casedText(data, style.textTransform, slot, text), data.trim() !== '' || drawsBox(node as Text));
         return;
       }
-      if (!(node instanceof Element) || isUnrendered(node)) return;
+      if (!(node instanceof Element) || isUnrendered(node) || (localOf(node) === 'noscript' && clientRectsOf(node).length === 0)) return;
       if (!(node instanceof HTMLElement)) {
         const foreign = foreignTextOf(node, false, text.slice(-2));
         add(foreign, foreign.trim() !== '');

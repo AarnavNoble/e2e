@@ -19,6 +19,7 @@ const PAGE = `
   <div contenteditable data-testid="editor"><div>A   B</div><x-icon></x-icon></div>
   <details data-testid="bare">Bare <x-icon></x-icon></details>
   <div data-testid="skipped" style="content-visibility: hidden">Skipped <x-icon></x-icon></div>
+  <article data-testid="gallery">Trail pack<x-icon></x-icon><noscript><img src="pack.jpg" alt="Trail pack"></noscript></article>
   <fwd-outer data-testid="forwarded">Forwarded</fwd-outer>
   <up-case data-testid="cased">shout</up-case>
   <veil-box data-testid="veiled">Veiled</veil-box>
@@ -96,6 +97,7 @@ describe('text an open shadow root renders', () => {
     expect(await texts(byTestId('inside'))).toEqual(['']);
     expect(await texts(byTestId('bare'))).toEqual(['']);
     expect(await texts(byTestId('skipped'))).toEqual(['']);
+    expect(await texts(byTestId('gallery'))).toEqual(['Trail pack*']);
     expect(await texts(byTestId('forwarded'))).toEqual(['']);
     expect(await texts(byTestId('cased'))).toEqual(['SHOUT']);
     expect(await texts(byTestId('veiled'))).toEqual(['']);
