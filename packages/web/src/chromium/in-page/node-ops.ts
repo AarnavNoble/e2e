@@ -397,6 +397,22 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const shadow = shadowOf(root);
     return shadow !== null ? visit(shadow, rootVisibility) : visit(root, rootVisibility);
   };
+  const cssZoomOf = (element: Element): number => {
+    const zoom = (element as Element & { readonly currentCSSZoom?: number }).currentCSSZoom;
+    return typeof zoom === 'number' && Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  };
+  const transformOf = (element: Element): 'none' | 'scaled' | 'turned' => {
+    let kind: 'none' | 'scaled' = 'none';
+    for (let at: Element | null = element; at !== null; at = flatParent(at)) {
+      const style = getComputedStyle(at);
+      if (style.rotate !== 'none' || style.transform.startsWith('matrix3d')) return 'turned';
+      const matrix = /^matrix\(([^,]+), ([^,]+), ([^,]+), ([^,]+),/.exec(style.transform);
+      if (matrix !== null && (Number(matrix[2]) !== 0 || Number(matrix[3]) !== 0)) return 'turned';
+      const resized = matrix !== null && (Number(matrix[1]) !== 1 || Number(matrix[4]) !== 1);
+      if (resized || (style.scale !== 'none' && style.scale !== '1')) kind = 'scaled';
+    }
+    return kind;
+  };
   const scrollBoxIntoView = (
     anchor: Element,
     initial: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
@@ -428,8 +444,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const needY = canY && (force || current.y < bounds.top || current.y + current.height > bounds.bottom);
       const needX = canX && (force || current.x < bounds.left || current.x + current.width > bounds.right);
       if (needX || needY) {
-        const rawZoom = (at as Element & { readonly currentCSSZoom?: number }).currentCSSZoom;
-        const zoom = typeof rawZoom === 'number' && Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
+        const zoom = cssZoomOf(at);
         const scaleX = !isRoot && at instanceof HTMLElement && at.offsetWidth > 0 ? (bounds.right - bounds.left) / at.offsetWidth : zoom;
         const scaleY = !isRoot && at instanceof HTMLElement && at.offsetHeight > 0 ? (bounds.bottom - bounds.top) / at.offsetHeight : zoom;
         const divX = scaleX > 0 ? scaleX : 1;
@@ -756,21 +771,43 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     let right = Math.min(viewWidth(), box.right);
     let bottom = Math.min(viewHeight(), box.bottom);
     const clip = (parent: Element, style: CSSStyleDeclaration): void => {
-      if (parent === document.documentElement || parent === document.body || style.overflow === 'visible') return;
+      if (parent === document.documentElement || parent === document.body || style.overflow === 'visible' || style.display === 'inline') return;
       if (isSvgEl(parent) && parent.ownerSVGElement !== null && tagOf(parent) !== 'foreignObject') return;
       const inner = elRect(parent);
+      const zoom = cssZoomOf(parent);
+      const transform = transformOf(parent);
+      const margin = style.getPropertyValue('overflow-clip-margin');
+      const visualBox = /content-box|border-box/.exec(margin)?.[0];
+      const outset = (Number(/(-?[\d.]+)px/.exec(margin)?.[1]) || 0) * zoom;
+      const px = (value: string): number => Math.round((Number.parseFloat(value) || 0) * zoom * 64) / 64;
+      const visualOutset = (border: number, padding: number): number => {
+        if (visualBox === 'border-box') return border + outset;
+        if (visualBox === 'content-box') return outset - padding;
+        return outset;
+      };
       const { offsetWidth, offsetHeight } = parent instanceof HTMLElement ? parent : { offsetWidth: 0, offsetHeight: 0 };
+      const span = (low: number, size: number, offset: number, client: number, clientLow: number, overflow: string, edges: readonly string[]): readonly [number, number] => {
+        const [borderLow = 0, borderHigh = 0, paddingLow = 0, paddingHigh = 0] = edges.map(px);
+        const scale = transform === 'scaled' && offset > 0 ? size / (offset * zoom) : 1;
+        const rotated = transform === 'turned';
+        const gutter = (offset - client) * zoom - borderLow - borderHigh;
+        const lowGutter = clientLow * zoom - borderLow > zoom ? Math.min(gutter, clientLow * zoom - borderLow) : 0;
+        const farGutter = gutter - lowGutter;
+        const farInset = farGutter > zoom ? borderHigh + farGutter : borderHigh;
+        const start = rotated ? low : low + (borderLow + lowGutter) * scale;
+        const end = rotated ? low + size : low + size - farInset * scale;
+        if (overflow !== 'clip') return [start, end];
+        return [start - visualOutset(borderLow, paddingLow) * scale, end + visualOutset(borderHigh, paddingHigh) * scale];
+      };
       if (style.overflowX !== 'visible') {
-        const scale = offsetWidth > 0 ? inner.width / offsetWidth : 1;
-        const start = inner.left + parent.clientLeft * scale;
+        const [start, end] = span(inner.left, inner.width, offsetWidth, parent.clientWidth, parent.clientLeft, style.overflowX, [style.borderLeftWidth, style.borderRightWidth, style.paddingLeft, style.paddingRight]);
         left = Math.max(left, start);
-        right = Math.min(right, start + parent.clientWidth * scale);
+        right = Math.min(right, end);
       }
       if (style.overflowY !== 'visible') {
-        const scale = offsetHeight > 0 ? inner.height / offsetHeight : 1;
-        const start = inner.top + parent.clientTop * scale;
+        const [start, end] = span(inner.top, inner.height, offsetHeight, parent.clientHeight, parent.clientTop, style.overflowY, [style.borderTopWidth, style.borderBottomWidth, style.paddingTop, style.paddingBottom]);
         top = Math.max(top, start);
-        bottom = Math.min(bottom, start + parent.clientHeight * scale);
+        bottom = Math.min(bottom, end);
       }
     };
     let position = getComputedStyle(target).position;
@@ -889,15 +926,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     if (!hit.ok) return { ok: false, reason: hit.reason, covered: true, ...(isSvgEl(live()) || turned(live()) ? { turned: { width: viewWidth(), height: viewHeight() } } : {}) };
     return { ok: true, point: centre, ownBox: ops.box() };
   };
-  const turned = (element: Element): boolean => {
-    for (let at: Element | null = element; at !== null; at = flatParent(at)) {
-      const style = getComputedStyle(at);
-      if (style.rotate !== 'none' || style.transform.startsWith('matrix3d')) return true;
-      const matrix = /^matrix\(([^,]+), ([^,]+), ([^,]+),/.exec(style.transform);
-      if (matrix !== null && (Number(matrix[2]) !== 0 || Number(matrix[3]) !== 0)) return true;
-    }
-    return false;
-  };
+  const turned = (element: Element): boolean => transformOf(element) === 'turned';
   const wheelAim = (aimed: ActionableProbe & { readonly ok: true }, box: NonNullable<ReturnType<NodeOps['box']>>, vertical: boolean): ActionableProbe => {
     const element = live();
     const scrollsAlong = (at: Element): boolean => {

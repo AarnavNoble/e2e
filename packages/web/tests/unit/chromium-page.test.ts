@@ -1270,6 +1270,26 @@ describe('CdpPage regressions on real Chromium', () => {
       await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<div style="height:1500px"></div><textarea id="ta" rows="6"></textarea><div style="height:1500px"></div>'`);
       await performOnNode(own, registry, (await onlyNode(own, '#ta')).ref, { kind: 'fill', value: 'first\nsecond\nthird', sensitive: false }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `(() => { const box = document.querySelector('#ta').getBoundingClientRect(); return [document.querySelector('#ta').value, box.top >= 0 && box.bottom <= innerHeight]; })()`)).toEqual(['first\nsecond\nthird', true]);
+      } finally {
+        await own.close();
+      }
+    });
+
+  it.each([
+    ['a CSS zoom', 'div', 'zoom:1.25', ''],
+    ['a rotation', 'div', 'rotate:5deg', ''],
+    ['an overflow clip margin', 'div', 'height:30px;overflow:clip;overflow-clip-margin:20px', ''],
+    ['an inline display', 'span', '', ''],
+    ['a fractional height the button fills', 'div', 'height:33.33px', 'height:100%'],
+    ['a CSS zoom and a fractional height the button fills', 'div', 'zoom:1.3;height:33.33px', 'height:100%'],
+    ['a translation and a CSS zoom', 'div', 'transform:translate3d(4px,6px,0);zoom:1.5', ''],
+    ['a translation and a fractional height the button fills', 'div', 'transform:translate(4px,6px);height:33.33px', 'height:100%'],
+  ])('taps a fully visible button inside an overflow-hidden menu with %s without scrolling the page', async (_, tag, style, button) => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>body{margin:0;height:1800px;padding-top:500px}#menu{margin-left:120px;width:280px;height:100px;overflow:hidden;border:1px solid}button{display:block;width:120px;height:40px}</style><${tag} id="menu" style="${style}"><button id="save" style="${button}" onclick="this.dataset.scrollY = String(scrollY)">Save</button></${tag}>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#save')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#save').dataset.scrollY`)).toBe('0');
     } finally {
       await own.close();
     }
