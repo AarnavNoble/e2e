@@ -2458,7 +2458,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     listText: string,
     scope: Element | null,
     limit: Element | null,
-    allowLimit: boolean,
+    expanded: boolean,
     queryRoot: QueryRoot,
     light = false,
   ): boolean => {
@@ -2473,7 +2473,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       return { compounds, combinators: raw.combinators, scoped: hasScopePseudo(trimmedItem), widensRoot: compounds.some((parsed) => hasScopePseudo(parsed.css)) };
     });
     return items.some(({ compounds, combinators, scoped, widensRoot }) =>
-      matchesFrom(element, compounds, combinators, compounds.length - 1, scope, limit, allowLimit || scoped, widensRoot ? widenForScope(queryRoot) : queryRoot, light));
+      matchesFrom(element, compounds, combinators, compounds.length - 1, scope, limit, expanded || scoped, expanded || widensRoot, widensRoot ? widenForScope(queryRoot) : queryRoot, light));
   };
   const hasLeadingCombinator = (source: string): boolean => {
     let quote = '';
@@ -2566,7 +2566,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     parsed: { readonly css: string; readonly pseudos: readonly PwPseudo[] },
     scope: Element | null,
     limit: Element | null,
-    allowLimit: boolean,
+    expanded: boolean,
     queryRoot: QueryRoot,
     light = false,
   ): boolean => {
@@ -2587,12 +2587,12 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       } else if (pseudo.kind === 'has') {
         if (css(element, pseudo.arg, light).length === 0) return false;
       } else if (pseudo.kind === 'not') {
-        if (matchesSelectorList(element, pseudo.arg, scope, limit, allowLimit, queryRoot, light)) return false;
+        if (matchesSelectorList(element, pseudo.arg, scope, limit, expanded, queryRoot, light)) return false;
       } else if (pseudo.kind === 'is') {
-        const matchesList = (): boolean => matchesSelectorList(element, pseudo.arg, scope, limit, allowLimit, queryRoot, light);
+        const matchesList = (): boolean => matchesSelectorList(element, pseudo.arg, scope, limit, expanded, queryRoot, light);
         if (!(pseudo === leadIs?.pseudo ? withLayoutScores(leadIs.scores, matchesList) : matchesList())) return false;
       } else if (pseudo.kind === 'light') {
-        if (!matchesSelectorList(element, pseudo.arg, scope, limit, allowLimit, queryRoot, true)) return false;
+        if (!matchesSelectorList(element, pseudo.arg, scope, limit, expanded, queryRoot, true)) return false;
       } else if (pseudo.kind === 'nth-match') {
         if (element !== nthMatchPick(queryRoot, scope, pseudo.arg, pseudo.index, light)) return false;
       } else if (isLayoutPseudo(pseudo)) {
@@ -2611,31 +2611,32 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     scope: Element | null,
     limit: Element | null,
     allowLimit: boolean,
+    expanded: boolean,
     queryRoot: QueryRoot,
     light = false,
   ): boolean => {
     if (!allowLimit && element === limit) return false;
-    if (!matchesCompound(element, compounds[at]!, scope, limit, allowLimit, queryRoot, light)) return false;
+    if (!matchesCompound(element, compounds[at]!, scope, limit, expanded, queryRoot, light)) return false;
     if (at === 0) return true;
     if (element === limit) return false;
     switch (combinators[at - 1]) {
       case '>': {
         const parent = light ? parentElOf(element) : parentOf(element);
-        return parent !== null && matchesFrom(parent, compounds, combinators, at - 1, scope, limit, allowLimit, queryRoot, light);
+        return parent !== null && matchesFrom(parent, compounds, combinators, at - 1, scope, limit, allowLimit, expanded, queryRoot, light);
       }
       case '+': {
         const previous = prevElSibling(element);
-        return previous !== null && matchesFrom(previous, compounds, combinators, at - 1, scope, limit, allowLimit, queryRoot, light);
+        return previous !== null && matchesFrom(previous, compounds, combinators, at - 1, scope, limit, allowLimit, expanded, queryRoot, light);
       }
       case '~': {
         for (let previous = prevElSibling(element); previous !== null; previous = prevElSibling(previous)) {
-          if (matchesFrom(previous, compounds, combinators, at - 1, scope, limit, allowLimit, queryRoot, light)) return true;
+          if (matchesFrom(previous, compounds, combinators, at - 1, scope, limit, allowLimit, expanded, queryRoot, light)) return true;
         }
         return false;
       }
       default: {
         for (let ancestor = light ? parentElOf(element) : parentOf(element); ancestor !== null; ancestor = light ? parentElOf(ancestor) : parentOf(ancestor)) {
-          if (matchesFrom(ancestor, compounds, combinators, at - 1, scope, limit, allowLimit, queryRoot, light)) return true;
+          if (matchesFrom(ancestor, compounds, combinators, at - 1, scope, limit, allowLimit, expanded, queryRoot, light)) return true;
           if (ancestor === limit) break;
         }
         return false;
@@ -2811,7 +2812,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       return items.some((item) => {
         if (fromSibling && !item.leadingSibling) return false;
         if (item.terminalLight && rootNodeOf(element) !== scopeRootNode) return false;
-        return matchesFrom(element, item.compounds, item.combinators, item.compounds.length - 1, from, limit, item.scoped, item.widensRoot ? widenedRoot : scope, light);
+        return matchesFrom(element, item.compounds, item.combinators, item.compounds.length - 1, from, limit, item.scoped, item.widensRoot, item.widensRoot ? widenedRoot : scope, light);
       });
     }));
     leadIs = outerLead;
