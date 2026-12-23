@@ -3361,7 +3361,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           if (refParts.length > 0) return refParts.join(' ');
         }
       }
-      if (embedded) {
+      if ((embedded || inReference) && !labelledByTargetsOf(el).includes(el)) {
         const embeddedVal = embeddedControlValueOf(el, visited, inReference, hiddenAllowed);
         if (embeddedVal !== null) return embeddedVal;
       }

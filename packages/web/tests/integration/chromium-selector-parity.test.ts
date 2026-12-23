@@ -379,6 +379,23 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=row[name="Eva Edit"s]', ['eva']);
   });
 
+  it('aligns raw role= names that use the value of a text input, select, or slider referenced directly by aria-labelledby', async () => {
+    await setBoth(`
+      <span id="verb">Ship to</span> <input id="city" value="Berlin">
+      <button data-testid="ship" aria-labelledby="verb city">Ship</button>
+      <span id="speed-label">Delivery</span>
+      <select id="speed"><option>Standard</option><option selected>Express</option></select>
+      <button data-testid="choose" aria-labelledby="speed-label speed">Choose</button>
+      <span id="qty-label">Boxes</span> <input id="qty" type="range" min="1" max="9" value="3">
+      <button data-testid="pack" aria-labelledby="qty-label qty">Pack</button>
+      <input id="self" data-testid="self" value="Hamburg" aria-labelledby="self verb">
+    `);
+    await expectSameAsPlaywright('role=button[name="Ship to Berlin"s]', ['ship']);
+    await expectSameAsPlaywright('role=button[name="Delivery Express"s]', ['choose']);
+    await expectSameAsPlaywright('role=button[name="Boxes 3"s]', ['pack']);
+    await expectSameAsPlaywright('role=textbox[name="Ship to"s]', ['self']);
+  });
+
   it('aligns raw role= accname descendant exclusions, table/figure captions, aria-owns, block separators, placeholder types, and prohibited roles', async () => {
     await setBoth(`
       <style>.show-og[hidden] { display: block !important; }</style>
