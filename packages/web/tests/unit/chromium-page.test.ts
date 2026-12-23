@@ -1949,6 +1949,19 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('hovers and taps a button inside a custom element whose own getAnimations returns keyframes, not animations', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `customElements.define('product-viewer', class extends HTMLElement { getAnimations() { return { Spin: [] }; } }); document.body.innerHTML = '<product-viewer><button onclick="this.textContent = \\'Spinning\\'">Spin</button></product-viewer>'`);
+      const button = (await onlyNode(own, 'button')).ref;
+      await performOnNode(own, registry, button, { kind: 'hover' }, call(2_000));
+      await performOnNode(own, registry, button, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('button').textContent`)).toBe('Spinning');
+    } finally {
+      await own.close();
+    }
+  });
+
   it.each(['#near', '#far'])('taps the visible part of a rotated button that the viewport of frame %s clips', async (frame) => {
     const own = await tab('/rotated-clipped-frames');
     try {
@@ -2671,12 +2684,12 @@ describe('CdpPage regressions on real Chromium', () => {
         own.mainFrame,
         `(() => {
           const host = document.querySelector('#host');
-          const origGetAnimations = host.getAnimations.bind(host);
+          const origGetAnimations = Element.prototype.getAnimations;
           const origRaf = window.requestAnimationFrame.bind(window);
           let pendingFrames = 3;
           let active = true;
           const pendingAnim = { playState: 'running', pending: true, timeline: document.timeline };
-          host.getAnimations = () => (active ? [pendingAnim] : origGetAnimations());
+          Element.prototype.getAnimations = function () { return active && this === host ? [pendingAnim] : origGetAnimations.call(this); };
           window.requestAnimationFrame = (cb) => origRaf((ts) => {
             if (active && pendingFrames > 0) {
               pendingFrames -= 1;
@@ -2684,6 +2697,7 @@ describe('CdpPage regressions on real Chromium', () => {
                 active = false;
                 host.style.transform = 'scale(1)';
                 window.requestAnimationFrame = origRaf;
+                Element.prototype.getAnimations = origGetAnimations;
               }
             }
             cb(ts);

@@ -1424,10 +1424,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         return { box: { x: aimX - 0.5, y: aimY - 0.5, width: 1, height: 1 }, moving };
       };
       if (!wait) return boxOf(initial, false);
-      const animationsOf = (el: Element): readonly Animation[] => {
-        if (typeof el.getAnimations === 'function') return el.getAnimations();
-        return rawGetAnimations !== undefined ? rawGetAnimations.call(el) : [];
-      };
+      const animationsOf = (el: Element): readonly Animation[] => (rawGetAnimations !== undefined ? rawGetAnimations.call(el) : []);
       const animated = (now = false): boolean => {
         for (let at: Element | null = steady; at !== null; at = flatParent(at)) {
           if (animationsOf(at).some((animation) => (animation.pending || animation.playState === 'running') && mayAffectGeometry(animation, now))) return true;

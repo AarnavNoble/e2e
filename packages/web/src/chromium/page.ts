@@ -192,7 +192,7 @@ const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
     const height = this.offsetHeight;
     let zoom = zoomOf(style);
     const levels = [levelOf(this, style)];
-    const hasGeoAnim = (el) => el.getAnimations?.().some((animation) => (animation.pending || animation.playState === 'running') && mayAffectGeometry(animation)) ?? false;
+    const hasGeoAnim = (el) => Element.prototype.getAnimations?.call(el).some((animation) => (animation.pending || animation.playState === 'running') && mayAffectGeometry(animation)) ?? false;
     let animated = hasGeoAnim(this);
     let layered = onTop(this);
     for (let at = above(this); at !== null; at = above(at)) {
