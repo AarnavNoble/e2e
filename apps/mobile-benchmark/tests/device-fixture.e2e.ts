@@ -100,6 +100,25 @@ test.describe('device fixture', () => {
     await expect(screen.getByTestId('Login Form')).toBeVisible();
   });
 
+  test('clearKeychain removes the token storage.clear() leaves behind', { platforms: ['ios'] }, async ({ context, screen }) => {
+    const token = screen.getByTestId('token-status');
+    const reopen = async (): Promise<void> => {
+      await openScenario(context, 'Control Inventory');
+      await screen.getByTestId('tab-device').tap();
+    };
+    await context.clearKeychain();
+    await reopen();
+    await expect(token).toHaveText('token: none');
+    await screen.getByTestId('save-token').tap();
+    await expect(token).toHaveText('token: saved');
+    await context.storage.clear();
+    await reopen();
+    await expect(token).toHaveText('token: saved');
+    await context.clearKeychain();
+    await reopen();
+    await expect(token).toHaveText('token: none');
+  });
+
   test('foregroundApp after closeApp reports the closed session as APP_NOT_OPEN', async ({ app, context }) => {
     await app.close();
     const lost = await context.foregroundApp().then(

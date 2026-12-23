@@ -1,6 +1,7 @@
 import * as LocalAuthentication from "expo-local-authentication";
 import * as Location from "expo-location";
 import { useNetworkState } from "expo-network";
+import * as SecureStore from "expo-secure-store";
 import { useEffect, useRef, useState } from "react";
 import {
   type GestureResponderEvent,
@@ -32,6 +33,8 @@ const CHAT_HISTORY = 30;
 const DOUBLE_TAP_WINDOW_MS = 300;
 const DELAYED_BUTTON_MS = 1500;
 const LAUNCH_ARGUMENT_NAMES = ["e2eQuoted", "e2eFlag", "e2eCount", "e2eList"] as const;
+
+const TOKEN_KEY = "benchmark-token";
 
 const readLaunchArguments = (): string | undefined => {
   if (Platform.OS !== "ios") return undefined;
@@ -433,7 +436,13 @@ function DeviceSection() {
   const network = useNetworkState();
   const [location, setLocation] = useState("location: not read");
   const [biometrics, setBiometrics] = useState("biometrics: idle");
+  const [token, setToken] = useState(() => SecureStore.getItem(TOKEN_KEY));
   const readRef = useRef(0);
+
+  const saveToken = () => {
+    SecureStore.setItem(TOKEN_KEY, "saved");
+    setToken(SecureStore.getItem(TOKEN_KEY));
+  };
 
   const readLocation = async () => {
     readRef.current += 1;
@@ -493,6 +502,12 @@ function DeviceSection() {
       </Text>
       <Text testID="biometrics-status" style={styles.status}>
         {biometrics}
+      </Text>
+      <TouchableOpacity testID="save-token" accessibilityRole="button" style={styles.button} onPress={saveToken}>
+        <Text style={styles.buttonText}>Save token</Text>
+      </TouchableOpacity>
+      <Text testID="token-status" style={styles.status}>
+        token: {token ?? "none"}
       </Text>
     </View>
   );
