@@ -1,4 +1,4 @@
-import { EngineError, pollCondition, type Deadline, type EngineCall, type ScrollDirection, type ViewportPoint } from '@e2e-dev/core/engine';
+import { EngineError, pollCondition, sleep, type Deadline, type EngineCall, type ScrollDirection, type ViewportPoint } from '@e2e-dev/core/engine';
 import { isPreMutationDetached, notActionable, stale } from './errors.ts';
 import { activeUnder, nextFrame, type NodeOps, type Readiness, type ScrollAlign } from './in-page/node-ops.ts';
 import { newObjectGroup, type CdpPage } from './page.ts';
@@ -99,6 +99,10 @@ export async function waitFrameShown(target: NodeTarget, stillMatches: () => Pro
 
 export const RETRY_ALIGNS: readonly ScrollAlign[] = ['end', 'center', 'start'];
 
+const COVERED_ALIGNS: readonly (ScrollAlign | undefined)[] = [undefined, ...RETRY_ALIGNS];
+
+const COVERED_WAITS_MS: readonly number[] = [0, 20, 100, 100, 500];
+
 export function whole(point: ViewportPoint): ViewportPoint {
   return { x: Math.round(point.x), y: Math.round(point.y) };
 }
@@ -156,7 +160,14 @@ export async function actionableTarget(
   let frameScrolled = false;
   const scrollsFrameFirst = scroll && typeof enabled !== 'object' && target.frameId !== target.page.mainFrame;
   const probe = async (): Promise<ActionableTarget | string> => {
-    const align = covered && scroll ? RETRY_ALIGNS[retries++ % RETRY_ALIGNS.length] : undefined;
+    let align: ScrollAlign | undefined;
+    if (covered && scroll) {
+      retries += 1;
+      const pause = Math.min(COVERED_WAITS_MS[Math.min(retries, COVERED_WAITS_MS.length) - 1]!, target.deadline.remaining());
+      if (pause > 0) await sleep(pause, target.call.signal).catch(() => undefined);
+      if (target.call.signal.aborted) return reason;
+      align = COVERED_ALIGNS[retries % COVERED_ALIGNS.length];
+    }
     covered = false;
     const alignment = align === undefined ? [] as const : [align] as const;
     if (scrollsFrameFirst && align === undefined && frameRetries === 0) {

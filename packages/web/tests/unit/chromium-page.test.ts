@@ -70,6 +70,17 @@ const PAGES: Readonly<Record<string, string>> = {
     <div style="height:3000px"></div>
     <script>addEventListener('scroll', () => { document.querySelector('#menu').hidden = true; });</script>
   </body>`,
+  '/scroll-lock': `<!doctype html><style>.scrolling li { pointer-events: none } li { height: 40px }</style><body>
+    <ul id="list">${Array.from({ length: 60 }, (_, index) => `<li><button id="plan-${index}" onmouseenter="this.dataset.hovered = 'yes'" onclick="document.querySelector('#out').textContent = 'picked ${index}'">Plan ${index}</button></li>`).join('')}</ul><output id="out"></output>
+    <script>
+      let timer;
+      addEventListener('scroll', () => {
+        document.body.classList.add('scrolling');
+        clearTimeout(timer);
+        timer = setTimeout(() => document.body.classList.remove('scrolling'), 150);
+      });
+    </script>
+  </body>`,
   '/open-frame': `<!doctype html><body><iframe></iframe><script>frames[0].document.open(); frames[0].document.write('<p>Invoice #42</p>');</script></body>`,
   '/worker': `<!doctype html><body><p>Worker</p><script>
     const source = "fetch('" + location.origin + "/slow').then((response) => response.text()).then(postMessage)";
@@ -1409,6 +1420,17 @@ describe('CdpPage regressions on real Chromium', () => {
       await own.evaluateMainWorld(own.mainFrame, `for (const item of document.querySelectorAll('#menu > button')) item.style.width = '${width}'`);
       await performOnNode(own, registry, (await onlyNode(own, '#menu > :nth-child(45)')).ref, { kind: 'tap' }, call(2_000));
       expect(await own.evaluateMainWorld<[string, number]>(own.mainFrame, `[document.querySelector('#picked').textContent, scrollY]`)).toEqual(['reviewer-45', 0]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('taps and hovers a row below the fold on a page that turns off pointer events while it scrolls', async () => {
+    const own = await tab('/scroll-lock');
+    try {
+      await performOnNode(own, registry, (await onlyNode(own, '#plan-30')).ref, { kind: 'tap' }, call(5_000));
+      await performOnNode(own, registry, (await onlyNode(own, '#plan-45')).ref, { kind: 'hover' }, call(5_000));
+      expect(await own.evaluateMainWorld<[string, string | undefined]>(own.mainFrame, `[document.querySelector('#out').textContent, document.querySelector('#plan-45').dataset.hovered]`)).toEqual(['picked 30', 'yes']);
     } finally {
       await own.close();
     }
