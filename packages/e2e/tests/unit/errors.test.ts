@@ -97,7 +97,7 @@ describe('classifyError', () => {
     expect(classifyError('string failure').category).toBe('test');
   });
 
-  it('appends the cause chain to a plain error, the way fetch reports a refused connection', () => {
+  it('keeps refused-connection details in direct aggregates and the fetch cause chain', () => {
     const refused = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:3000'), { code: 'ECONNREFUSED' });
     expect(classifyError(new TypeError('fetch failed', { cause: refused })).message).toBe(
       'fetch failed: connect ECONNREFUSED 127.0.0.1:3000',
@@ -106,6 +106,10 @@ describe('classifyError', () => {
       [Object.assign(new Error(''), { code: 'ECONNREFUSED' }), new Error('connect ECONNREFUSED ::1:3000')],
       '',
     );
+    expect(classifyError(aggregate).message).toBe('ECONNREFUSED; connect ECONNREFUSED ::1:3000');
+    expect(classifyError(new AggregateError(aggregate.errors, 'All promises were rejected')).message).toBe(
+      'All promises were rejected: ECONNREFUSED; connect ECONNREFUSED ::1:3000',
+    );
     expect(classifyError(new TypeError('fetch failed', { cause: aggregate })).message).toBe(
       'fetch failed: ECONNREFUSED; connect ECONNREFUSED ::1:3000',
     );
@@ -113,6 +117,26 @@ describe('classifyError', () => {
     expect(messageWithCauses(new Error('outer', { cause: 'text' }))).toBe('outer: text');
     const deep = new Error('a', { cause: new Error('b', { cause: new Error('c', { cause: new Error('d', { cause: new Error('e') }) }) }) });
     expect(messageWithCauses(deep)).toBe('a: b: c: d');
+  });
+
+  it('keeps member causes and distinct connection details in aggregates', () => {
+    const refused = new Error('connect ECONNREFUSED 127.0.0.1:80');
+    const fetch = new TypeError('fetch failed', { cause: refused });
+    expect(classifyError(new AggregateError([fetch], 'All promises were rejected')).message).toBe(
+      'All promises were rejected: fetch failed: connect ECONNREFUSED 127.0.0.1:80',
+    );
+    expect(classifyError(new AggregateError([refused], 'connect ECONNREFUSED 127.0.0.1:8000')).message).toBe(
+      'connect ECONNREFUSED 127.0.0.1:8000: connect ECONNREFUSED 127.0.0.1:80',
+    );
+  });
+
+  it('still classifies aggregates with cyclic, unprintable or long members', () => {
+    const failure = new AggregateError([Object.create(null), new Error('offline')], 'All promises were rejected');
+    failure.errors.push(failure);
+    expect(classifyError(failure).message).toContain('offline');
+    expect(classifyError(failure).message).toContain('All promises were rejected');
+    const long = 'x'.repeat(100_000);
+    expect(classifyError(new AggregateError([new Error(long)], 'outer')).message).toBe(`outer: ${long}`);
   });
 
   it('applies the canonical driver mapping to EngineErrors from any surface', () => {

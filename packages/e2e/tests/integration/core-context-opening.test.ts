@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { launch, prepare, type Context, type Engine } from '@e2e-dev/core';
 import { AgentError } from '@e2e-dev/core/lib/agent/error';
+import { classifyError } from '@e2e-dev/core/lib/internal/errors';
 import { createFakeEngine } from '../helpers/fake-engine.ts';
 import { gate } from '../helpers/gate.ts';
 import type { ScriptedNode } from '../helpers/scripted-scene.ts';
@@ -169,6 +170,7 @@ describe('@e2e-dev/core context opening', { timeout: 30_000 }, () => {
           name: 'AggregateError',
           errors: [{ message: expect.stringContaining('runtime cleanup failed') }],
         });
+        expect(classifyError(failure).message.match(/runtime cleanup failed/g)).toHaveLength(1);
       }
       const directory = String(remove.mock.calls[0]![0]);
       const warnings = channel === 'onEvent' ? onEvent.mock.calls.filter(([event]) => event.type === 'notice').map(([event]) => event.message)

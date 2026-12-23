@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineTool } from '@e2e-dev/core/agent';
 import { launch, prepare, secrets, type Context, type Engine } from '@e2e-dev/core';
 import { z } from 'zod';
+import { classifyError } from '@e2e-dev/core/lib/internal/errors';
 import { createFakeEngine } from '../helpers/fake-engine.ts';
 import { gate } from '../helpers/gate.ts';
 import { scripted, shop } from '../helpers/core-shop.ts';
@@ -126,10 +127,14 @@ describe('@e2e-dev/core launch lifecycle', { timeout: 60_000 }, () => {
     const runtime = prepare(fake.engine, { cwd: dir });
     await expect(launch(runtime)).rejects.toThrow('startup failed');
     await expect(runtime.dispose()).rejects.toMatchObject({ errors: [{ message: expect.stringContaining('release failed') }] });
-    await expect(launch(fake.engine, { cwd: dir })).rejects.toMatchObject({
+    const failure = await launch(fake.engine, { cwd: dir }).catch((cause: unknown) => cause);
+    expect(failure).toMatchObject({
       code: 'ENGINE_FAILURE',
       errors: [{ message: expect.stringContaining('startup failed') }, { message: expect.stringContaining('release failed') }],
     });
+    const message = classifyError(failure).message;
+    expect(message.match(/startup failed/g)).toHaveLength(1);
+    expect(message).toContain('release failed');
   });
 
   it.each(['launch', 'restore'])('releases the slot before reporting cancellation during %s', async (stage) => {
