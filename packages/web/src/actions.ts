@@ -84,9 +84,8 @@ const ARIA_ROLES = [
 async function setChecked(target: ActionTarget, checked: boolean, operation: ConnectionBudget): Promise<void> {
   const deadline = new Deadline(operation.timeoutMs);
   const remaining = (): number => Math.max(1, deadline.remaining());
-  const element: ElementHandle<Element> =
-    target.kind === 'element' ? target.element : await target.locator.elementHandle({ timeout: operation.timeoutMs });
   const verb = checked ? 'check' : 'uncheck';
+  const element = await elementInShownFrame(target, deadline, operation.signal, verb);
   let control: JSHandle<Element> | undefined;
   let watch: JSHandle<ChangeWatch | null> | undefined;
   let settled = false;
@@ -198,6 +197,66 @@ async function setChecked(target: ActionTarget, checked: boolean, operation: Con
     void control?.dispose().catch(() => undefined);
     if (target.kind === 'locator') void element.dispose().catch(() => undefined);
   }
+}
+
+async function elementInShownFrame(target: ActionTarget, deadline: Deadline, signal: AbortSignal, verb: string): Promise<ElementHandle<Element>> {
+  if (target.kind === 'element') {
+    await pollCondition({
+      deadline,
+      signal,
+      negated: false,
+      evaluate: () => frameShown(target.element),
+      onTimeout: () => new EngineError('NOT_ACTIONABLE', `${verb}: the frame it is in is not visible`, { retryable: false }),
+    });
+    return target.element;
+  }
+  const resolve = (): Promise<ElementHandle<Element>> => target.locator.elementHandle({ timeout: Math.max(1, deadline.remaining()) });
+  const first = await resolve();
+  const frame = await first.ownerFrame().catch((cause: unknown) => {
+    void first.dispose().catch(() => undefined);
+    throw cause;
+  });
+  if (frame === null || frame.parentFrame() === null) return first;
+  void first.dispose().catch(() => undefined);
+  const inShownFrame = async (): Promise<ElementHandle<Element> | undefined> => {
+    const element = await resolve();
+    let shown = false;
+    try {
+      shown = await frameShown(element);
+    } finally {
+      if (!shown) void element.dispose().catch(() => undefined);
+    }
+    return shown ? element : undefined;
+  };
+  let found: ElementHandle<Element> | undefined;
+  await pollCondition({
+    deadline,
+    signal,
+    negated: false,
+    evaluate: async () => {
+      const probe = await inShownFrame();
+      if (probe === undefined) return false;
+      void probe.dispose().catch(() => undefined);
+      found = await inShownFrame();
+      return found !== undefined;
+    },
+    onTimeout: () => new EngineError('NOT_ACTIONABLE', `${verb}: the frame it is in is not visible`, { retryable: false }),
+  });
+  return found!;
+}
+
+async function frameShown(element: ElementHandle<Element>): Promise<boolean> {
+  let frame = await element.ownerFrame();
+  while (frame !== null && frame.parentFrame() !== null) {
+    const owner = await frame.frameElement();
+    try {
+      if (!(await owner.isVisible())) return false;
+    } finally {
+      void owner.dispose().catch(() => undefined);
+    }
+    frame = frame.parentFrame();
+  }
+  return true;
 }
 
 type RadioKind = 'native' | 'aria' | null;
