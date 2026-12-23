@@ -82,11 +82,19 @@ export function createBrowserScreenExpectation(
         const deadline = engine.deadline(options?.timeout ?? engine.assertionTimeout);
         await pollScreen(engine, api, negated, message, matcher.expected, deadline, async (reads, signal) => {
           const url = await reads.read((timeoutMs) => engine.session.windows.url({ ...engine.readOperation(timeoutMs), signal }));
-          return matcher.evaluate(url);
+          return matcher.evaluate(withoutFragmentDirective(url));
         });
       }, { verifies: true });
     },
   };
+}
+
+function withoutFragmentDirective(url: string): string {
+  const hash = url.indexOf('#');
+  if (hash === -1) return url;
+  const directive = url.indexOf(':~:', hash);
+  if (directive === -1) return url;
+  return url.slice(0, directive === hash + 1 ? hash : directive);
 }
 
 async function pollScreen(

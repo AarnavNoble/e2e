@@ -478,6 +478,13 @@ test('waitForURL reads URL globs, and toHaveURL compares exactly, as in Playwrig
   await expect(screen).toHaveURL('/classes?filter={"a":1}');
 });
 
+test('toHaveURL reads the URL without its text fragment directive, as in Playwright', async ({ screen }) => {
+  await screen.navigate('/classes#cards:~:text=card');
+  await expect(screen).toHaveURL('/classes#cards');
+  await screen.navigate('/classes?tab=a#:~:text=card');
+  await expect(screen).toHaveURL('/classes?tab=a');
+});
+
 test('a URL glob prints as written', async ({ context, screen }) => {
   await screen.navigate('/classes');
   await screen.waitForURL('**/checkout', { timeout: 300 });
@@ -613,6 +620,7 @@ describe('web platform integration', () => {
     'reads wait for a node that arrives late',
     'toHaveURL ignoreCase folds the comparison',
     'waitForURL reads URL globs, and toHaveURL compares exactly, as in Playwright',
+    'toHaveURL reads the URL without its text fragment directive, as in Playwright',
     'string and RegExp URL patterns match what they name',
     'toHaveRole compares the role the tree reads',
     'toBeEmpty reads an input or textarea by value and anything else by text content',
