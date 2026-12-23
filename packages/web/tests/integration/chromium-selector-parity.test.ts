@@ -242,6 +242,13 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=table[name="Invoices"s]', ['captioned']);
   });
 
+  it('names a figure whose aria-labelledby target is empty with the empty name, not its figcaption, as Playwright does', async () => {
+    await setBoth('<span id="variant"></span><figure aria-labelledby="variant" data-testid="photo"><img alt="Back view"><figcaption>Trail pack</figcaption></figure>');
+    expect(await pwPage.getByRole('figure', { name: '', exact: true }).count()).toBe(1);
+    await expectSameAsPlaywright('role=figure[name=""]', ['photo']);
+    expect((await handle.locate(byRole('figure', ''), op)).map((node) => [node.testId, node.name])).toEqual([['photo', undefined]]);
+  });
+
   it("aligns raw role= names read through aria-labelledby from an svg's desc only when the svg is hidden", async () => {
     await setBoth(`
       <button aria-labelledby="hidden-chart" data-testid="hidden-chart-ref">Details</button>

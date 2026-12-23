@@ -1542,7 +1542,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (accnameOnly && el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
     const alternative = altOf(el) ?? (isPresentational(el) ? null : svgTitleOf(el)) ?? optionLabelOf(el);
     if (alternative !== null) return alternative;
-    const caption = namingChildOf(el);
+    const caption = localOf(el) === 'table' || labelledByTargetsOf(el) === null ? namingChildOf(el) : undefined;
     if (caption !== undefined) {
       const captionText = readsAccname(caption) ? accnameOf(caption) : nameTextOf(caption, true);
       if (captionText !== '') return captionText;
