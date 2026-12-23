@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from 'playwright-core';
 import { ConfigurationError, rejectUnknownKeys, type Engine, type EngineService } from '@e2e-dev/core/engine';
-import { defineWebEngine } from './definition.ts';
+import { defineWebEngine, MISSING_APP_MESSAGE } from './definition.ts';
 import type { WebExtension } from './fixtures.ts';
 import { isPlainObject, validateContextOptions, validatePixelSize, type WebAppBaseOptions, type WebAppOptions, type WebLaunchOptions, type WebOptions } from './options.ts';
 import { asBrowserProvider, type BrowserProvider, type WebResource } from './provider.ts';
@@ -88,7 +88,7 @@ export function web(options: WebOptions): WebEngine {
 }
 
 function resolveWebSettings(options: WebOptions): WebSettings {
-  if (!isRecord(options)) throw new ConfigurationError('INVALID_CONFIG', 'web() needs app.url or app.service');
+  if (!isRecord(options)) throw new ConfigurationError('INVALID_CONFIG', MISSING_APP_MESSAGE);
   if ('allowedOrigins' in options) {
     throw new ConfigurationError(
       'INVALID_CONFIG',

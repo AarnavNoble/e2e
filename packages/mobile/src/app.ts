@@ -26,7 +26,12 @@ function nonBlank(declared: MobileAppOptions, field: keyof MobileAppDeclaration)
 }
 
 export function validateApp(declared: MobileAppOptions, platform: MobilePlatform): NamedMobileApp {
-  if (typeof declared !== 'object' || declared === null || Array.isArray(declared)) throw new ConfigurationError('INVALID_CONFIG', 'mobile() needs an app object');
+  if (typeof declared !== 'object' || declared === null || Array.isArray(declared)) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      "mobile() needs app.bundleId or app.appPath in its options, such as mobile({ platform: 'ios', app: { bundleId: 'com.example.app' } }). If app is set in the target, move it into mobile().",
+    );
+  }
   const url = 'url' in declared ? declared.url : undefined;
   if (typeof url === 'string' && url.startsWith('file:')) {
     throw new ConfigurationError(
@@ -44,6 +49,18 @@ export function validateApp(declared: MobileAppOptions, platform: MobilePlatform
     if (Object.hasOwn(declared, appKey)) {
       throw new ConfigurationError('INVALID_CONFIG', `app.${appKey} belongs on the target: { engine: mobile({ platform, app }), ${targetKey} }`);
     }
+  }
+  if (Object.hasOwn(declared, 'command')) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      'app.command belongs in services: add services: { frontend: server({ executable, args, host, port }) } to the config, with server imported from e2e and the host and port from app.readyUrl.',
+    );
+  }
+  if (Object.hasOwn(declared, 'readyUrl')) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      "app.readyUrl belongs in services: use its path as readyPath in server({ executable, args, host, port, readyPath }). If the runner does not start the app's server, remove app.readyUrl.",
+    );
   }
   rejectUnknownKeys('app', declared, APP_KEYS);
   nonBlank(declared, 'bundleId');

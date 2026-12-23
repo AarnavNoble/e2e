@@ -11,7 +11,12 @@ export interface DesktopApp {
 export type NamedDesktopApp = DesktopApp & ({ readonly bundleId: string } | { readonly bundleId?: undefined; readonly appPath: string });
 
 export function validateDesktopApp(app: DesktopAppOptions, platform: DesktopPlatform): NamedDesktopApp {
-  if (typeof app !== 'object' || app === null || Array.isArray(app)) throw new ConfigurationError('INVALID_CONFIG', 'desktop() needs app.bundleId or app.appPath');
+  if (typeof app !== 'object' || app === null || Array.isArray(app)) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      "desktop() needs app.bundleId or app.appPath in its options, such as desktop({ app: { bundleId: 'com.example.app' } }). If app is set in the target, move it into desktop().",
+    );
+  }
   if ('url' in app && app.url !== undefined) {
     throw new ConfigurationError('INVALID_CONFIG', 'app.url is declared, but a desktop() target drives an installed app; name it with app.bundleId or app.appPath');
   }
@@ -25,6 +30,18 @@ export function validateDesktopApp(app: DesktopAppOptions, platform: DesktopPlat
     if (Object.hasOwn(app, appKey)) {
       throw new ConfigurationError('INVALID_CONFIG', `app.${appKey} belongs on the target: { engine: desktop({ app }), ${targetKey} }`);
     }
+  }
+  if (Object.hasOwn(app, 'command')) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      'app.command belongs in services: add services: { frontend: server({ executable, args, host, port }) } to the config, with server imported from e2e and the host and port from app.readyUrl.',
+    );
+  }
+  if (Object.hasOwn(app, 'readyUrl')) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      "app.readyUrl belongs in services: use its path as readyPath in server({ executable, args, host, port, readyPath }). If the runner does not start the app's server, remove app.readyUrl.",
+    );
   }
   rejectUnknownKeys('app', app, ['bundleId', 'appPath', 'launchArguments']);
   const bundleId = nonEmpty(app.bundleId, 'app.bundleId');

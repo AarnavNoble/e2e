@@ -84,7 +84,7 @@ describe('manifest', () => {
       expect(() => mobile(options as never)).toThrowError(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining("mobile() needs platform: 'ios' or 'android'") }));
     }
     expect(() => mobile({ platform: 'ios', app: 'x' } as never)).toThrowError(
-      expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('app object') }),
+      expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('mobile() needs app.bundleId or app.appPath in its options') }),
     );
   });
 

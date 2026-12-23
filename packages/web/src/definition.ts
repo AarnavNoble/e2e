@@ -19,6 +19,9 @@ import { DEFAULT_VIEWPORT } from './support.ts';
 import { ChromiumWorker } from './chromium/worker.ts';
 import { doctorWeb, prepareWeb, WebWorker, type WebSettings } from './worker.ts';
 
+export const MISSING_APP_MESSAGE =
+  "web() needs app.url or app.service in its options, such as web({ app: { url: 'http://localhost:3000' } }). If app is set in the target, move it into web().";
+
 const NATIVE_APP_KEYS = ['bundleId', 'appPath', 'launchArguments', 'linkBase'] as const;
 
 const WEB_APP_KEYS = ['url', 'service', 'basicAuth', 'permissions', 'headers', 'credentialOrigins'] as const;
@@ -83,7 +86,7 @@ export function defineWebEngine(settings: WebSettings, options: WebOptions): Eng
 
 function validateWebApp(options: WebOptions, settings: WebSettings): ValidatedWebApp {
   const { app } = options;
-  if (!isPlainObject(app)) throw new ConfigurationError('INVALID_CONFIG', 'web() needs app.url or app.service');
+  if (!isPlainObject(app)) throw new ConfigurationError('INVALID_CONFIG', MISSING_APP_MESSAGE);
   for (const key of NATIVE_APP_KEYS) {
     if (Reflect.get(app, key) !== undefined) {
       throw new ConfigurationError('INVALID_CONFIG', `app.${key} is declared, which describes an installed device app; a web() target opens app.url`);
@@ -93,6 +96,18 @@ function validateWebApp(options: WebOptions, settings: WebSettings): ValidatedWe
     if (Object.hasOwn(app, appKey)) {
       throw new ConfigurationError('INVALID_CONFIG', `app.${appKey} belongs on the target: { engine: web({ app }), ${targetKey} }`);
     }
+  }
+  if (Object.hasOwn(app, 'command')) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      "app.command belongs in services: add services: { frontend: server({ executable, args, host, port }) } to the config, with server imported from e2e and the host and port from app.url. Then use web({ app: { service: 'frontend' } }) in place of app.url. If app.url has a path, keep app.url and use its path as readyPath in server().",
+    );
+  }
+  if (Object.hasOwn(app, 'readyUrl')) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      "app.readyUrl belongs in services: use its path as readyPath in server({ executable, args, host, port, readyPath }). If the runner does not start the app's server, remove app.readyUrl.",
+    );
   }
   rejectUnknownKeys('app', app, WEB_APP_KEYS);
   if ((app.url === undefined) === (app.service === undefined)) {
