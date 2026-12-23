@@ -157,7 +157,8 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `maxDiffPixelRatio` | `0` | What share of the pixels can differ, 0 to 1 |
 | `scale` | `'css'` | `'css'` captures one image pixel per CSS pixel or logical point; `'device'` keeps native device pixels without downscaling |
 | `mask` | none | Locators painted over before the comparison, for content that changes between runs |
-| `maskColor` | `#ff00ff` | Color of the mask boxes |
+| `maskRegions` | none | Rectangles painted over, measured like `clip`, for content no locator reaches |
+| `maskColor` | `#ff00ff` | Color of the `mask` boxes and `maskRegions` |
 | `timeout` | `expect.timeout` | Assertion budget in milliseconds |
 
 To set defaults for every call, put them in the config. An option a call sets wins over it:

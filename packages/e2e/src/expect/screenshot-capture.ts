@@ -15,6 +15,7 @@ export interface CaptureRequest {
   readonly target: ScreenshotTarget;
   readonly scale: ScreenshotScale;
   readonly masks: readonly LocatorExpression[];
+  readonly maskRegions: readonly ImageBox[];
   readonly maskColor: readonly [number, number, number];
 }
 
@@ -97,16 +98,17 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
   }
   const pixelScale = pixels.scale > 0 ? pixels.scale : 1;
   const native = request.scale === 'device' || pixelScale === 1;
-  if (native && cut.keep === undefined && request.masks.length === 0) {
+  if (native && cut.keep === undefined && request.masks.length === 0 && request.maskRegions.length === 0) {
     return { image: rawPngImage(pixels.data) };
   }
   const boxScale = request.scale === 'device' ? pixelScale : 1;
   const scroll = pixels.scroll ?? { x: 0, y: 0 };
   let image: RgbaImage;
+  let whole: ImageSize = pixels;
   let corner = { x: 0, y: 0 };
   if (native) {
     if (cut.keep !== undefined) {
-      const box = keptBox(cut.keep, scroll);
+      const box = scrolledBox(cut.keep.box, cut.keep.scrolls, scroll);
       const kept = clipBox(pixels, boxScale === 1 ? box : scaleBox(box, boxScale));
       if (kept === undefined) return cut.keep.outside(logicalSize(pixels, pixelScale));
       image = await cropPngToRgba(pixels.data, kept);
@@ -120,24 +122,30 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
       (raw) => logicalSize(raw, pixelScale),
       pixels,
     );
+    whole = { width: image.width, height: image.height };
     if (cut.keep !== undefined) {
-      const kept = clipBox(image, keptBox(cut.keep, scroll));
+      const kept = clipBox(image, scrolledBox(cut.keep.box, cut.keep.scrolls, scroll));
       if (kept === undefined) return cut.keep.outside(image);
       image = cropImage(image, kept);
       corner = kept;
     }
   }
-  if (request.masks.length === 0) return { image: decodedImage(image) };
-  const boxes = masked.map((rect) => ({
+  if (masked.length === 0 && request.maskRegions.length === 0) return { image: decodedImage(image) };
+  const boxes: ImageBox[] = masked.map((rect) => ({
     x: (rect.x + scroll.x) * boxScale - corner.x,
     y: (rect.y + scroll.y) * boxScale - corner.y,
     width: rect.width * boxScale,
     height: rect.height * boxScale,
   }));
+  const regionsScroll = cut.keep?.scrolls === true;
+  for (const region of request.maskRegions) {
+    const pixelBox = clipBox(whole, scaleBox(scrolledBox(region, regionsScroll, scroll), boxScale));
+    if (pixelBox !== undefined) boxes.push({ ...pixelBox, x: pixelBox.x - corner.x, y: pixelBox.y - corner.y });
+  }
   return { image: decodedImage(paintBoxes(image, boxes, request.maskColor)) };
 }
 
-function keptBox({ box, scrolls }: Keep, scroll: { readonly x: number; readonly y: number }): ImageBox {
+function scrolledBox(box: ImageBox, scrolls: boolean, scroll: { readonly x: number; readonly y: number }): ImageBox {
   return scrolls ? { ...box, x: box.x + scroll.x, y: box.y + scroll.y } : box;
 }
 

@@ -56,6 +56,14 @@ function rgbAt(image: { width: number; data: Uint8Array }, x: number, y: number)
   return [...image.data.subarray(at, at + 3)];
 }
 
+function countColor(image: { width: number; height: number; data: Uint8Array }, rgb: readonly number[]): number {
+  let count = 0;
+  for (let at = 0; at < image.width * image.height * 4; at += 4) {
+    if (image.data[at] === rgb[0] && image.data[at + 1] === rgb[1] && image.data[at + 2] === rgb[2]) count += 1;
+  }
+  return count;
+}
+
 const SECURE_TREE: SemanticNode = {
   ...TREE,
   children: [...TREE.children!, { ref: { id: 'password', revision: '' }, role: 'textbox', name: 'Password', states: { secure: true, hidden: false } }],
@@ -366,6 +374,28 @@ test('after a fill', async ({ screen }) => {
   );
 
   it(
+    'keeps no screenshot the engine withheld, even with a clip and mask regions over the whole of it',
+    async () => {
+      const withheld = createFakeEngine({ tree: SECURE_TREE, pixels: () => ({ maskedRegionCount: 0 }) });
+      const test = `import { test, expect } from 'e2e';
+
+test('covered', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveScreenshot('home', { clip: { x: 0, y: 0, width: 200, height: 100 }, maskRegions: [{ x: 0, y: 0, width: ${WIDTH}, height: ${HEIGHT} }] });
+});
+`;
+      const { outcome, project } = await runProject({ 'tests/covered.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(withheld) });
+      try {
+        expect(attemptOf(outcome, 'covered').error).toMatchObject({ category: 'configuration', code: 'POLICY_DENIED' });
+        expect(existsSync(path.join(project.dir, 'tests', 'covered.e2e.ts-snapshots'))).toBe(false);
+      } finally {
+        project.cleanup();
+      }
+    },
+    60_000,
+  );
+
+  it(
     'keeps waiting for a screenshot the engine did not take on a screen with a secure field',
     async () => {
       let captures = 0;
@@ -538,6 +568,174 @@ test('framed', async ({ screen }) => {
   );
 
   it(
+    'paints maskRegions measured from the viewport into a clip, beside locator masks, and keeps the rest of the clip',
+    async () => {
+      const { fake } = screenEngine(() => screenPng(WHITE, BLUE, 2));
+      const test = `import { test, expect } from 'e2e';
+
+test('regions', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveScreenshot('top', {
+    clip: { x: 90, y: 0, width: 300, height: 100 },
+    mask: [screen.getByTestId('clock')],
+    maskRegions: [{ x: 120, y: 50, width: 20, height: 20 }, { x: 80, y: 80, width: 20, height: 10 }, { x: 600, y: 0, width: 10, height: 10 }],
+    maskColor: '#00ff00',
+  });
+});
+
+test('whole screen regions', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveScreenshot('whole', { maskRegions: [{ x: 120, y: 50, width: 20, height: 20 }], maskColor: '#00ff00' });
+});
+
+test('locator regions', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.getByRole('button')).toHaveScreenshot('button', { maskRegions: [{ x: 130, y: 60, width: 100, height: 100 }], maskColor: '#00ff00' });
+});
+`;
+      const { outcome, project } = await runProject({ 'tests/regions.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
+      try {
+        expect(attemptOf(outcome, 'regions').error?.message).toContain('no stored screenshot');
+        expect(attemptOf(outcome, 'locator regions').error?.message).toContain('no stored screenshot');
+        expect(attemptOf(outcome, 'whole screen regions').error?.message).toContain('no stored screenshot');
+        const directory = path.join(project.dir, 'tests', 'regions.e2e.ts-snapshots');
+        const top = readPng(path.join(directory, `top${SUFFIX}.png`));
+        const GREEN = [0, 255, 0];
+        expect([top.width, top.height]).toEqual([300, 100]);
+        expect(rgbAt(top, 100 - 90, 50)).toEqual([...BLUE]);
+        expect(rgbAt(top, 119 - 90, 69)).toEqual([...BLUE]);
+        expect(rgbAt(top, 120 - 90, 50)).toEqual(GREEN);
+        expect(rgbAt(top, 139 - 90, 69)).toEqual(GREEN);
+        expect(rgbAt(top, 140 - 90, 60)).toEqual([...WHITE]);
+        expect(rgbAt(top, 129 - 90, 70)).toEqual([...WHITE]);
+        expect(rgbAt(top, 0, 80)).toEqual(GREEN);
+        expect(rgbAt(top, 9, 89)).toEqual(GREEN);
+        expect(rgbAt(top, 10, 85)).toEqual([...WHITE]);
+        expect(rgbAt(top, 0, 79)).toEqual([...WHITE]);
+        expect(rgbAt(top, 310 - 90, 15)).toEqual(GREEN);
+        const painted = countColor(top, GREEN);
+        expect(painted).toBe(20 * 20 + 10 * 10 + 50 * 10);
+
+        const whole = readPng(path.join(directory, `whole${SUFFIX}.png`));
+        expect([whole.width, whole.height]).toEqual([WIDTH, HEIGHT]);
+        expect(rgbAt(whole, 119, 50)).toEqual([...BLUE]);
+        expect(rgbAt(whole, 120, 50)).toEqual(GREEN);
+        expect(rgbAt(whole, 139, 69)).toEqual(GREEN);
+        expect(countColor(whole, GREEN)).toBe(20 * 20);
+
+        const button = readPng(path.join(directory, `button${SUFFIX}.png`));
+        expect([button.width, button.height]).toEqual([BUTTON.width, BUTTON.height]);
+        expect(rgbAt(button, 29, 19)).toEqual([...BLUE]);
+        expect(rgbAt(button, 30, 9)).toEqual([...BLUE]);
+        expect(rgbAt(button, 30, 10)).toEqual(GREEN);
+        expect(rgbAt(button, 39, 19)).toEqual(GREEN);
+        expect(countColor(button, GREEN)).toBe(10 * 10);
+
+        const second = await runExisting(project, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
+        expect(attemptOf(second, 'regions').error).toBeUndefined();
+        expect(attemptOf(second, 'locator regions').error).toBeUndefined();
+        expect(attemptOf(second, 'whole screen regions').error).toBeUndefined();
+      } finally {
+        project.cleanup();
+      }
+    },
+    30_000,
+  );
+
+  it(
+    'passes when only pixels under maskRegions change, and paints a fractional region ending on a half-pixel tie in a clip where it falls on the uncut screen',
+    async () => {
+      let screen = screenPng(WHITE, BLUE, 2);
+      const { fake } = screenEngine(() => screen);
+      const test = `import { test, expect } from 'e2e';
+
+test('held', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveScreenshot('held', {
+    clip: { x: 90, y: 0, width: 300, height: 100 },
+    maskRegions: [${JSON.stringify(BUTTON)}, { x: 92.3, y: 0, width: 0.2, height: 1 }],
+    maskColor: '#00ff00',
+  });
+});
+`;
+      const options = { appUrl: FAKE_APP_URL, config: fakeConfig(fake) };
+      const { outcome, project } = await runProject({ 'tests/held.e2e.ts': test }, options);
+      try {
+        expect(attemptOf(outcome, 'held').error?.message).toContain('no stored screenshot');
+        const held = readPng(path.join(project.dir, 'tests', 'held.e2e.ts-snapshots', `held${SUFFIX}.png`));
+        expect(rgbAt(held, 2, 0)).toEqual([0, 255, 0]);
+        expect(rgbAt(held, 1, 0)).toEqual([...WHITE]);
+        expect(rgbAt(held, 3, 0)).toEqual([...WHITE]);
+        expect(countColor(held, [0, 255, 0])).toBe(BUTTON.width * BUTTON.height + 1);
+
+        screen = screenPng(WHITE, RED, 2);
+        expect(attemptOf(await runExisting(project, options), 'held').error).toBeUndefined();
+      } finally {
+        project.cleanup();
+      }
+    },
+    30_000,
+  );
+
+  it(
+    'paints maskRegions on a whole screen at one image pixel per CSS pixel, with no clip or locator mask',
+    async () => {
+      let screen = screenPng(WHITE, BLUE);
+      const { fake } = screenEngine(() => screen);
+      const test = `import { test, expect } from 'e2e';
+
+test('plain', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveScreenshot('plain', { maskRegions: [${JSON.stringify(BUTTON)}], maskColor: '#00ff00' });
+});
+`;
+      const options = { appUrl: FAKE_APP_URL, config: fakeConfig(fake) };
+      const { outcome, project } = await runProject({ 'tests/plain.e2e.ts': test }, options);
+      try {
+        expect(attemptOf(outcome, 'plain').error?.message).toContain('no stored screenshot');
+        const plain = readPng(path.join(project.dir, 'tests', 'plain.e2e.ts-snapshots', `plain${SUFFIX}.png`));
+        expect([plain.width, plain.height]).toEqual([WIDTH, HEIGHT]);
+        expect(rgbAt(plain, BUTTON.x, BUTTON.y)).toEqual([0, 255, 0]);
+        expect(rgbAt(plain, BUTTON.x - 1, BUTTON.y)).toEqual([...WHITE]);
+        expect(countColor(plain, [0, 255, 0])).toBe(BUTTON.width * BUTTON.height);
+
+        screen = screenPng(WHITE, RED);
+        expect(attemptOf(await runExisting(project, options), 'plain').error).toBeUndefined();
+      } finally {
+        project.cleanup();
+      }
+    },
+    30_000,
+  );
+
+  it(
+    'measures maskRegions from the page on a full page, as a clip is, not moved by the scroll',
+    async () => {
+      const { fake } = screenEngine(() => pagePng(HEIGHT * 3, 600), { fullPage: true });
+      const test = `import { test, expect } from 'e2e';
+
+test('page regions', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveScreenshot('page', { fullPage: true, clip: { x: 0, y: 500, width: 200, height: 200 }, maskRegions: [{ x: 10, y: 600, width: 30, height: 40 }], maskColor: '#00ff00' });
+});
+`;
+      const { outcome, project } = await runProject({ 'tests/page-regions.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
+      try {
+        expect(attemptOf(outcome, 'page regions').error?.message).toContain('no stored screenshot');
+        const page = readPng(path.join(project.dir, 'tests', 'page-regions.e2e.ts-snapshots', `page${SUFFIX}.png`));
+        expect([page.width, page.height]).toEqual([200, 200]);
+        expect(rgbAt(page, 10, 100)).toEqual([0, 255, 0]);
+        expect(rgbAt(page, 39, 139)).toEqual([0, 255, 0]);
+        expect(rgbAt(page, 10, 99)).toEqual([...WHITE]);
+        expect(countColor(page, [0, 255, 0])).toBe(30 * 40);
+      } finally {
+        project.cleanup();
+      }
+    },
+    30_000,
+  );
+
+  it(
     'compares the whole page on an engine that captures it, with masks moved by how far the page is scrolled',
     async () => {
       const { fake, asked } = screenEngine(() => pagePng(HEIGHT * 3, 600), { fullPage: true });
@@ -647,7 +845,7 @@ test('masked button', async ({ screen }) => {
 
 test('tall', async ({ screen }) => {
   await screen.navigate('/');
-  await expect(screen.getByRole('button')).toHaveScreenshot('tall');
+  await expect(screen.getByRole('button')).toHaveScreenshot('tall', { maskRegions: [{ x: 60, y: 10, width: 20, height: 20 }], maskColor: '#00ff00' });
 });
 `;
       const whole = screenEngine(() => page, { tree, fullPage: true });
@@ -659,9 +857,13 @@ test('tall', async ({ screen }) => {
         expect([stored.width, stored.height]).toEqual([200, 800]);
         expect(rgbAt(stored, 0, 0)).toEqual([...BLUE]);
         expect(rgbAt(stored, 199, 799)).toEqual([...BLUE]);
+        expect(rgbAt(stored, 10, 210)).toEqual([0, 255, 0]);
+        expect(countColor(stored, [0, 255, 0])).toBe(20 * 20);
         expect(whole.asked.some((options) => options.fullPage === true)).toBe(true);
         const part = readPng(path.join(onScreen.project.dir, 'tests', 'tall.e2e.ts-snapshots', `tall${SUFFIX}.png`));
         expect([part.width, part.height]).toEqual([200, HEIGHT]);
+        expect(rgbAt(part, 10, 10)).toEqual([0, 255, 0]);
+        expect(countColor(part, [0, 255, 0])).toBe(20 * 20);
         expect(viewportOnly.asked).toHaveLength(2);
       } finally {
         onPage.project.cleanup();
@@ -881,6 +1083,13 @@ test('${title}', async ({ screen }) => {
     ['an unknown option', `'home', { animations: 'disabled' }`, '"animations"'],
     ['a fullPage that is not a boolean', `'home', { fullPage: 'yes' }`, 'fullPage must be a boolean'],
     ['an empty clip', `'home', { clip: { x: 0, y: 0, width: 0, height: 10 } }`, 'clip must be { x, y, width, height }'],
+    ['maskRegions that are not an array', `'home', { maskRegions: { x: 0, y: 0, width: 10, height: 10 } }`, 'maskRegions must be an array of { x, y, width, height } rectangles'],
+    ['a mask region with no height', `'home', { maskRegions: [{ x: 0, y: 0, width: 10, height: 0 }] }`, 'maskRegions[0] must be { x, y, width, height }'],
+    ['a mask region with a coordinate that is not finite', `'home', { maskRegions: [{ x: 0, y: 0, width: 10, height: 10 }, { x: Infinity, y: 0, width: 10, height: 10 }] }`, 'maskRegions[1] must be { x, y, width, height }'],
+    ['a mask region that is a locator', `'home', { maskRegions: [screen.getByTestId('clock')] }`, 'maskRegions[0] must be { x, y, width, height }'],
+    ['a mask region that is a hole in the array', `'home', { maskRegions: [, { x: 0, y: 0, width: 10, height: 10 }] }`, 'maskRegions[0] must be { x, y, width, height }'],
+    ['maskRegions that are an empty sparse array', `'home', { maskRegions: new Array(1) }`, 'maskRegions[0] must be { x, y, width, height }'],
+    ['a mask region with an unknown key', `'home', { maskRegions: [{ x: 0, y: 0, w: 10, height: 10 }] }`, '"w"'],
     ['a threshold above 1', `'home', { threshold: 2 }`, 'threshold must be a number from 0 to 1'],
     ['a negative timeout', `'home', { timeout: -1 }`, 'timeout must be a finite number of milliseconds, 0 or more'],
     ['a mask that is not a locator', `'home', { mask: ['#clock'] }`, 'mask must be an array of locators'],
@@ -1171,6 +1380,67 @@ test('device fullPage', async ({ screen }) => {
         expect([footer.width, footer.height]).toEqual([400, 200]);
       } finally {
         pPage.cleanup();
+      }
+    },
+    60_000,
+  );
+
+  it(
+    'scales fractional maskRegions to device pixels with scale: "device" on a screen, a clip, a locator, and a full page',
+    async () => {
+      const region = { x: 120.5, y: 50.5, width: 10, height: 10.25 };
+      const { fake } = screenEngine(() => screenPng(WHITE, BLUE, 2));
+      const test = `import { test, expect } from 'e2e';
+
+const options = { scale: 'device', maskRegions: [${JSON.stringify(region)}], maskColor: '#00ff00' };
+
+test('regions', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveScreenshot('css', { ...options, scale: 'css' });
+  await expect(screen).toHaveScreenshot('whole', options);
+  await expect(screen).toHaveScreenshot('clipped', { ...options, clip: { x: 90.25, y: 10.25, width: 100, height: 100 } });
+  await expect(screen.getByRole('button')).toHaveScreenshot('button', options);
+});
+`;
+      const { fake: pageFake } = screenEngine(() => pagePng(HEIGHT * 3, 600, 2), { fullPage: true });
+      const pageTest = `import { test, expect } from 'e2e';
+
+test('page', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveScreenshot('page', {
+    fullPage: true,
+    scale: 'device',
+    clip: { x: 0, y: 650, width: 200, height: 100 },
+    maskRegions: [{ x: 10.5, y: 700.5, width: 10, height: 10 }],
+    maskColor: '#00ff00',
+  });
+});
+`;
+      const runOptions = { updateSnapshots: true };
+      const onScreen = await runProject({ 'tests/regions.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake), runOptions });
+      const onPage = await runProject({ 'tests/regions.e2e.ts': pageTest }, { appUrl: FAKE_APP_URL, config: fakeConfig(pageFake), runOptions });
+      try {
+        expect(attemptOf(onScreen.outcome, 'regions').error).toBeUndefined();
+        expect(attemptOf(onPage.outcome, 'page').error).toBeUndefined();
+        const cases = [
+          { project: onScreen.project, name: 'css', size: [WIDTH, HEIGHT], first: [121, 51], last: [130, 60], around: BLUE },
+          { project: onScreen.project, name: 'whole', size: [WIDTH * 2, HEIGHT * 2], first: [241, 101], last: [260, 121], around: BLUE },
+          { project: onScreen.project, name: 'clipped', size: [200, 200], first: [60, 80], last: [79, 100], around: BLUE },
+          { project: onScreen.project, name: 'button', size: [BUTTON.width * 2, BUTTON.height * 2], first: [41, 1], last: [60, 21], around: BLUE },
+          { project: onPage.project, name: 'page', size: [400, 200], first: [21, 101], last: [40, 120], around: WHITE },
+        ] as const;
+        for (const { project, name, size, first, last, around } of cases) {
+          const image = readPng(path.join(project.dir, 'tests', 'regions.e2e.ts-snapshots', `${name}${SUFFIX}.png`));
+          expect([image.width, image.height], name).toEqual(size);
+          expect(rgbAt(image, first[0], first[1]), name).toEqual([0, 255, 0]);
+          expect(rgbAt(image, last[0], last[1]), name).toEqual([0, 255, 0]);
+          expect(rgbAt(image, first[0] - 1, first[1]), name).toEqual([...around]);
+          expect(rgbAt(image, first[0], first[1] - 1), name).toEqual([...around]);
+          expect(countColor(image, [0, 255, 0]), name).toBe((last[0] - first[0] + 1) * (last[1] - first[1] + 1));
+        }
+      } finally {
+        onScreen.project.cleanup();
+        onPage.project.cleanup();
       }
     },
     60_000,

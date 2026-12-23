@@ -30,10 +30,23 @@ function parseFullPage(api: string, value: unknown): boolean {
 }
 
 function parseClip(api: string, value: unknown): ImageBox | undefined {
-  if (value === undefined) return undefined;
-  const shape = `${api} option clip must be { x, y, width, height } in CSS pixels, with a width and height above 0`;
+  return value === undefined ? undefined : parseBox(api, 'clip', value);
+}
+
+export function parseMaskRegions(api: string, value: unknown): readonly ImageBox[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new TestError('INVALID_ARGUMENT', `${api} option maskRegions must be an array of { x, y, width, height } rectangles, got ${describeValue(value)}`);
+  }
+  const regions: ImageBox[] = [];
+  for (let index = 0; index < value.length; index += 1) regions.push(parseBox(api, `maskRegions[${index}]`, value[index]));
+  return regions;
+}
+
+function parseBox(api: string, option: string, value: unknown): ImageBox {
+  const shape = `${api} option ${option} must be { x, y, width, height } in CSS pixels, with a width and height above 0`;
   if (!isPlainObject(value)) throw new TestError('INVALID_ARGUMENT', `${shape}, got ${describeValue(value)}`);
-  rejectUnknownOptions(`${api} option clip`, value, CLIP_KEYS);
+  rejectUnknownOptions(`${api} option ${option}`, value, CLIP_KEYS);
   const { x, y, width, height } = value;
   if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(width) || !isFiniteNumber(height)) {
     throw new TestError('INVALID_ARGUMENT', shape);
