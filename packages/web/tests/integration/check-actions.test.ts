@@ -155,6 +155,12 @@ describe.each(KINDS)('through the %s target', (kind) => {
     expect(await page.getAttribute('#toggle', 'aria-checked')).toBe('false');
   });
 
+  test('checks the checkbox a switch label wraps, not the label', async ({ page }) => {
+    await page.setContent('<label role="switch" aria-checked="false" id="sms"><input type="checkbox" id="box" hidden>SMS reminders</label>');
+    expect(await perform(await targetOf(page, kind, '#sms'), { kind: 'check' })).toBeUndefined();
+    expect(await page.isChecked('#box')).toBe(true);
+  });
+
   test('fails a rejected click on a control a later re-render replaces', async ({ page }) => {
     await page.setContent(`
       <div id="terms"><label><input type="checkbox" id="box" onclick="event.preventDefault();

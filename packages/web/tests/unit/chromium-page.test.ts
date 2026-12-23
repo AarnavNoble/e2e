@@ -1160,10 +1160,13 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('waits for the disabled control of a tapped label before it taps', async () => {
+  it.each([
+    ['a label', '<label for="alerts">Send alerts</label><input type="checkbox" id="alerts" disabled>'],
+    ['a switch label', '<label role="switch" aria-checked="false"><input type="checkbox" id="alerts" disabled hidden>Send alerts</label>'],
+  ])('waits for the disabled control of a tapped %s before it taps', async (_kind, markup) => {
     const own = await tab('/plain');
     try {
-      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<label for="alerts">Send alerts</label><input type="checkbox" id="alerts" disabled>'`);
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '${markup}'`);
       const label = (await onlyNode(own, 'label')).ref;
       const callRegistryOp = own.callRegistryOp.bind(own);
       let checked: (state: unknown) => void = () => undefined;

@@ -13,8 +13,7 @@ const ROUTES: Readonly<Record<string, string>> = {
     <button onclick="window.open('/popup', '_blank')">Open</button>
     <button onclick="window.open('/covered', '_blank')">Open covered</button>
     <button onclick="window.open('/disabled', '_blank')">Open disabled</button>
-    <button onclick="window.open('/pointer', '_blank')">Open pointer</button>
-    <label><input type="checkbox" checked><span role="switch" aria-checked="false">Stuck switch</span></label>`,
+    <button onclick="window.open('/pointer', '_blank')">Open pointer</button>`,
   '/pointer': `<!doctype html>
     <style>body{margin:0}button{display:block;width:100px;height:40px}</style>
     <button onclick="window.close()">Close</button>
@@ -46,7 +45,6 @@ const ROUTES: Readonly<Record<string, string>> = {
     <label><input type="checkbox" onchange="window.close()">Done</label>
     <label><input type="checkbox" onchange="window.close()"><span>Span done</span></label>
     <label><input type="radio" name="pick" onchange="window.close()">Radio done</label>
-    <label><input type="checkbox" onchange="window.close()"><span role="switch" aria-checked="false">Switch done</span></label>
     <label><input type="checkbox" checked onchange="window.close()">Keep open</label>
     <label><input type="checkbox" onclick="event.preventDefault(); setTimeout(() => window.close(), 300)">Refuse</label>
     <label><input type="checkbox" onclick="event.preventDefault(); window.close()">Refuse now</label>
@@ -130,14 +128,6 @@ describe.each(BROWSERS)('a popup tab a checkbox closes, in $name', ({ name, inst
       expect(result, label).toMatchObject(reportsClose ? { status: 'fulfilled', value: undefined } : { status: 'rejected', reason: failed });
       expect(await session.screens(), label).toHaveLength(1);
     }
-  });
-
-  it.skipIf(!installed)('fails a check on a switch inside a label when the label box changes instead', async () => {
-    await using session = await launch(prepared);
-    await session.screen.navigate('/opener');
-    const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
-    await expect(popup.getByRole('switch', 'Switch done').check()).rejects.toMatchObject({ code: 'ACTION_FAILED' });
-    await expect(session.screen.getByRole('switch', 'Stuck switch').check({ timeout: 2_000 })).rejects.toMatchObject({ code: 'ACTION_FAILED' });
   });
 
   it.skipIf(!installed)('fails a check whose box refuses the click or is set back as its popup tab closes', async () => {

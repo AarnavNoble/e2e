@@ -289,7 +289,7 @@ function checkControl(node: Element, roles: readonly string[]): Element {
   }
 
   if (matches(control, 'a, input, textarea, button, select, option, optgroup') || editable(control)) return control;
-  if (['link', 'button', 'checkbox', 'switch', 'radio'].includes(role(control))) return control;
+  if (['link', 'button', 'checkbox', 'radio'].includes(role(control))) return control;
   const label = closest(control, 'label');
   return label instanceof HTMLLabelElement ? (label.control ?? control) : control;
 }

@@ -86,6 +86,7 @@ describe('check()', () => {
     const page = `<body>
       <label><input type="checkbox">Plain</label>
       <label><input type="checkbox" aria-disabled="true">Locked</label>
+      <label role="switch" aria-checked="false"><input type="checkbox" disabled hidden>SMS reminders</label>
       <input type="checkbox" id="kept"><label for="kept" onclick="event.preventDefault(); this.replaceWith(this.cloneNode(true))">Kept</label>
       <label onclick="event.preventDefault(); this.replaceWith(this.cloneNode(true))"><input type="checkbox">Wrapped</label>
       <ul><li><label><input type="checkbox" onchange="document.querySelector('output').textContent = 'done ' + this.checked; this.closest('li').remove()">Buy milk</label></li>
@@ -105,6 +106,9 @@ describe('check()', () => {
 
     await expect(screen.getByText('Locked').check(REFUSAL_WAIT)).rejects.toThrow(/the control its label names is disabled/);
     await expect(screen.getByRole('checkbox', 'Locked')).not.toBeChecked();
+
+    await expect(screen.getByRole('switch', 'SMS reminders')).toBeDisabled();
+    await expect(screen.getByRole('switch', 'SMS reminders').check(REFUSAL_WAIT)).rejects.toThrow(/the control its label names is disabled/);
 
     await expect(screen.getByText('Kept').check(REFUSAL_WAIT)).rejects.toThrow(/did not check it/);
     await expect(screen.getByRole('checkbox', 'Kept')).not.toBeChecked();
