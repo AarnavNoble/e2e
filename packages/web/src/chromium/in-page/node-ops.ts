@@ -415,6 +415,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     for (let at: Element | null = element; at !== null; at = flatParent(at)) {
       const style = getComputedStyle(at);
       if (style.rotate !== 'none' || style.transform.startsWith('matrix3d')) return 'turned';
+      if (style.offsetPath !== 'none' && style.offsetRotate !== '0deg') return 'turned';
       const matrix = /^matrix\(([^,]+), ([^,]+), ([^,]+), ([^,]+),/.exec(style.transform);
       if (matrix !== null && (Number(matrix[2]) !== 0 || Number(matrix[3]) !== 0)) return 'turned';
       const resized = matrix !== null && (Number(matrix[1]) !== 1 || Number(matrix[4]) !== 1);
