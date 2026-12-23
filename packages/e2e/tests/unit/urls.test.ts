@@ -12,7 +12,6 @@ import {
   isLoopbackHost,
   navigationLabel,
   normalizeBaseUrl,
-  portOf,
   printableUrl,
   redactUrlsInText,
   resolveNavigationUrl,
@@ -20,13 +19,6 @@ import {
   siteOf,
   urlMatches,
 } from '@e2e-dev/core/lib/internal/urls';
-
-describe('base URL ports', () => {
-  it('reads explicit and scheme-default ports', () => {
-    expect(portOf(normalizeBaseUrl('https://app.test'))).toBe(443);
-    expect(portOf(normalizeBaseUrl('http://localhost:3000'))).toBe(3000);
-  });
-});
 
 describe('normalizeBaseUrl', () => {
   it('rejects userinfo, query, and fragment', () => {
@@ -217,11 +209,10 @@ describe('a file app URL', () => {
   const base = normalizeBaseUrl(at('site/index.html'));
   const denied = (message: RegExp) => expect.objectContaining({ code: 'POLICY_DENIED', message: expect.stringMatching(message) });
 
-  it('names one file on this machine, with an origin no other URL has and no port', () => {
+  it('names one file on this machine, with an origin no other URL has', () => {
     expect(base.href).toBe(at('site/index.html'));
     expect(isFileBase(base)).toBe(true);
     expect(base.origin).toBe('file://');
-    expect(portOf(base)).toBeUndefined();
     expect(normalizeBaseUrl(at('site/index.html').replace('file:///', 'file:/')).href).toBe(base.href);
     expect(normalizeBaseUrl(at('site/index.html').replace('file://', 'file://localhost')).href).toBe(base.href);
     expect(normalizeBaseUrl(at('site/not-built-yet.html')).href).toBe(at('site/not-built-yet.html'));

@@ -120,13 +120,6 @@ export function leftFileApp(location: string | undefined, base: NormalizedBaseUr
   return url.protocol === 'file:' ? fileScopeProblem(url, base, 'a file app') : undefined;
 }
 
-export function portOf(base: NormalizedBaseUrl): number | undefined {
-  if (isFileBase(base)) return undefined;
-  const url = new URL(base.href);
-  if (url.port !== '') return Number(url.port);
-  return url.protocol === 'https:' ? 443 : 80;
-}
-
 function withScheme(raw: string): string {
   if (/^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(raw)) return raw;
   let probe: URL;
