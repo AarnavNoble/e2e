@@ -70,6 +70,7 @@ const PAGES: Readonly<Record<string, string>> = {
     <div style="height:3000px"></div>
     <script>addEventListener('scroll', () => { document.querySelector('#menu').hidden = true; });</script>
   </body>`,
+  '/open-frame': `<!doctype html><body><iframe></iframe><script>frames[0].document.open(); frames[0].document.write('<p>Invoice #42</p>');</script></body>`,
   '/worker': `<!doctype html><body><p>Worker</p><script>
     const source = "fetch('" + location.origin + "/slow').then((response) => response.text()).then(postMessage)";
     new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))).onmessage = (event) => { globalThis.worker = event.data; };
@@ -2007,6 +2008,16 @@ describe('CdpPage regressions on real Chromium', () => {
     try {
       await own.navigate(`${origin}/worker`, { timeoutMs: 5_000, waitUntil: 'networkidle' });
       expect(await own.evaluateMainWorld<string>(own.mainFrame, 'globalThis.worker')).toBe('ready');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('settles networkidle on a page whose load event never fires', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.navigate(`${origin}/open-frame`, { timeoutMs: 5_000, waitUntil: 'networkidle' });
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.readyState')).toBe('interactive');
     } finally {
       await own.close();
     }

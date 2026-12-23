@@ -1221,7 +1221,6 @@ export class CdpPage {
     beforeCommit?: number,
     crashesBefore?: number,
   ): Promise<void> {
-    const event = waitUntil === 'domcontentloaded' ? 'DOMContentLoaded' : 'load';
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       await this.waitFor(() => {
@@ -1233,8 +1232,8 @@ export class CdpPage {
         if (expectedLoaderId !== undefined && !this.seenMainLoaders.has(expectedLoaderId) && frame.loaderId !== expectedLoaderId) return undefined;
         if (before !== undefined && frame.loaderId === before && (beforeCommit === undefined || this.documents === beforeCommit)) return undefined;
         if (waitUntil === 'commit') return true;
-        if (!frame.lifecycle.has(event)) return undefined;
-        if (waitUntil !== 'networkidle') return true;
+        if (waitUntil === 'domcontentloaded') return frame.lifecycle.has('DOMContentLoaded') ? true : undefined;
+        if (waitUntil === 'load') return frame.lifecycle.has('load') ? true : undefined;
         if (this.inflight.size > 0) return undefined;
         const quiet = Date.now() - this.networkQuietSince;
         if (quiet >= NETWORK_IDLE_MS) return true;
