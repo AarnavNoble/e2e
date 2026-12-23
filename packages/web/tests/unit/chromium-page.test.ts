@@ -1115,6 +1115,29 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('uploads to and selects by label on customized built-ins that override files and label', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        customElements.define('cv-picker', class extends HTMLInputElement {
+          get files() { return [...super.files]; }
+        }, { extends: 'input' });
+        customElements.define('locale-option', class extends HTMLOptionElement {
+          get label() { return 'Deutsch'; }
+        }, { extends: 'option' });
+        window.receipts = [];
+        document.body.innerHTML = '<input id="cv" is="cv-picker" type="file" onchange="receipts.push(this.files.map((f) => f.name).join(\\',\\') || \\'No file\\')"><select id="lang"><option>French</option><option is="locale-option" value="de">German</option></select>';
+      })()`);
+      const cv = (await onlyNode(own, '#cv')).ref;
+      await performOnNode(own, registry, cv, { kind: 'setInputFilePayloads', files: [{ name: 'cv.txt', mimeType: 'text/plain', buffer: Buffer.from('CV') }] }, call());
+      await performOnNode(own, registry, cv, { kind: 'setInputFilePayloads', files: [] }, call());
+      await performOnNode(own, registry, (await onlyNode(own, '#lang')).ref, { kind: 'selectOption', value: { label: 'German' } }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `[window.receipts, document.querySelector('#lang').value]`)).toEqual([['cv.txt', 'No file'], 'de']);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('refuses to select from an option inside a label-wrapped select rather than following the label to its select', async () => {
     const own = await tab('/plain');
     try {

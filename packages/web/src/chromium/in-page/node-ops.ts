@@ -209,6 +209,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const rawInputReadOnly: ((this: HTMLInputElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'readOnly')?.get;
   const rawTextAreaReadOnly: ((this: HTMLTextAreaElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'readOnly')?.get;
   const rawOptionValue: ((this: HTMLOptionElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'value')?.get;
+  const rawOptionLabel: ((this: HTMLOptionElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'label')?.get;
+  const rawSetFiles: ((this: HTMLInputElement, files: FileList) => void) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files')?.set;
   const rawSetSelectedIndex: ((this: HTMLSelectElement, index: number) => void) | undefined = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex')?.set;
   const rawExecCommand = typeof Document.prototype.execCommand === 'function' ? Document.prototype.execCommand : undefined;
   const rawParentElement: ((this: Node) => HTMLElement | null) | undefined = nodeProto !== null && typeof nodeProto === 'object' ? Object.getOwnPropertyDescriptor(nodeProto, 'parentElement')?.get : undefined;
@@ -236,6 +238,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const assignedSlotOf = (el: Element): HTMLSlotElement | null => (rawAssignedSlot !== undefined ? rawAssignedSlot.call(el) : el.assignedSlot);
   const checkedOf = (input: HTMLInputElement): boolean => (rawChecked !== undefined ? rawChecked.call(input) : input.checked);
   const optionValueOf = (option: HTMLOptionElement): string => (rawOptionValue !== undefined ? rawOptionValue.call(option) : option.value);
+  const optionLabelOf = (option: HTMLOptionElement): string => (rawOptionLabel !== undefined ? rawOptionLabel.call(option) : option.label);
+  const setFilesOf = (input: HTMLInputElement, files: FileList): void => {
+    if (rawSetFiles !== undefined) rawSetFiles.call(input, files);
+    else input.files = files;
+  };
   const execDocCommand = (doc: Document, command: string, value?: string): boolean => {
     if (rawExecCommand !== undefined) {
       return value === undefined ? rawExecCommand.call(doc, command, false) : rawExecCommand.call(doc, command, false, value);
@@ -629,7 +636,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     if (label === undefined) return -1;
     const normalize = (text: string): string => text.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
     const needle = normalize(label);
-    return options.findIndex((option) => normalize(option.label) === needle);
+    return options.findIndex((option) => normalize(optionLabelOf(option)) === needle);
   };
 
   const findOption = (select: HTMLSelectElement, wanted: WantedOption): { readonly index: number } | Readiness => {
@@ -638,9 +645,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const option = options[index];
     if (option === undefined) {
       const byValue = wanted.label !== undefined && options.some((each) => optionValueOf(each) === wanted.label) ? `; an option has the value ${JSON.stringify(wanted.label)}: pass { value: ${JSON.stringify(wanted.label)} }` : '';
-      return { ok: false, reason: `no option matches ${JSON.stringify(wanted)}; the options are ${options.map((each) => JSON.stringify(each.label)).join(', ')}${byValue}` };
+      return { ok: false, reason: `no option matches ${JSON.stringify(wanted)}; the options are ${options.map((each) => JSON.stringify(optionLabelOf(each))).join(', ')}${byValue}` };
     }
-    if (elMatches(option, ':disabled') || isAriaDisabled(option)) return { ok: false, reason: `option being selected is not enabled: ${JSON.stringify(option.label)} is disabled` };
+    if (elMatches(option, ':disabled') || isAriaDisabled(option)) return { ok: false, reason: `option being selected is not enabled: ${JSON.stringify(optionLabelOf(option))} is disabled` };
     return { index };
   };
   const labelled = (target: Element = live()): Element => {
@@ -1177,7 +1184,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     clearFiles(inDocument = true) {
       const input = fileInput(inDocument);
-      input.files = new globalThis.DataTransfer().files;
+      setFilesOf(input, new globalThis.DataTransfer().files);
       fire(input);
     },
     setFiles(files, inDocument = true) {
@@ -1195,7 +1202,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         }
         transfer.items.add(entry);
       }
-      input.files = transfer.files;
+      setFilesOf(input, transfer.files);
       fire(input);
     },
     isNativeRadio() {
