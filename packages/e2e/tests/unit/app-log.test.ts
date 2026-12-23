@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createAgentAppLogReader } from '@e2e-dev/core/lib/agent/app-log';
 import type { EngineEvent } from '@e2e-dev/core/lib/engine/index';
 import { normalizeNetworkEvent } from '@e2e-dev/core/lib/engine/session-routes';
 import type { AppEvent, AppLogEntry } from '@e2e-dev/core/lib/engine/surface';
 import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
+import { sessionLedger } from '@e2e-dev/core/lib/run/secrecy';
 import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { openEngineSession } from '../helpers/engine-session.ts';
 import { createFakeEngine } from '../helpers/fake-engine.ts';
@@ -376,6 +378,70 @@ describe('the session app log route', () => {
     expect(steps.all().map((step) => step.events.filter((event) => event.kind === 'network').length)).toEqual([30, 30, 30, 10, 0]);
   });
 
+  it.each([
+    { cut: 'the kept length', padding: 0, length: 5_000, logged: /^token <secret:late>…$/ },
+    { cut: 'the field limit', padding: 65_000, length: 2_000, logged: /^token <secret:late>…\[cut: \d+ more characters\] \(at https:\/\/app\.test\/a\.js:1\)$/ },
+    { cut: 'the field limit, its marker cut at the kept length', padding: 61_422, length: 6_000, logged: /^token <secret:late>…$/ },
+  ])('redacts the start of a secret registered after its line was cut at $cut', async ({ padding, length, logged }) => {
+    const secret = Array.from({ length }, (_, index) => ((index * index * 31 + index) % 36).toString(36)).join('');
+    const ledger = new SecretLedger([]);
+    const steps = new StepRecorder('attempt', { redact: ledger.redact, redactCut: ledger.redactCut });
+    const fake = createFakeEngine();
+    const session = await openEngineSession(fake.engine);
+    session.appLog.route((event, at) => steps.recordAppEvent(event, at));
+    fake.emit(0, { type: 'console', level: 'error', text: `token ${' '.repeat(padding)}${secret}`, location: { url: 'https://app.test/a.js', line: 1 } });
+    expect(steps.appLog()[0]!.text).toContain(secret.slice(0, 100));
+
+    ledger.register('late', secret);
+    expect(steps.appLog()[0]!.text).toMatch(logged);
+  });
+
+  it('redacts a base64 secret before cutting a console or network line, and keeps the status after a long URL', () => {
+    const secret = 'apiKey-Tn5Vb8Hs3Jd6';
+    const encoded = Buffer.from(`ada:${secret}`).toString('base64');
+    const ledger = new SecretLedger([]);
+    ledger.register('key', secret);
+    const steps = new StepRecorder('attempt', { redact: ledger.redact, redactCut: ledger.redactCut });
+    const straddled = 'x'.repeat(276);
+    steps.recordAppEvent(log({ ...ERROR, text: `${straddled} ${encoded}` }));
+    const url = `https://app.test/${'a'.repeat(240)}.`;
+    steps.recordAppEvent({ kind: 'network', network: { method: 'GET', url: `${url}${encoded}.${'b'.repeat(200)}`, status: 503, statusText: 'Service Unavailable' } });
+
+    const texts = steps.appLog({ redact: ledger.redactFragments }).map(({ text }) => text);
+    expect(texts).toEqual([`${straddled} <secret:key>`, `GET ${url}<secret:key>.… 503 Service Unavailable`]);
+    expect(texts[1]).toHaveLength(300);
+    expect(steps.appLog()[1]!.text).toMatch(/… 503 Service Unavailable$/);
+  });
+
+  it('redacts a query-cut late secret and keeps the HTTP status on a long URL when tracing is off', async () => {
+    const password = 'pw-123456-7890';
+    const ledger = new SecretLedger([]);
+    const fake = createFakeEngine();
+    const session = await openEngineSession(fake.engine, { targetName: 'web', traced: false, redact: ledger.redact });
+    const steps = new StepRecorder('attempt', { redact: ledger.redact, redactCut: ledger.redactCut });
+    session.appLog.route((event, at) => steps.recordAppEvent(event, at));
+    fake.emit(0, { type: 'network', method: 'GET', url: `https://app.test/cb/${password.slice(0, 7)}?rest=${password.slice(7)}`, status: 500 });
+    fake.emit(0, { type: 'network', method: 'GET', url: `https://app.test/${'a'.repeat(320)}`, status: 503, statusText: 'Service Unavailable' });
+
+    ledger.register('pw', password);
+    const texts = steps.appLog({ redact: ledger.redactFragments }).map(({ text }) => text);
+    expect(texts[0]).toBe('GET https://app.test/cb/<secret:pw> 500');
+    expect(texts[1]).toMatch(/^GET https:\/\/app\.test\/a+… 503 Service Unavailable$/);
+    expect(texts[1]).toHaveLength(300);
+  });
+
+  it('leaves trace-only lines out on request, and is full once errors and warnings of either kind reach the cap', () => {
+    const steps = new StepRecorder('attempt');
+    steps.recordAppEvent(log({ ...ERROR, text: 'from the browser', traceOnly: true }));
+    for (let index = 1; index < 199; index += 1) steps.recordAppEvent(log(ERROR));
+    expect(steps.appLogFull()).toBe(false);
+    steps.recordAppEvent(log(ERROR));
+    expect(steps.appLogFull()).toBe(true);
+    expect(steps.appLog()).toHaveLength(200);
+    expect(steps.appLog()[0]!.text).toBe('from the browser');
+    expect(steps.appLog({ excludeTraceOnly: true }).map(({ text }) => text)).toEqual(Array.from({ length: 199 }, () => 'boom'));
+  });
+
   it('keeps the HTTP reason phrase and redacts its secrets in both the app log and onEvent', async () => {
     const fake = createFakeEngine();
     const redact = (text: string) => text.replaceAll('private-token', '[secret]');
@@ -583,5 +649,42 @@ describe('normalizeNetworkEvent', () => {
       status: 422,
       responseBody: '{"error":"invalid"}',
     });
+  });
+});
+
+describe('the app log an agent step reads', () => {
+  async function reading(app: Parameters<typeof createFakeEngine>[0] = {}) {
+    const session = await openEngineSession(createFakeEngine(app).engine);
+    const steps = new StepRecorder('attempt');
+    const ended = new AbortController();
+    const allSecrets = new Map();
+    const read = createAgentAppLogReader({
+      attempt: { testId: 'test', attemptId: 'attempt-1', titlePath: [], index: 0, signal: ended.signal, memory: new Map() },
+      steps,
+      engine: { session },
+      config: { allSecrets },
+    } as unknown as Parameters<typeof createAgentAppLogReader>[0]);
+    return { read, steps, ended, ledger: sessionLedger(session, allSecrets) };
+  }
+
+  it('holds the redacted lines that are not trace-only, and is refused once the attempt ended', async () => {
+    const { read, steps, ended, ledger } = await reading({ logs: true });
+    const secret = 'agentKey-Wq6Lm2Zt8Rc4';
+    ledger.register('key', secret);
+    steps.recordAppEvent(log({ ...ERROR, text: 'from the browser', traceOnly: true }));
+    steps.recordAppEvent(log({ ...ERROR, text: `sent Basic ${Buffer.from(`ada:${secret}`).toString('base64')}` }));
+    expect(read()).toMatchObject({ attemptId: 'attempt-1', records: [{ text: 'sent Basic <secret:key>' }], full: false, supported: true });
+
+    for (let index = 2; index < 200; index += 1) steps.recordAppEvent(log(ERROR));
+    expect(read().full).toBe(true);
+
+    ended.abort();
+    expect(read).toThrow(expect.objectContaining({ code: 'POLICY_DENIED', message: expect.stringContaining('after the attempt ended') }));
+  });
+
+  it('is refused for a file app, and says when the engine records none', async () => {
+    const file = await reading({ app: { url: 'file:///site/index.html' }, logs: true });
+    expect(file.read).toThrow(expect.objectContaining({ code: 'POLICY_DENIED', message: expect.stringContaining('withheld for a file app') }));
+    expect((await reading()).read()).toMatchObject({ records: [], supported: false });
   });
 });

@@ -96,6 +96,15 @@ Register any sensitive value that can appear in a URL path or error body as a
 network events; failed requests and 4xx/5xx responses still record their
 stripped URL path in `appLog` (`report.json`).
 
+During `e2e explore`, the built-in `read_app_log` tool sends the model only
+the attempt's non-`traceOnly` errors and warnings (no `console.log` entries,
+no response bodies, and network URLs stripped of userinfo, query strings, and
+fragments). Each line passes through fragment- and cut-aware secret redaction
+before it reaches the model, where it is quoted as untrusted evidence.
+`read_app_log` is refused for `file:` apps, and `@e2e-dev/electron` drops
+page-authored console and uncaught-error events from windows showing local
+`file:` pages outside the app directory (renderer crashes are still reported).
+
 A `Blob` from `@e2e-dev/core`'s `context.storage.get()` is plaintext, an
 accepted trade-off: a program holds its own storage. Its facts live
 in-process, on the same `Blob` object (`run/storage-blob.ts`): the secrets

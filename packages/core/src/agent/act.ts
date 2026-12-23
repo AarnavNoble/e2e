@@ -1,6 +1,7 @@
 import type { ToolExecutionOptions } from 'ai';
 import { diagnosticCall } from '../engine/surface.ts';
 import { plainToolOutput } from '../cache/tool-call.ts';
+import { appLogReaders, createAgentAppLogReader } from './app-log.ts';
 import { executorRedactors } from './redaction.ts';
 import { executeProjectTool, replayCheck, toolAppliesTo } from './tool.ts';
 import type { StepTurn } from '../run/steps.ts';
@@ -203,6 +204,7 @@ class ActDispatch {
     this.accounting = accounting;
     this.feed = feed;
     this.bindings = bindings;
+    appLogReaders.set(this.bindings.budgets, createAgentAppLogReader(runtime));
     this.cutToolCalls = cutToolCalls;
     const step = runtime.steps.trackCompletion();
     if (step === undefined) throw new Error('agent step dispatched outside a recorded step');

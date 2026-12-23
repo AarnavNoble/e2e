@@ -111,6 +111,10 @@ const RESPONDERS: Record<string, Responder> = {
     response.writeHead(state.movesReleased.has(key) ? 200 : 204);
     response.end();
   },
+  '/api/profile': (_request, response) => {
+    response.writeHead(500, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ error: 'database unavailable' }));
+  },
   '/api/flags': (_request, response) => {
     response.writeHead(200, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ betaBoard: false }));

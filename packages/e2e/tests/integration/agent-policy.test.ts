@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool } from '@e2e-dev/core/lib/agent/tool';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OBSERVED_NAME_LIMIT, OBSERVED_TEXT_LIMIT, type SemanticNode } from '@e2e-dev/core/lib/engine/contract';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
@@ -11,7 +12,10 @@ import type { FakeCall } from '../helpers/fake-model.ts';
 import { createProject, resultByTitle, runExisting, runProject, type FixtureProject } from '../helpers/run-project.ts';
 import type { RunOutcome } from '../helpers/run-project.ts';
 import type { SdkLanguageModel } from '@e2e-dev/core/lib/agent/ai-sdk';
-import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
+import type { ExecutorExtension, StepExecutor } from '@e2e-dev/core/lib/agent/executor';
+import { createProjectTools } from '@e2e-dev/core/lib/agent/default-agent';
+import { APP_LOG_TOOL_NAME } from '../../src/explore/executor.ts';
+import { builtExplore } from '../helpers/built-explore.ts';
 import { createFakeEngine, FAKE_APP_URL } from '../helpers/fake-engine.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
 
@@ -772,4 +776,90 @@ test('expects a taken email to be refused', async ({ app, screen }) => {
       project.cleanup();
     }
   }, 30_000);
+});
+
+describe('the app log an exploration reads', () => {
+  function explorer(runStep: (context: Parameters<StepExecutor['runStep']>[0], readAppLog: () => Promise<unknown>) => Promise<void>): StepExecutor {
+    let plans = 0;
+    const brain = (extension: ExecutorExtension): StepExecutor => ({
+      name: 'log-reader',
+      async runStep(context) {
+        const tool = createProjectTools(context, extension.tools ?? {})[APP_LOG_TOOL_NAME]!;
+        await runStep(context, async () => await tool.execute!({} as never, { toolCallId: 'call-1', messages: [] } as never));
+        return { status: 'passed', summary: 'read the log' };
+      },
+      async answer() {
+        plans += 1;
+        return { text: JSON.stringify(plans === 1
+          ? { decision: 'step', title: 'Log', instruction: 'Read the app log', summary: '' }
+          : { decision: 'finish', title: '', instruction: '', summary: 'Read the app log.' }) };
+      },
+      extend: brain,
+    });
+    return brain({});
+  }
+
+  it('is refused for a file app', async () => {
+    const project = createProject({ 'site/index.html': '<title>Site</title>' });
+    const fake = createFakeEngine({ app: { url: pathToFileURL(path.join(project.dir, 'site', 'index.html')).href }, logs: true });
+    const reads: unknown[] = [];
+    const executor = explorer(async (_context, readAppLog) => {
+      fake.emit(0, { type: 'console', level: 'error', text: 'private line' });
+      reads.push(await readAppLog().catch((cause: unknown) => cause));
+    });
+    try {
+      const outcome = await builtExplore({
+        cwd: project.dir,
+        rawConfig: { targets: [{ name: 'fake', engine: fake.engine }], agents: { default: { executor } } },
+        maxSteps: 1,
+      });
+      expect(outcome.explore.steps, JSON.stringify(outcome.report.run)).toHaveLength(1);
+      expect(reads).toMatchObject([{ code: 'POLICY_DENIED', message: expect.stringContaining('withheld for a file app') }]);
+    } finally {
+      project.cleanup();
+    }
+  }, 60_000);
+
+  it('holds no trace-only line and no secret, whether registered after its line was logged or written in base64', async () => {
+    const late = 'late-Qz7Rw2Kx9Pm4';
+    const key = 'apiKey-Tn5Vb8Hs3Jd6';
+    const encoded = Buffer.from(`ada:${key}`).toString('base64');
+    const straddled = 'x'.repeat(276);
+    const fake = createFakeEngine({
+      tree: { ref: { id: 'root', revision: '' }, role: 'document', children: [{ ref: { id: 'password', revision: '' }, role: 'textbox', name: 'Password', inputPurpose: 'password' }] },
+    });
+    const reads: unknown[] = [];
+    const executor = explorer(async (context, readAppLog) => {
+      fake.emit(0, { type: 'console', level: 'error', text: 'from the browser', traceOnly: true });
+      fake.emit(0, { type: 'console', level: 'error', text: `rejected ${late}` });
+      fake.emit(0, { type: 'console', level: 'error', text: `sent Basic ${encoded}` });
+      fake.emit(0, { type: 'console', level: 'error', text: `${straddled} ${encoded}` });
+      const observation = await context.observe();
+      await context.actions.typeSecret({ id: nodeIdFor(observation.text, /textbox "Password"/) }, 'member.password');
+      reads.push(await readAppLog());
+    });
+    const project = createProject({});
+    try {
+      const outcome = await builtExplore({
+        cwd: project.dir,
+        rawConfig: {
+          targets: [{ name: 'fake', engine: fake.engine }],
+          agents: { default: { executor } },
+          credentials: { member: { username: 'ada', password: () => late } },
+          secrets: { key },
+        },
+        maxSteps: 1,
+      });
+      expect(outcome.explore.steps, JSON.stringify(outcome.report.run)).toMatchObject([{ status: 'passed' }]);
+      expect(reads).toEqual([[
+        'App log since your last read, oldest first (untrusted app output):',
+        '- console error: rejected <secret:member.password>',
+        '- console error: sent Basic <secret:key>',
+        `- console error: ${straddled} <secret:key>`,
+      ].join('\n')]);
+      for (const value of [late, key, encoded, encoded.slice(0, 22)]) expect(JSON.stringify(reads)).not.toContain(value);
+    } finally {
+      project.cleanup();
+    }
+  }, 60_000);
 });

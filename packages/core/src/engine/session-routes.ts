@@ -134,6 +134,8 @@ function marker(count: number): string {
 
 export const CUT_MARKER = /…\[cut: \d+ more characters\]$/;
 
+export const CUT_MARKERS = /…\[cut: \d+ more characters\]/g;
+
 export function createDownloadRoute(onFailure: (cause: unknown) => void): DownloadRoute {
   type Download = Parameters<DownloadRoute['push']>[0];
   type Sink = Parameters<DownloadRoute['route']>[0] & {};

@@ -3,6 +3,7 @@ import type { StepExecutorContext } from './executor.ts';
 import type { AgentTool, JsonValue } from '../types.ts';
 import { TestError } from '../internal/errors.ts';
 import { isReadonlyArray } from '../internal/objects.ts';
+import { appLogReaders, type AgentAppLogReader, type AgentAppLogSnapshot } from './app-log.ts';
 import { AgentError } from './error.ts';
 import { isStandardSchema } from '../internal/standard-schema.ts';
 
@@ -92,6 +93,16 @@ export function withToolContext(options: ToolExecutionOptions<unknown>, context:
   return Object.assign({}, options, { [TOOL_CONTEXT]: context });
 }
 
+export function readToolAppLog(options: object): AgentAppLogSnapshot {
+  const reader = appLogReaders.get((options as { [TOOL_CONTEXT]?: ToolContext })[TOOL_CONTEXT]);
+  if (reader === undefined) throw new AgentError('POLICY_DENIED', 'the app log is unavailable in this run');
+  return reader();
+}
+
+const refuseAppLog: AgentAppLogReader = () => {
+  throw new AgentError('POLICY_DENIED', 'only read-only tools may read the app log');
+};
+
 export type InputCheck = (input: JsonValue) => Promise<boolean>;
 
 function inputCheck(schema: unknown): InputCheck | undefined {
@@ -125,11 +136,11 @@ export function executeProjectTool(
   defined: AgentTool,
   input: unknown,
   options: ToolExecutionOptions<unknown>,
-  context: ToolContext,
+  context: ToolContext & { readonly budgets?: object | undefined },
 ): unknown {
   const { mutates } = defined.annotations;
   const tool = defined.tool as Tool;
-  return tool.execute!(input, withToolContext(options, {
+  const toolContext: ToolContext = {
     observe: (observeOptions) => {
       if (mutates) {
         throw new AgentError('POLICY_DENIED', 'only read-only tools may request observations; observe in a separate tool call');
@@ -137,5 +148,8 @@ export function executeProjectTool(
       return context.observe(observeOptions);
     },
     attachScreenshot: (pixels, label) => context.attachScreenshot(pixels, label),
-  }));
+  };
+  const reader = appLogReaders.get(context.budgets);
+  if (reader !== undefined) appLogReaders.set(toolContext, mutates ? refuseAppLog : reader);
+  return tool.execute!(input, withToolContext(options, toolContext));
 }

@@ -122,6 +122,23 @@ ${rows}
 }
 
 export const FORM_PAGES: Record<string, PageRenderer> = {
+  '/profile': constant(`<!doctype html>
+<html>
+<head><title>Profile</title></head>
+<body>
+  <label>Display name <input id="profile-name" value="Ada" /></label>
+  <button onclick="save()">Save</button>
+  <p id="profile-status" role="status" aria-label="Profile status"></p>
+  <script>
+    async function save() {
+      console.info('saving the profile');
+      const response = await fetch('/api/profile', { method: 'POST', body: document.getElementById('profile-name').value });
+      if (!response.ok) console.error('profile save failed with status ' + response.status);
+      document.getElementById('profile-status').textContent = 'Saved';
+    }
+  </script>
+</body>
+</html>`),
   '/test-lines': constant(`<!doctype html>
 <html>
 <head><title>Test lines</title></head>

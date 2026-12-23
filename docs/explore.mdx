@@ -69,6 +69,18 @@ reproduce it and, when possible, a screenshot. Compare each finding with
 its evidence before you act on it. For the other exit codes, the JSON
 report, and artifact paths, see the [CLI reference](/reference/cli#e2e-explore).
 
+## Errors the screen hides
+
+While exploring, the agent calls `read_app_log` after submits, saves, and
+data loads so failures behind a calm UI (like a "Saved" toast over an HTTP
+500 or an uncaught exception) become findings with the log line as evidence.
+It reads console errors and warnings, uncaught exceptions, failed requests,
+and HTTP error responses since its last read, skipping `console.log` output
+(which stays in the report). Engines without an app log report that to the
+agent on the first read, and `file:` apps refuse it. See
+[`report.json`](/reference/reporters#report-json) for what each engine
+captures.
+
 ## Check other screen sizes
 
 When the target's engine can resize the viewport (the web engine can), a

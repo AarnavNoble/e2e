@@ -15,7 +15,7 @@ import { abortError, cancelledError, withAbort } from '../internal/time.ts';
 import { sourceLocation, type SourceLocation } from '../internal/source.ts';
 import type { PhaseTimeout } from './budget.ts';
 import type { AppEvent, AppLogEntry, AppLogSource, AppNetworkEvent } from '../engine/surface.ts';
-import { APP_LOG_LIMITS, isNetworkErrorOrWarning, NETWORK_LOG_LIMITS, networkUrlLabel } from '../engine/session-routes.ts';
+import { APP_LOG_LIMITS, CUT_MARKERS, isNetworkErrorOrWarning, NETWORK_LOG_LIMITS, networkUrlLabel } from '../engine/session-routes.ts';
 import { MAX_EVENT_DETAIL_CHARS, type STEP_KINDS, type StepEvent, type StepEventNetwork } from './step-event.ts';
 import { compareScreens, type ScreenText, type StepScreen } from './step-screens.ts';
 import { readSignal } from './operation-scope.ts';
@@ -344,6 +344,8 @@ function lastNetworkEvent(step: StepRecord): StepEvent | undefined {
 
 const MAX_QUOTED_LABEL_CHARS = 80;
 const KEPT_APP_LOG_CHARS = 4_096;
+const MIN_NETWORK_LINE_URL_CHARS = 16;
+const UNFINISHED_CUT_MARKER = /…(?:\[(?:cut:[ \da-z]*|c(?:ut?)?)?)?…$/;
 
 type NetworkField = 'detail' | 'method' | 'url' | 'error' | 'resourceType' | 'contentType' | 'responseBody';
 
@@ -453,6 +455,8 @@ export class StepRecorder {
   // oxlint-disable-next-line no-unused-private-class-members -- read and written through `this.report`, another StepRecorder
   private completedAgents = 0;
   private readonly logged: AppLogRecord[] = [];
+  private readonly loggedCuts = new WeakSet<AppLogRecord>();
+  private readonly traceOnlyLogs = new WeakSet<AppLogRecord>();
   readonly appLogs: AppLogStore;
   private readonly loggedCounts = { errorsAndWarnings: 0, info: 0 };
   private readonly networkCuts = new WeakMap<StepEvent, Set<NetworkField>>();
@@ -1061,18 +1065,43 @@ export class StepRecorder {
         ? `${line} (at ${location.url}${location.line === undefined ? '' : `:${location.line}`})`
         : line;
     registerProviderKeys(process.env);
-    const text = bound(this.redactText(raw), KEPT_APP_LOG_CHARS);
+    const arrivedCut = entry.cut !== undefined && entry.cut.length > 0;
+    const kept = cutTo(arrivedCut ? this.redactCutLog(raw) : this.redactText(raw), KEPT_APP_LOG_CHARS);
+    const text = arrivedCut && kept.cut ? kept.text.replace(UNFINISHED_CUT_MARKER, '…') : kept.text;
     const record: AppLogRecord = { source: entry.source, level: entry.level, text, at, ...(target === undefined ? {} : { step: target.index }) };
-    if (networkLine !== undefined) this.report.networkLines.set(record, networkLine);
+    const parsedNetwork = networkLine ?? (entry.source === 'network' ? this.parseNetworkLine(line) : undefined);
+    if (parsedNetwork !== undefined) this.report.networkLines.set(record, parsedNetwork);
+    if (arrivedCut || kept.cut) this.loggedCuts.add(record);
+    if (entry.traceOnly === true) this.traceOnlyLogs.add(record);
     this.logged.push(record);
   }
 
-  appLog(): readonly AppLogRecord[] {
+  appLog(options: { readonly excludeTraceOnly?: boolean; readonly redact?: (text: string) => string } = {}): readonly AppLogRecord[] {
     registerProviderKeys(process.env);
-    return this.logged.map((record) => {
+    const { excludeTraceOnly, redact = (text: string): string => text } = options;
+    const records = excludeTraceOnly === true ? this.logged.filter((record) => !this.traceOnlyLogs.has(record)) : this.logged;
+    return records.map((record) => {
       const line = this.report.networkLines.get(record);
-      return { ...record, text: line === undefined ? bound(this.redactText(record.text), MAX_EVENT_DETAIL_CHARS) : this.networkLineText(line) };
+      if (line !== undefined) return { ...record, text: this.networkLineText(line, redact) };
+      const text = this.loggedCuts.has(record) ? this.redactCutLog(record.text) : this.redactText(record.text);
+      return { ...record, text: bound(redact(text), MAX_EVENT_DETAIL_CHARS) };
     });
+  }
+
+  appLogFull(): boolean {
+    return this.loggedCounts.errorsAndWarnings >= APP_LOG_LIMITS.errorsAndWarnings;
+  }
+
+  private redactCutLog(text: string): string {
+    const redactHead = (head: string): string => this.redactCut?.(head) ?? head;
+    let redacted = '';
+    let from = 0;
+    for (const marker of text.matchAll(CUT_MARKERS)) {
+      redacted += `${redactHead(text.slice(from, marker.index))}${marker[0]}`;
+      from = marker.index + marker[0].length;
+    }
+    const rest = text.slice(from);
+    return `${redacted}${rest.endsWith('…') ? `${redactHead(rest.slice(0, -1))}…` : this.redactText(rest)}`;
   }
 
   recordScreen(read: () => ScreenText | undefined): void {
@@ -1162,11 +1191,29 @@ export class StepRecorder {
     };
   }
 
-  private networkLineText(line: NetworkLine): string {
+  private parseNetworkLine(line: string): NetworkLine | undefined {
+    const match = /^(\S+)\s+(\S+)(\s+.+)?$/.exec(line);
+    if (match === null) return undefined;
+    const [, method, rawUrl, rawOutcome = ''] = match;
+    const url = cutTo(this.redactText(rawUrl!), MAX_NETWORK_URL_CHARS);
+    return {
+      method: this.redactMethod(method!),
+      url: url.text,
+      urlCut: true,
+      outcome: rawOutcome === '' ? '' : ` ${bound(this.redactText(rawOutcome.trim()), KEPT_APP_LOG_CHARS)}`,
+    };
+  }
+
+  private networkLineText(line: NetworkLine, redact: (text: string) => string = (text) => text): string {
     const url = this.redactKept(line.url, MAX_NETWORK_URL_CHARS, line.urlCut);
     line.url = url.text;
     line.urlCut = url.cut;
-    return bound(this.redactText(`${line.method} ${line.url}${line.outcome}`.replace(/\s+/g, ' ').trim()), MAX_EVENT_DETAIL_CHARS);
+    const clean = (text: string): string => redact(this.redactText(text.replace(/\s+/g, ' ').trimEnd()));
+    const text = clean(`${line.method} ${line.url}${line.outcome}`).trim();
+    const outcome = clean(line.outcome);
+    const room = MAX_EVENT_DETAIL_CHARS - outcome.length;
+    if (text.length <= MAX_EVENT_DETAIL_CHARS || !text.endsWith(outcome) || room - line.method.length - 1 < MIN_NETWORK_LINE_URL_CHARS) return bound(text, MAX_EVENT_DETAIL_CHARS);
+    return `${bound(text.slice(0, text.length - outcome.length), room)}${outcome}`;
   }
 
   private fileNetwork(target: StepRecord, raw: AppNetworkEvent, at: string): void {
