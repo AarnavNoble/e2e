@@ -395,6 +395,19 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=row[name="Invoice Download"s]', ['invoice']);
   });
 
+  it('leaves a selected option inside a hidden group of an embedded listbox out of a row name, as Playwright does', async () => {
+    await setBoth(`
+      <table role="treegrid"><tr data-testid="priority"><td>Priority</td><td><div role="listbox" aria-multiselectable="true">
+        <div role="option" aria-selected="true">New</div>
+        <div role="group" hidden><div role="option" aria-selected="true">Legacy</div></div>
+      </div></td></tr></table>
+    `);
+    for (const [name, ids] of [['Priority New', ['priority']], ['Priority New Legacy', []]] as const) {
+      expect(await pwPage.getByRole('row', { name, exact: true }).count(), name).toBe(ids.length);
+      expect((await handle.locate(byRole('row', name), op)).map((node) => node.testId), name).toEqual(ids);
+    }
+  });
+
   it('aligns raw role= shadow-host accname in default and include-hidden modes', async () => {
     await setBoth(
       `

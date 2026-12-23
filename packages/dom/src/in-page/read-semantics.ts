@@ -1220,7 +1220,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           : ariaOwnedOf(listbox).filter((owned) => ariaBoolean(owned, 'aria-selected') === true && implicitRole(owned) === 'option');
       }
       if (selected.length === 0 && el instanceof HTMLInputElement) return valueOf(el);
-      return selected.map((option) => contentNameOf(option, styleOf(option), walk)).join(' ');
+      return selected
+        .filter((option) => walk.hiddenAllowed || !isHiddenForAria(option))
+        .map((option) => contentNameOf(option, styleOf(option), walk))
+        .join(' ');
     }
     if (RANGE_ROLES.indexOf(role ?? '') !== -1) {
       if (hasAttribute.call(el, 'aria-valuetext')) return getAttr(el, 'aria-valuetext') ?? '';
