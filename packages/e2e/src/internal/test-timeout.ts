@@ -1,6 +1,8 @@
 import { currentAttempt, insideAttempt, isOutsideAttempt, type PublishedAttempt } from '../expect/attempt.ts';
 import { readRunningCondition } from './condition.ts';
 import type { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
+import { leftRunning } from '@e2e-dev/core/lib/run/operation-scope';
+import { markAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import type { PassOptions } from '@e2e-dev/core/lib/types';
 import { CollectionError, TestError } from '@e2e-dev/core/lib/internal/errors';
 import { realmSlot } from '@e2e-dev/core/lib/internal/realm-slot';
@@ -43,7 +45,8 @@ export async function inSuiteHook<T>(hook: RunningSuiteHook, run: () => Promise<
 
 type RunningCode = { readonly hook: RunningSuiteHook; readonly attempt?: undefined } | { readonly hook?: undefined; readonly attempt: PublishedAttempt };
 
-function runningCode(outside: string): RunningCode {
+function runningCode(outside: string, api: TimeoutApi): RunningCode {
+  if (leftRunning()) throw endedError(api);
   const hook = runningSuiteHook();
   if (hook !== undefined) return { hook };
   const attempt = currentAttempt();
@@ -55,19 +58,24 @@ function changeTimeout(code: RunningCode, update: TimeoutUpdate, api: TimeoutApi
   const set = code.hook === undefined ? code.attempt.setTimeout : code.hook.setTimeout;
   const change = set?.(update) ?? 'teardown';
   if (change === 'set') return;
-  if (change === 'ended') {
-    throw new TestError(
-      'INVALID_ARGUMENT',
-      `${api} cannot change the timeout from code left running after its test or hook ended: await the work the test or hook starts`,
-    );
-  }
+  if (change === 'ended') throw endedError(api);
   const from = code.hook?.name ?? 'an afterEach hook or a fixture teardown';
   throw new TestError('INVALID_ARGUMENT', `${api} cannot change the timeout from ${from}: teardown runs on cleanupTimeout, not the test timeout`);
+}
+
+function endedError(api: TimeoutApi): TestError {
+  const error = new TestError(
+    'INVALID_ARGUMENT',
+    `${api} cannot change the timeout from code left running after its test or hook ended: await the work the test or hook starts`,
+  );
+  markAbandonedRejection(error);
+  return error;
 }
 
 export function setRunningTestTimeout(timeout: unknown): void {
   const code = runningCode(
     'test.setTimeout(timeout) must be called inside a test body or a beforeEach or beforeAll hook; to set a test\'s timeout ahead of time, pass { timeout } as the test or describe option',
+    'test.setTimeout()',
   );
   if (typeof timeout !== 'number' || !Number.isSafeInteger(timeout) || timeout <= 0) {
     throw new TestError('INVALID_ARGUMENT', `test.setTimeout() timeout must be a positive safe integer of milliseconds, got ${String(timeout)}`);
@@ -94,6 +102,7 @@ function slowed(): WeakSet<object> {
 export function slowRunningTest(condition: unknown): void {
   const code = runningCode(
     'test.slow() triples the running test\'s timeout and must be called inside a test body or a beforeEach or beforeAll hook; to give every test in a group more time, call test.slow() in a beforeEach hook, or pass { timeout } as the test or describe option',
+    'test.slow()',
   );
   if (!readRunningCondition('test.slow()', condition)) return;
   const owner = code.hook ?? code.attempt;

@@ -1,3 +1,5 @@
+import { leftRunning } from '@e2e-dev/core/lib/run/operation-scope';
+import { markAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import { currentAttempt } from '../expect/attempt.ts';
 import { readRunningCondition } from './condition.ts';
 import { CollectionError, TestError, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
@@ -21,6 +23,11 @@ export function expectedFailureOption(fail: boolean | string | undefined): strin
 }
 
 export function markRunningTestExpectedToFail(condition: unknown, reason: string | undefined): void {
+  if (leftRunning()) {
+    const error = new TestError('INVALID_ARGUMENT', 'test.fail() cannot mark a test from code left running after it ended: await the work the test starts');
+    markAbandonedRejection(error);
+    throw error;
+  }
   const attempt = currentAttempt();
   if (attempt === undefined) {
     throw new CollectionError(

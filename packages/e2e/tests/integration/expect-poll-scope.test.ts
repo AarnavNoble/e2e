@@ -125,6 +125,11 @@ const TIMED_OUT_SUITE = `import { test, expect } from 'e2e';
 
 test('times out, then polls from its leftover body', { timeout: 300 }, async () => {
   await new Promise((resolve) => setTimeout(resolve, 500));
+  setTimeout(() => expect.soft(1).toBe(2));
+  void (async () => test.setTimeout(100))();
+  void (async () => test.slow())();
+  void (async () => test.fail())();
+  expect.soft(1).toBe(2);
   await expect.poll(() => false, { timeout: 500 }).toBe(true);
 });
 
@@ -427,6 +432,12 @@ describe('expect.poll not awaited, in a run', () => {
     const attempt = resultByTitle(outcome, 'times out, then polls from its leftover body').attempts[0]!;
     expect(attempt.error?.code).toBe('TEST_TIMEOUT');
     expect(attempt.secondaryErrors).toEqual([]);
+  });
+
+  it('keeps what a timed-out body asserts or marks after its timeout off the test that runs now', () => {
+    const attempt = resultByTitle(outcome, 'runs while the leftover body polls, and is never charged').attempts[0]!;
+    expect(attempt.error).toBeUndefined();
+    expect(attempt.expectedFailure).toBeUndefined();
   });
 
   it('fails the test whose afterEach, beforeEach, or fixture teardown left a poll running', () => {

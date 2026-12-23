@@ -983,8 +983,10 @@ ASSERTION_FAILED: 2 soft assertions failed
 <Note>
 Outside a test body there is nothing to keep a failure for, so `expect.soft`
 throws at once like `expect`: in a standalone script, and in an `afterEach`
-hook, which runs after the soft failures have been settled. There is no
-`expect.soft.poll`; `expect.poll` has its own timeout to fail on.
+hook, which runs after the soft failures have been settled. A soft failure
+from code a test body left running after it timed out is dropped: that test
+already has its verdict, and the test running then is not charged with it.
+There is no `expect.soft.poll`; `expect.poll` has its own timeout to fail on.
 </Note>
 
 ### Polling a value

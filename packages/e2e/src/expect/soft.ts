@@ -1,4 +1,5 @@
 import { classifyError, E2EError, TestError } from '@e2e-dev/core/lib/internal/errors';
+import { leftRunning } from '@e2e-dev/core/lib/run/operation-scope';
 import { currentAttempt } from './attempt.ts';
 
 const KEPT_CODES: ReadonlySet<string> = new Set(['ASSERTION_FAILED', 'LOCATOR_AMBIGUOUS']);
@@ -30,9 +31,11 @@ export class SoftFailures {
   }
 }
 
-function keepOrThrow(error: unknown, soft: SoftFailures | undefined): void {
+function keepOrThrow(error: unknown, soft: Pick<SoftFailures, 'keep'> | undefined): void {
   if (soft?.keep(classifyError(error)) !== true) throw error;
 }
+
+const LEFT_BEHIND: Pick<SoftFailures, 'keep'> = { keep: (error) => KEPT_CODES.has(error.code) };
 
 const CHAINS: ReadonlySet<string | symbol> = new Set(['not', 'resolves', 'rejects']);
 
@@ -43,7 +46,7 @@ export function soften<E extends object>(expectation: E): E {
       if (CHAINS.has(key) && typeof value === 'object' && value !== null) return soften(value);
       if (typeof value !== 'function') return value;
       return (...args: unknown[]): unknown => {
-        const soft = currentAttempt()?.soft;
+        const soft = leftRunning() ? LEFT_BEHIND : currentAttempt()?.soft;
         let result: unknown;
         try {
           result = (value as (...args: unknown[]) => unknown).apply(target, args);
