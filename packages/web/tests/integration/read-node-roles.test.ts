@@ -83,6 +83,8 @@ describe('role mapping', () => {
       <div role="button" aria-disabled="TRUE" tabindex="0" data-testid="disabled">Delete</div>
       <div role="Article"><header data-testid="article-header">Card</header></div>
       <div role="feed region"><header data-testid="feed-header">Updates</header></div>
+      <section role="tabpanel" aria-label="Dashboard"><header data-testid="tabpanel-header">Account home</header></section>
+      <article role="tabpanel" aria-label="Activity"><footer data-testid="tabpanel-footer">Last sign-in</footer></article>
       <header data-testid="page-header">Site</header>
     `);
     const nodes = await rolesByTestId();
@@ -95,6 +97,8 @@ describe('role mapping', () => {
     expect(nodes.get('disabled')?.states).toMatchObject({ disabled: true });
     expect(nodes.get('article-header')?.role).toBeUndefined();
     expect(nodes.get('feed-header')?.role).toBe('banner');
+    expect(nodes.get('tabpanel-header')?.role).toBe('banner');
+    expect(nodes.get('tabpanel-footer')?.role).toBe('contentinfo');
     expect(nodes.get('page-header')?.role).toBe('banner');
     expect(await page.getByRole('button', { name: 'Save' }).count()).toBe(1);
     expect(await page.getByRole('menuitem', { name: 'File' }).count()).toBe(1);

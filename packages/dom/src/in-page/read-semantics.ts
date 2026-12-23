@@ -261,9 +261,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const SECTIONING_ROLES = ['article', 'complementary', 'main', 'navigation', 'region'];
 
   const isSectioning = (el: Element): boolean => {
-    if (SECTIONING_TAGS.indexOf(tagOf(el).toLowerCase()) !== -1) return true;
     const role = explicitRole(el);
-    return role !== null && SECTIONING_ROLES.indexOf(role) !== -1;
+    return role !== null ? SECTIONING_ROLES.indexOf(role) !== -1 : SECTIONING_TAGS.indexOf(tagOf(el).toLowerCase()) !== -1;
   };
 
   const isPageLevel = (el: Element): boolean => {

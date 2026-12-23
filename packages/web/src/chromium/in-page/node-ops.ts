@@ -3110,9 +3110,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         case 'header':
         case 'footer': {
           for (let at = parentOf(el); at !== null; at = parentOf(at)) {
-            if (SECTIONING_TAGS.has(tagOf(at).toLowerCase())) return null;
             const atRole = explicitRoleOf(at);
-            if (atRole !== null && SECTIONING_ROLES.has(atRole)) return null;
+            if (atRole !== null ? SECTIONING_ROLES.has(atRole) : SECTIONING_TAGS.has(tagOf(at).toLowerCase())) return null;
           }
           return tag === 'header' ? 'banner' : 'contentinfo';
         }

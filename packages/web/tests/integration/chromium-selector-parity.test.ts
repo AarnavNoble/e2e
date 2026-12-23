@@ -509,13 +509,17 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('x-drawer >> button', ['light', 'expand', 'close']);
   });
 
-  it('finds a banner inside an element whose fallback role list resolves to a non-sectioning role, as Playwright does', async () => {
+  it('finds a banner and contentinfo inside an element whose explicit role is not sectioning, as Playwright does', async () => {
     await setBoth(`
       <div role="feed region"><header data-testid="feed-header">Course updates</header><article>Quiz due</article></div>
       <div role="region" aria-label="Plain"><header data-testid="region-header">Inside region</header></div>
+      <section role="tabpanel" aria-label="Dashboard"><header data-testid="tabpanel-header">Account home</header></section>
+      <article role="tabpanel" aria-label="Activity"><footer data-testid="tabpanel-footer">Last sign-in: today</footer></article>
     `);
-    expect(await pwPage.getByRole('banner').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))).toEqual(['feed-header']);
-    expect((await handle.locate(byRole('banner'), op)).map((node) => node.testId)).toEqual(['feed-header']);
+    expect(await pwPage.getByRole('banner').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))).toEqual(['feed-header', 'tabpanel-header']);
+    expect((await handle.locate(byRole('banner'), op)).map((node) => node.testId)).toEqual(['feed-header', 'tabpanel-header']);
+    expect(await pwPage.getByRole('contentinfo').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))).toEqual(['tabpanel-footer']);
+    expect((await handle.locate(byRole('contentinfo'), op)).map((node) => node.testId)).toEqual(['tabpanel-footer']);
   });
 
   it('orders a single-selector :is() like its inner selector across an open shadow root, and a selector list in document order', async () => {
