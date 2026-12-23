@@ -4,7 +4,7 @@ import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { DEFAULT_SHUTDOWN_TIMEOUT_MS, DEFAULT_STARTUP_TIMEOUT_MS, type SpawnedCommand } from '../config/command.ts';
 import type { NoticeLevel } from './events.ts';
-import { InfrastructureError } from '@e2e-dev/core/lib/internal/errors';
+import { errorMessage, InfrastructureError } from '@e2e-dev/core/lib/internal/errors';
 import { SecretLedger, StreamRedactor, type SecretList } from '@e2e-dev/core/lib/internal/redact';
 import { sleep } from '@e2e-dev/core/lib/internal/time';
 import { printableUrl } from '@e2e-dev/core/lib/internal/urls';
@@ -162,6 +162,12 @@ export class ManagedProcess {
         detached: process.platform !== 'win32',
         stdio: logFd === undefined ? 'ignore' : ['ignore', logFd, logFd],
       });
+    } catch (cause) {
+      throw new InfrastructureError(
+        'APP_UNREACHABLE',
+        `${this.label} failed to start "${this.command.executable}": ${errorMessage(cause)}`,
+        { cause },
+      );
     } finally {
       if (logFd !== undefined) fs.closeSync(logFd);
     }
