@@ -279,6 +279,33 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
       await expect(context.screen.navigate('/empty')).rejects.toMatchObject({ code: 'ACTION_FAILED' });
       await expect(context.screen.navigate('/download')).rejects.toMatchObject({ code: 'ACTION_FAILED' });
     });
+
+    it.runIf(available && browser !== 'webkit')(`taps from the border inset of SVG embedded HTML in ${browser}`, async () => {
+      await using context = await launch(web({ browser, app: { url } }));
+      await context.app.open();
+      for (const [caseZoom, caseViewBox, caseScale] of [[1, '0 0 200 100', 2], [2, '0 0 200 100', 1], [2, '0 0 400 200', 3]] as const) {
+        await context.screen.evaluate(({ zoom, viewBox, scale }) => {
+          document.body.style.margin = '80px';
+          document.body.innerHTML = `
+            <div style="zoom:${zoom}">
+              <svg width="200" height="100" viewBox="${viewBox}">
+                <g transform="scale(${scale})">
+                  <foreignObject width="100" height="60">
+                    <div id="target" style="border:5px solid;width:30px;height:20px">
+                      <button id="inside" style="display:block;width:30px;height:20px;border:0;padding:0">OK</button>
+                    </div>
+                  </foreignObject>
+                </g>
+              </svg>
+            </div>`;
+          document.body.dataset.clicked = '';
+          document.getElementById('inside')!.addEventListener('click', () => { document.body.dataset.clicked = 'inside'; });
+          return null;
+        }, { zoom: caseZoom, viewBox: caseViewBox, scale: caseScale });
+        await context.screen.locator('#target').tap({ position: { x: 2, y: 2 } });
+        expect(await context.screen.evaluate(() => document.body.dataset.clicked ?? ''), `zoom ${caseZoom}, viewBox ${caseViewBox}, scale ${caseScale}`).toBe('inside');
+      }
+    });
   }
 
   it('retries the app URL after a failed first navigation and respects an explicit blank page', async () => {
