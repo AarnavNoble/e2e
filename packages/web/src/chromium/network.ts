@@ -66,7 +66,7 @@ interface SessionState {
   readonly serviceWorker: boolean;
   readonly requests: Map<string, InFlight>;
   readonly paused: Map<string, Interception>;
-  readonly redirects: Map<string, { headers: HeadersMap; replace: boolean }>;
+  readonly redirects: Map<string, { headers: HeadersMap; replace: boolean; browserAuthorization?: boolean }>;
   readonly authAttempts: Set<string>;
   readonly fetchIds: Map<string, string>;
   readonly off: (() => void)[];
@@ -595,7 +595,8 @@ export class CdpNetworkManager {
         const sent = event.networkId && !preflightMatched ? ownerOf(event.networkId).requests.get(event.networkId) : undefined;
         const redirected = event.redirectedRequestId !== undefined || sent?.redirected === true || sent?.interception !== undefined;
         const replay = redirected && event.networkId ? ownerOf(event.networkId, 'redirects').redirects.get(event.networkId) : undefined;
-        const replayed = replay && continueHeaders(view, replay.replace ? replay.headers : { ...view.headers, ...replay.headers });
+        const kept = replay?.browserAuthorization && view.headers['authorization'] !== undefined ? { authorization: view.headers['authorization'] } : {};
+        const replayed = replay && continueHeaders(view, replay.replace ? { ...kept, ...replay.headers } : { ...view.headers, ...replay.headers });
         const sentHeaders = replayed && { ...Object.fromEntries(Object.entries(view.headers).filter(([name]) => browserOwned(name))), ...replayed };
         const shown = sentHeaders === undefined ? view : { ...view, headers: sentHeaders };
         const paused: Interception = { request: redirected ? shown : this.withConfigured(shown) };
@@ -927,8 +928,9 @@ export class CdpNetworkManager {
       }
       if (networkId && merged) {
         const overrides = { ...lowercaseNames(given ?? {}) };
-        if (overrides['authorization'] === request.headers['authorization']) delete overrides['authorization'];
-        state.redirects.set(networkId, { headers: { ...overrides, ...configured }, replace: given !== undefined });
+        const passedThrough = overrides['authorization'] !== undefined && overrides['authorization'] === request.headers['authorization'];
+        if (passedThrough) delete overrides['authorization'];
+        state.redirects.set(networkId, { headers: { ...overrides, ...configured }, replace: given !== undefined, browserAuthorization: passedThrough });
       }
       await session.send('Fetch.continueRequest', {
         requestId, ...changes,

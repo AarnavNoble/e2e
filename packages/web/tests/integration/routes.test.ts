@@ -1022,6 +1022,15 @@ describe('browser route and waitForResponse decisions', () => {
     expect(echo.headers['x-gate']).toBe('open-sesame');
   });
 
+  it('continue with headers keeps the page Authorization on a same-origin redirect', async () => {
+    await browser.route('**/redirect', (route) => route.continue({ headers: { ...route.request.headers, 'x-test': 'yes' } }));
+    const echo = JSON.parse(await page.evaluate(
+      (url) => fetch(url, { headers: { Authorization: 'Bearer demo' } }).then((reply) => reply.text()),
+      `${origin}/redirect`,
+    )) as Echo;
+    expect([echo.path, echo.headers['authorization'], echo.headers['x-test']]).toEqual(['/echo', 'Bearer demo', 'yes']);
+  });
+
   it.each([
     ['the request is not redirected', '/echo', 'POST', '17A', 'hop=page'],
     ['a 307 replays the body', '/redirect-307', 'POST', '17A', 'hop=redirect'],
