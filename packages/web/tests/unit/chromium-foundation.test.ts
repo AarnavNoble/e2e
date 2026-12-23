@@ -444,6 +444,9 @@ describe('CDP input', () => {
     expect(keys).toContainEqual(expect.objectContaining({ code: 'KeyA', modifiers: process.platform === 'darwin' ? 4 : 2, text: '' }));
     expect(keys).toContainEqual(expect.objectContaining({ code: 'Equal', text: '+' }));
     expect(keys).toContainEqual(expect.objectContaining({ code: '', text: '😀' }));
+    const chordStart = commands.length;
+    await keyboard.press('++ArrowRight');
+    expect(commands.slice(chordStart).map(({ params }) => `${String(params.type)} ${String(params.key)}`)).toEqual(['keyDown +', 'rawKeyDown ArrowRight', 'keyUp ArrowRight', 'keyUp +']);
     await keyboard.type('a💡');
     expect(commands.at(-1)).toMatchObject({ method: 'Input.insertText', params: { text: '💡' } });
   });

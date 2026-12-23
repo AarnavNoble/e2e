@@ -36,9 +36,18 @@ function platformKey(key: string): string {
 }
 
 function splitChord(key: string): string[] {
-  if (key === '+') return ['+'];
-  if (key.endsWith('++')) return [...key.slice(0, -2).split('+'), '+'];
-  return key.split('+');
+  const parts: string[] = [];
+  let part = '';
+  for (const char of key) {
+    if (char === '+' && part !== '') {
+      parts.push(part);
+      part = '';
+    } else {
+      part += char;
+    }
+  }
+  parts.push(part);
+  return parts;
 }
 
 function modifierOf(key: string): Modifier | undefined {
