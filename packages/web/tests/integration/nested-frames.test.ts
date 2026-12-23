@@ -478,6 +478,50 @@ describe('nested frame locators', () => {
       }
     });
 
+    it('taps the centre of the part of an element larger than its iframe that the page viewport shows, as Playwright does', async () => {
+      const report = '<script>document.addEventListener("click", (e) => { parent.document.querySelector("output").textContent = e.target.textContent })</script>';
+      const lines = Array.from({ length: 50 }, (_, i) => `<div>Line ${i + 1}</div>`).join('');
+      const rows = Array.from({ length: 40 }, (_, i) => `<li>Track ${i + 1}</li>`).join('');
+      const queue = '<style>body{margin:0;font:16px/40px sans-serif}ul{width:300px;height:360px;overflow:auto;margin:0;padding:0}li{width:900px;height:40px;list-style:none}'
+        + 'header,footer{position:fixed;left:0;right:0;height:60px;background:#ddd}header{top:0}footer{bottom:0}</style>';
+      const cases = [
+        [`<h1 style="height:200px;margin:0">Edit lyrics</h1><iframe style="border:0;width:400px;height:352px" srcdoc="${attribute(`<body style="margin:0;font:16px/40px sans-serif">${lines}${report}</body>`)}"></iframe>`, { kind: 'custom', type: 'selector', value: 'body' }, 'Line 7'],
+        [`<iframe style="border:0;width:640px;height:360px;margin-left:200px" srcdoc="${attribute(`${queue}<header>Queue</header><ul>${rows}</ul><footer>Now playing</footer>${report}`)}"></iframe>`, { kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Track 20', exact: true } } }, 'Track 20'],
+      ] as const;
+      for (const [frame, inner, clicked] of cases) {
+        await page.setContent(`<body style="margin:0">${frame}<output></output></body>`);
+        const target = withinFrames(['iframe'], inner);
+        await expect.poll(() => handle.locate(target, operation).catch(() => [])).toHaveLength(1);
+        const [node] = await handle.locate(target, operation);
+        await handle.perform(node!.ref, { kind: 'tap' }, operation);
+        expect(await page.evaluate(() => document.querySelector('output')!.textContent)).toBe(clicked);
+      }
+    });
+
+    it('keeps the in-frame point when the page-viewport aim is not a clean hit: a checkbox its label draws, a scaled frame, a centre past the frame, or an outer frame that clips it', async () => {
+      const report = '<script>document.addEventListener("click", (e) => { top.document.querySelector("output").textContent += e.target.id + "@" + parent.scrollY + ";" })</script>';
+      const checkbox = '<p style="margin:40px 0 0"><input type="checkbox" id="c" style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0)">'
+        + `<span style="display:inline-block;width:200px;height:30px">Terms</span></p><label id="l" for="c">Send me updates</label>${report}`;
+      const fixed = (size: string): string => attribute(`<body style="margin:0"><div id="target" style="position:fixed;left:0;top:0;${size}"></div>${report}</body>`);
+      const lines = attribute(`<body style="margin:0;font:16px/48px sans-serif">${Array.from({ length: 50 }, (_, i) => `<div id="line${i + 1}">Line ${i + 1}</div>`).join('')}${report}</body>`);
+      const clipping = attribute(`<body style="margin:0"><iframe style="display:block;width:400px;height:500px;border:0" srcdoc="${fixed('width:400px;height:2000px')}"></iframe><div style="height:400px"></div></body>`);
+      const cases = [
+        [`<iframe style="border:0;width:400px;height:200px" srcdoc="${attribute(checkbox)}"></iframe>`, ['iframe'], '#c', 'l@0;c@0;'],
+        [`<iframe style="border:0;width:800px;height:1200px;transform:scale(0.5);transform-origin:0 0" srcdoc="${lines}"></iframe>`, ['iframe'], 'body', 'line13@0;'],
+        [`<iframe style="position:fixed;left:-400px;top:20px;width:400px;height:200px;transform:scale(2);transform-origin:0 0;border:0" srcdoc="${fixed('width:300px;height:80px')}"></iframe>`, ['iframe'], '#target', 'target@0;'],
+        [`<iframe style="position:fixed;left:0;top:-200px;width:400px;height:300px;border:0" srcdoc="${fixed('width:400px;height:2000px')}"></iframe>`, ['iframe'], '#target', 'target@0;'],
+        [`<iframe style="border:0;width:400px;height:300px" srcdoc="${clipping}"></iframe>`, ['iframe', 'iframe'], '#target', 'target@0;'],
+      ] as const;
+      for (const [frame, frames, selector, clicked] of cases) {
+        await page.setContent(`<body style="margin:0">${frame}<output></output></body>`);
+        const target = withinFrames(frames, { kind: 'custom', type: 'selector', value: selector });
+        await expect.poll(() => handle.locate(target, operation).catch(() => [])).toHaveLength(1);
+        const [node] = await handle.locate(target, operation);
+        await handle.perform(node!.ref, { kind: 'tap' }, operation);
+        expect(await page.evaluate(() => document.querySelector('output')!.textContent)).toBe(clicked);
+      }
+    });
+
     it('scrolls inside an iframe to move the target out from under a fixed header of the host page before tapping it', async () => {
       await page.setContent(`
         <body style="margin:0">

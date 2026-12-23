@@ -237,6 +237,10 @@ const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
       return { x: mapped.x * zoom, y: mapped.y * zoom };
     };
     const corners = [map(0, 0), map(width, 0), map(0, height), map(width, height)];
+    const zero = corners[0];
+    const unitX = map(1, 0);
+    const unitY = map(0, 1);
+    const scaled = [unitX.x - zero.x - 1, unitX.y - zero.y, unitY.x - zero.x, unitY.y - zero.y - 1].some((delta) => Math.abs(delta) > 1e-6);
     const bounds = this.getBoundingClientRect();
     const left = bounds.left - Math.min(...corners.map((corner) => corner.x));
     const top = bounds.top - Math.min(...corners.map((corner) => corner.y));
@@ -245,6 +249,7 @@ const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
       point: { x: left + inner.x, y: top + inner.y },
       box: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height },
       animated,
+      scaled,
     };
   };
   const checkHit = (point) => {
@@ -297,8 +302,8 @@ const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
       measured = measure();
     }
   }
-  const { point, box, animated } = measured;
-  return { ...point, hit: hitTest ? checkHit(point) : true, box, animated };
+  const { point, box, animated, scaled } = measured;
+  return { ...point, hit: hitTest ? checkHit(point) : true, box, animated, scaled };
 }`;
 
 const READ_FRAME = `function () { return (${readFrame.toString()})(this); }`;
@@ -1165,12 +1170,14 @@ export class CdpPage {
     readonly hit: boolean;
     readonly boxes: readonly { readonly left: number; readonly top: number; readonly width: number; readonly height: number }[];
     readonly animated: boolean;
+    readonly scaled: boolean;
     readonly ancestorFrameIds: readonly string[];
   } | undefined> {
     const start = point ?? { x: 0, y: 0 };
     let at = start;
     let hit = true;
     let animated = false;
+    let scaled = false;
     const boxes: { readonly left: number; readonly top: number; readonly width: number; readonly height: number }[] = [];
     const ancestorFrameIds: string[] = [];
     let frame = this.frameStates.get(frameId);
@@ -1189,9 +1196,11 @@ export class CdpPage {
           hit: boolean;
           box: { left: number; top: number; width: number; height: number };
           animated: boolean;
+          scaled: boolean;
         }>(parent.frameId, owner, FRAME_BOX, [at.x, at.y, point !== undefined, scrollAlign ?? null]);
         hit &&= box.hit;
         animated ||= box.animated;
+        scaled ||= box.scaled;
         boxes.push(box.box);
         at = { x: box.x, y: box.y };
       } catch (cause) {
@@ -1203,7 +1212,7 @@ export class CdpPage {
       frame = parent;
     }
     if (frame.frameId !== this.mainFrameId) return undefined;
-    return { x: at.x - start.x, y: at.y - start.y, hit, boxes, animated, ancestorFrameIds };
+    return { x: at.x - start.x, y: at.y - start.y, hit, boxes, animated, scaled, ancestorFrameIds };
   }
 
   async frameGeometry(frameId: string): Promise<FrameRead> {

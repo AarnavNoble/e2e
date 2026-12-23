@@ -105,7 +105,7 @@ export interface NodeOps {
   probeActionable(enabled: boolean, scrolls: boolean, align?: ScrollAlign): Promise<ActionableProbe>;
   swipeBox(vertical: boolean, align?: ScrollAlign): ActionableProbe;
   swipeArea(align?: ScrollAlign): Promise<SwipeArea>;
-  aimWithin(left: number, top: number, right: number, bottom: number): ActionableProbe;
+  aimWithin(left: number, top: number, right: number, bottom: number, pageOnly: boolean): ActionableProbe;
   checkFrameOwner(inert: boolean): Readiness;
   fillValue(value: string): Promise<FillOutcome>;
   commitSetValue(value: string): Readiness | 'replaced';
@@ -932,12 +932,12 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   };
   const aim = (
     box: NonNullable<ReturnType<NodeOps['box']>>,
-    within = { left: 0, top: 0, right: Number.POSITIVE_INFINITY, bottom: Number.POSITIVE_INFINITY },
+    within = { left: 0, top: 0, right: viewWidth(), bottom: viewHeight() },
   ): ActionableProbe => {
-    const left = Math.max(0, within.left, box.x);
-    const top = Math.max(0, within.top, box.y);
-    const right = Math.min(viewWidth(), within.right, box.x + box.width);
-    const bottom = Math.min(viewHeight(), within.bottom, box.y + box.height);
+    const left = Math.max(within.left, box.x);
+    const top = Math.max(within.top, box.y);
+    const right = Math.min(within.right, box.x + box.width);
+    const bottom = Math.min(within.bottom, box.y + box.height);
     if (right <= left || bottom <= top) return { ok: false, reason: 'it is outside the viewport' };
     const centre = { x: left + (right - left) / 2, y: top + (bottom - top) / 2 };
     const hit = ops.hitTest(centre.x, centre.y);
@@ -1622,10 +1622,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const aimed = aim(box);
       return aimed.ok && turned(live()) && drawingLabel(live()) === null ? { ...aimed, turned: { width: viewWidth(), height: viewHeight() } } : aimed;
     },
-    aimWithin(left, top, right, bottom) {
+    aimWithin(left, top, right, bottom, pageOnly) {
       const box = ops.box();
       if (box === null) return { ok: false, reason: 'it has no box on screen (hidden, or empty)' };
-      return aim(box, { left, top, right, bottom });
+      if (pageOnly) return aim(box, { left, top, right, bottom });
+      return aim(box, { left: Math.max(0, left), top: Math.max(0, top), right: Math.min(viewWidth(), right), bottom: Math.min(viewHeight(), bottom) });
     },
     swipeBox(vertical, align) {
       const ready = ops.checkEnabled(false);
