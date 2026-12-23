@@ -449,6 +449,7 @@ describe('names from content and precedence', () => {
       <a href="#" data-testid="structure"><p>Read <strong>more</strong></p><ul><li>about it</li></ul></a>
       <button aria-labelledby="reference" data-testid="reference">x</button><span id="reference">Sent <span role="status">4</span></span>
       <table><tr><td data-testid="nested-table"><table><caption>Tracking events</caption><tr><td>Delivered</td></tr></table></td></tr></table>
+      <table><tr><td data-testid="hidden-figcaption">ACME<figure><figcaption hidden>Rising</figcaption><canvas></canvas></figure></td></tr></table>
     `);
     const { tree } = await capture();
     const byTestId = new Map(flatten(tree).map((node) => [node.testId, node]));
@@ -465,6 +466,7 @@ describe('names from content and precedence', () => {
       ['structure', 'link', 'Read more about it'],
       ['reference', 'button', 'Sent 4'],
       ['nested-table', 'cell', 'Tracking events'],
+      ['hidden-figcaption', 'cell', 'ACME Rising'],
     ];
     for (const [testId, role, name] of cases) {
       expect(byTestId.get(testId), testId).toMatchObject({ role, name });

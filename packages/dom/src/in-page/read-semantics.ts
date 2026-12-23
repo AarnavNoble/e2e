@@ -1237,8 +1237,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const excludedDescendantNameOf = (el: Element, walk: NameWalk): string => {
     const caption = namingChildOf(el);
-    if (caption !== undefined) return contentNameOf(caption, styleOf(caption), { ...walk, fromContent: false });
-    return getAttr(el, 'title')?.trim() ?? '';
+    if (caption === undefined) return getAttr(el, 'title')?.trim() ?? '';
+    const hiddenAllowed = walk.hiddenAllowed || isReferenceHidden(caption);
+    return contentNameOf(caption, styleOf(caption), { ...walk, fromContent: false, hiddenAllowed });
   };
 
   const childrenNameOf = (el: Element, walk: NameWalk): string => {
