@@ -2209,8 +2209,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const projectedText = (el: Element, style: CSSStyleDeclaration | undefined): string => {
     if (projection.lineText) return lineTextOf(el);
     if (style?.visibility === 'visible') return shadowTextOf(el);
-    const shown = style === undefined || !isHtml(el) || isUnrendered(el) ? '' : shadowTextOf(el);
-    return shown.trim() === '' ? paintableTextOf(el) : shown;
+    if (style === undefined || !isHtml(el)) return paintableTextOf(el);
+    const shown = shadowTextOf(el);
+    return shown.trim() === '' && !isUnrendered(el) ? paintableTextOf(el) : shown;
   };
 
   const originOf = (el: Element, style: CSSStyleDeclaration | undefined, rect: { readonly x: number; readonly y: number }): { x: number; y: number } | null => {
