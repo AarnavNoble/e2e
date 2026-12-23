@@ -10,8 +10,9 @@ import type { BuiltinReporter, E2EConfig, Reporter, TestFilter } from '../run-ty
 import { resolveProjectConfig, type CliOverrides, type ResolvedConfig } from './project.ts';
 import { TARGET_NAME_PATTERN } from '@e2e-dev/core/lib/config/targets';
 
-/** A configured service, with the names of the services it needs. */
+/** A configured service, with its position in the config's `services` and the names of the services it needs. */
 export type ResolvedService = {
+  readonly index: number;
   readonly name: string;
   readonly service: Service<object, boolean>;
   readonly needs: readonly string[];
@@ -99,7 +100,7 @@ function resolveServices(raw: E2EConfig['services']): readonly Omit<ResolvedServ
     throw new ConfigurationError('INVALID_CONFIG', 'services must be a plain object keyed by name, like services: { frontend: server({ ... }) }');
   }
 
-  return Object.entries(raw).flatMap(([name, service]) => {
+  return Object.entries(raw).flatMap(([name, service], index) => {
     if (service === undefined) {
       return [];
     }
@@ -118,7 +119,7 @@ function resolveServices(raw: E2EConfig['services']): readonly Omit<ResolvedServ
     timerMs(service.startupTimeout, `services.${name}.startupTimeout`);
     timerMs(service.shutdownTimeout, `services.${name}.shutdownTimeout`);
 
-    return [{ name, service }];
+    return [{ index, name, service }];
   });
 }
 

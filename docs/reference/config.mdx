@@ -1714,15 +1714,16 @@ export default defineConfig({
 with the value you want tests to get, and stop the dependency after the
 `yield`. The code after `yield` runs when the services are no longer needed.
 `start` receives `{ signal, services, projectRoot, env, notice, fail }`.
-`signal` aborts when startup is cancelled or the service doesn't yield within
-`startupTimeout`, when the code after `yield` doesn't finish within
-`shutdownTimeout`, and when Ctrl+C is pressed a second time in `e2e run` or
-`e2e explore`, during the tests or while services are stopping. Call
-`notice(message)` to emit a progress line, and call `fail(cause)` to report an
-unexpected crash after `yield`. In `e2e run`, `fail(cause)` fails unfinished
-dependent targets with `APP_UNREACHABLE` (or the cause's error code) and skips
-their queued tests. In `e2e mcp` and `e2e session`, it logs a warning and the
-next session starts the service again.
+`signal` aborts when startup is cancelled, when another service fails while this
+one is still starting, when the service doesn't yield within `startupTimeout`,
+when cleanup after `yield` doesn't finish within `shutdownTimeout`, or when
+Ctrl+C is pressed a second time in `e2e run` or `e2e explore` during the tests
+or while services are stopping. Call `notice(message)` to emit a progress line,
+and call `fail(cause)` to report an unexpected crash after `yield`. In
+`e2e run`, `fail(cause)` fails unfinished dependent targets with
+`APP_UNREACHABLE` (or the cause's error code) and skips their queued tests. In
+`e2e mcp` and `e2e session`, it logs a warning and the next session starts the
+service again.
 
 On a service, `startupTimeout` and `shutdownTimeout` are the time limits in
 milliseconds for starting (default 60000) and stopping (default 10000).
@@ -1742,20 +1743,21 @@ const payments = defineService({
 });
 ```
 
-Service lifecycle:
+Independent services start in parallel, and each waits only for the services in
+its `needs` to be ready. Each service's `startupTimeout` counts from when its
+`needs` are ready. Started services stop in reverse order, before the services
+in their `needs`.
 
-- `e2e run` and `e2e explore`: services start one at a time while the engines
-  provision, and before any engine starts. Each starts after the services in its `needs`, with ties
-  following key order in `services`. After the engines stop, services stop in
-  reverse start order. A run with no tests to run starts none.
-- `e2e mcp`: a service starts when the first session on a config file opens for
-  a target that uses it, either directly or through another service's `needs`.
-  It stops after every service that needs it and every session using it have
-  stopped.
+- `e2e run` and `e2e explore`: services start before the engines start and stop
+  after the engines stop. A run with no tests to run starts none.
+- `e2e mcp` and `e2e session`: a service starts when the first session on a
+  config file opens for a target that uses it, either directly or through
+  another service's `needs`, and stops after every session using it has stopped.
 
-If a service fails to start, e2e stops every service that already started. An
-entry set to `undefined` doesn't start anything, and its value in tests is
-`undefined`.
+If a service fails to start, e2e cancels services still starting and stops
+services that already started. In `e2e mcp` and `e2e session`, services needed
+by another session keep running. An entry set to `undefined` doesn't start
+anything, and its value in tests is `undefined`.
 
 A service can list the services it uses in [`needs`](#needs), keyed by their
 names in `services`. `start` receives their values in `services`:

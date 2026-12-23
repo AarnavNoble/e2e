@@ -16,6 +16,6 @@
       Tests  3 passed (3)
          AI  12.4k tokens · $0.0123 · 3 model calls · openai/gpt-5.6-luna-fast
       Cache  1 missed
-   Start at  10:00:00
+   Start at  10:00:43
    Duration  119.50s (2m 0s, startup 43.00s)
    AI trace  .e2e/ai-trace.json (OpenTelemetry, OTLP JSON)

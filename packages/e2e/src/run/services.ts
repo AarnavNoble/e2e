@@ -44,6 +44,7 @@ type ServiceStartOptions = {
   readonly force: AbortSignal;
   starting?(name: string): void;
   ready(name: string, durationMs: number): void;
+  startFailed?(cause: unknown): void;
   stopFailed(cause: unknown): void;
   readonly projectRoot: string;
   readonly env: NodeJS.ProcessEnv;
@@ -133,9 +134,9 @@ function pickServices(services: ServiceView, names: readonly string[]): ServiceV
 
   const values = Object.create(null) as Record<string, unknown>;
 
-  for (const name of names) {
-    if (Object.hasOwn(data, name)) {
-      values[name] = data[name];
+  for (const [name, value] of Object.entries(data)) {
+    if (names.includes(name)) {
+      values[name] = value;
     }
   }
 
@@ -173,14 +174,70 @@ function forwardServices(values: object, functions: readonly { path: ValuePath; 
   return { wire: { data: encode(values), functions: functions.map(({ path }) => path) }, call };
 }
 
+export async function startByNeeds(
+  services: readonly ResolvedService[],
+  signal: AbortSignal,
+  start: (entry: ResolvedService, signal: AbortSignal, failed: (cause: unknown) => void) => Promise<void>,
+  startFailed?: (cause: unknown) => void,
+): Promise<void> {
+  const failure = new AbortController();
+  const starting = AbortSignal.any([signal, failure.signal]);
+  const waiting = new Set(services.toSorted((a, b) => a.index - b.index));
+  const unready = new Set(services.map(({ name }) => name));
+
+  const failed = (cause: unknown): void => {
+    if (failure.signal.aborted) {
+      return;
+    }
+
+    startFailed?.(cause);
+    failure.abort(cause);
+  };
+
+  const launchReady = async (): Promise<void> => {
+    if (failure.signal.aborted) {
+      return;
+    }
+
+    const eligible = [...waiting].filter(({ needs }) => needs.every((need) => !unready.has(need)));
+
+    await Promise.all(eligible.map(async (entry) => {
+      waiting.delete(entry);
+
+      try {
+        await start(entry, starting, failed);
+      } catch (cause) {
+        failed(cause);
+        return;
+      }
+
+      unready.delete(entry.name);
+      await launchReady();
+    }));
+  };
+
+  await launchReady();
+  failure.signal.throwIfAborted();
+}
+
 export async function startServices(services: readonly ResolvedService[], options: ServiceStartOptions): Promise<RunServices> {
-  const { signal, force, registry, needed } = options;
+  const { force, registry, needed } = options;
   const hold = (): (() => void) => (registry === undefined ? () => undefined : holdSecretRegistry(registry));
   const started: StartedService[] = [];
-  const values = Object.create(null) as Record<string, unknown>;
+  const values = new Map<string, unknown>();
   const functions: { readonly path: ValuePath; readonly call: ServiceFunction }[] = [];
 
-  const wire = (): ServiceWire => ({ data: encode(values), functions: functions.map(({ path }) => path) });
+  const wire = (): ServiceWire => {
+    const ordered = Object.create(null) as Record<string, unknown>;
+
+    for (const { name } of services) {
+      if (values.has(name)) {
+        ordered[name] = values.get(name);
+      }
+    }
+
+    return { data: encode(ordered), functions: functions.map(({ path }) => path) };
+  };
 
   const call: ServiceCaller = async (index, args) => {
     const entry = functions[index];
@@ -214,6 +271,8 @@ export async function startServices(services: readonly ResolvedService[], option
 
   const stop = async (onFailure: (cause: unknown) => void): Promise<void> => {
     const stopping = started.splice(0).toReversed();
+    const starting = stopping.filter(({ settled }) => !settled);
+    const ready = stopping.filter(({ settled }) => settled);
     const release = hold();
 
     const abortAll = (): void => {
@@ -228,13 +287,19 @@ export async function startServices(services: readonly ResolvedService[], option
       force.addEventListener('abort', abortAll, { once: true });
     }
 
+    const stopOne = async (service: StartedService): Promise<void> => {
+      try {
+        await stopService(service, force);
+      } catch (cause) {
+        onFailure(cause);
+      }
+    };
+
     try {
-      for (const service of stopping) {
-        try {
-          await stopService(service, force);
-        } catch (cause) {
-          onFailure(cause);
-        }
+      await Promise.all(starting.map(stopOne));
+
+      for (const service of ready) {
+        await stopOne(service);
       }
     } finally {
       force.removeEventListener('abort', abortAll);
@@ -245,30 +310,30 @@ export async function startServices(services: readonly ResolvedService[], option
   const release = hold();
 
   try {
-    for (const entry of services) {
+    await startByNeeds(services, options.signal, async (entry, signal) => {
       const { name, needs } = entry;
       if (signal.aborted) {
-        break;
+        return;
       }
 
       options.starting?.(name);
 
       if (signal.aborted) {
-        break;
+        return;
       }
 
       const startedAt = Date.now();
       const available = needs.length === 0 ? NO_SERVICES : pickServices(needed ?? { wire: wire(), call }, needs);
       const received: Record<string, object | undefined> = Object.assign(Object.create(null) as Record<string, object | undefined>, copyServiceValues(available));
-      const result = await startService(entry, received, started, options);
-      if (result === ABORTED) break;
+      const result = await startService(entry, received, started, { ...options, signal });
+      if (result === ABORTED || signal.aborted) return;
       const { value } = result;
 
       if (!isPlainObject(value)) {
         throw new ConfigurationError('INVALID_SERVICE_VALUE', `service "${name}" yielded ${describe(value)}. Yield a plain object, like { url }`);
       }
 
-      values[name] = copyValue(value, [], {
+      const copy = copyValue(value, [], {
         to: 'tests',
         refuse: (problem) => new ConfigurationError('INVALID_SERVICE_VALUE', `service "${name}" yielded ${problem}`),
         onFunction: (run, path) => {
@@ -279,8 +344,9 @@ export async function startServices(services: readonly ResolvedService[], option
         copies: new Map(),
       });
 
+      values.set(name, copy);
       options.ready(name, Date.now() - startedAt);
-    }
+    }, (cause) => options.startFailed?.(cause));
 
     return {
       wire: wire(),
@@ -336,7 +402,15 @@ async function startService(
   }
 
   const first = Promise.resolve()
-    .then(() => generator.next())
+    .then((): IteratorResult<object, void> | Promise<IteratorResult<object, void>> => {
+      if (signal.aborted) {
+        return { done: true, value: undefined };
+      }
+
+      started.push(startedEntry);
+
+      return generator.next();
+    })
     .catch((cause: unknown) => {
       throw startFailure(name, cause);
     });
@@ -349,8 +423,6 @@ async function startService(
   };
 
   void first.then(settle, settle);
-
-  started.push(startedEntry);
 
   const timer = setTimeout(() => {
     controller.abort(new InfrastructureError('SERVICE_START_FAILED', `service "${name}" didn't yield within ${limitMs / 1000} seconds`));
@@ -371,11 +443,11 @@ async function startService(
 
     const result = await Promise.race([first, aborted]);
 
-    if (result === ABORTED) {
-      if (signal.aborted) {
-        return ABORTED;
-      }
+    if (signal.aborted) {
+      return ABORTED;
+    }
 
+    if (result === ABORTED) {
       throw controller.signal.reason;
     }
 

@@ -96,6 +96,19 @@ describe('ManagedProcess', () => {
     await app.stop();
   }, 20_000);
 
+  it('finishes stopping when startup is cancelled as a missing executable fails to spawn', async () => {
+    const controller = new AbortController();
+    const app = new ManagedProcess('command', { executable: 'no-such-executable' }, process.cwd(), 'http://127.0.0.1:1/', {
+      get env() {
+        queueMicrotask(() => controller.abort());
+        return process.env;
+      },
+    });
+
+    await expect(app.start(controller.signal)).resolves.toBeUndefined();
+    await expect(stopsSettled()).resolves.toBeUndefined();
+  }, 5_000);
+
   it.skipIf(process.platform === 'win32')('keeps stopsSettled pending until a stop force-kills a process that ignores SIGTERM at shutdownTimeout', async () => {
     const port = await freePort();
     const app = new ManagedProcess(

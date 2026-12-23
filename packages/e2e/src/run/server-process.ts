@@ -19,6 +19,7 @@ export async function* runServer(
 ): AsyncGenerator<ServerValue, void, undefined> {
   checkLog(spec.log, 'server()', projectRoot);
   const port = spec.port ?? (await freePort(spec.host));
+  if (signal.aborted) return;
   const url = serverUrl(spec.host, port);
   const { args: configuredArgs, env: configured } = spec;
   const timeoutMs = spec.startupTimeout ?? DEFAULT_STARTUP_TIMEOUT_MS;

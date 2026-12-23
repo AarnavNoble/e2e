@@ -82,8 +82,8 @@ export const email = defineService({
 ## Pass the service to the app
 
 Add the service under `services` in your config. Declare the app as a
-[`server()`](/reference/config#server) service after it, and pass the
-service's address to the app from its `env` function:
+[`server()`](/reference/config#server) service that lists it in `needs`, and
+pass the service's address to the app from its `env` function:
 
 ```ts title="e2e.config.ts"
 import { defineConfig, server } from 'e2e';
@@ -109,11 +109,11 @@ export default defineConfig({
 });
 ```
 
-Each service starts after the services it
-[needs](#use-a-service-in-another-service), with ties following key order in
-`services`, and stops in reverse start order after the engines. Without a
-`port`, the app listens on a free port each run picks, and
-`web({ app: { service: 'app' } })` opens it there.
+Independent services start in parallel, and each waits only for its
+[needs](#use-a-service-in-another-service). When the run ends, services stop
+after the engines and before any service they need. Without a `port`, the app
+listens on a free port each run picks, and `web({ app: { service: 'app' } })`
+opens it there.
 
 Both `args` and `env` functions run once per run, after the services in
 `needs` start, with `services` typed from `needs`. For the other rules, see
@@ -201,10 +201,12 @@ Here, `payments` starts only when a `shop` test runs, so
 
 ## Use a service in another service
 
-If a service uses other services, list them in its `needs`. e2e starts them
-first, even with `autoStart: false`, and stops them after the service that
-needs them. `start` (or `server()`'s `env` function) gets their values in
-`services`:
+If a service depends on other services, list them in its `needs`. Because
+independent services start in parallel, `needs` tells e2e to wait until each
+dependency is ready before starting this service, even if the dependency has
+`autoStart: false` or you don't read its value. e2e stops those dependencies
+after the service that needs them. `start` and `server()`'s `env` and `args`
+functions receive their values in `services`:
 
 ```ts title="e2e.config.ts"
 import { defineConfig, defineService } from 'e2e';
@@ -282,16 +284,16 @@ any of the data types above, but they can't contain functions.
 A service that's slow to start or stop might need more time. Set the timeouts
 in milliseconds on the object you pass to `defineService`:
 
-- `startupTimeout`: how long `start` can take to reach `yield`. The default is
-  60 seconds.
+- `startupTimeout`: how long `start` can take to reach `yield`, measured from
+  when its `needs` are ready. The default is 60 seconds.
 - `shutdownTimeout`: how long the code after `yield` can take to finish. The
   default is 10 seconds.
 
 Startup is cancelled when:
 
 - Ctrl+C is pressed in `e2e run`, `e2e explore`, or `e2e mcp`.
-- The `open_session` call is cancelled in `e2e mcp`, and no other session is
-  waiting for the same services.
+- Another service fails to start.
+- `open_session` is cancelled in `e2e mcp`.
 
 When startup is cancelled or a timeout runs out, the `signal` passed to
 `start` aborts. For the full list, see
@@ -301,8 +303,8 @@ When startup is cancelled or a timeout runs out, the `signal` passed to
 
 The [error reference](/reference/errors#runner-codes) lists the failure codes:
 
-- `SERVICE_START_FAILED`: e2e stops any services that already started. The
-  run fails, or `e2e mcp` fails `open_session`.
+- `SERVICE_START_FAILED`: e2e cancels services still starting, stops any that
+  already started, and fails the run or session open.
 - `INVALID_SERVICE_VALUE`: see [what a service can yield](#what-a-service-can-yield).
 - `SERVICE_STOP_FAILED`: the run fails with a cleanup error. In `e2e mcp`,
   the last session's close summary includes it as a cleanup line.

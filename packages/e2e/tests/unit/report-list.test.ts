@@ -923,19 +923,34 @@ describe('ListReporter', () => {
   });
 
   describe('setup steps', () => {
-    it('prints each process once it is ready and splits startup out of the duration', () => {
-      const { lines, output } = capture();
-      const reporter = plainReporter(output);
-      reporter.handle(runStarted());
-      reporter.handle({ type: 'setup', step: { kind: 'service', name: 'compose', label: 'service "compose"' }, state: 'started' });
-      reporter.handle({ type: 'setup', step: { kind: 'service', name: 'compose', label: 'service "compose"' }, state: 'finished', durationMs: 41_200 });
-      const app = { kind: 'service', name: 'app', label: 'service "app"' } as const;
-      reporter.handle({ type: 'setup', step: app, state: 'started' });
-      reporter.handle({ type: 'setup', step: app, state: 'finished', durationMs: 1_800 });
-      reporter.handle(runFinished({ reportPath: 'r.json' }));
-      expect(lines).toContain(' service compose  ready 41.20s');
-      expect(lines).toContain(' service app  ready 1.80s');
-      expect(lines.find((line) => line.includes('Duration'))).toMatch(/^   Duration  \S+ \(startup 43\.00s\)$/);
+    it('prints each process once it is ready and splits startup out of the duration, counting time two start at once only once', () => {
+      vi.useFakeTimers();
+      try {
+        const { lines, output } = capture();
+        const reporter = plainReporter(output);
+        const compose = { kind: 'service', name: 'compose', label: 'service "compose"' } as const;
+        const mail = { kind: 'service', name: 'mail', label: 'service "mail"' } as const;
+        const app = { kind: 'service', name: 'app', label: 'service "app"' } as const;
+        reporter.handle(runStarted());
+        reporter.handle({ type: 'setup', step: compose, state: 'started' });
+        vi.advanceTimersByTime(10_000);
+        reporter.handle({ type: 'setup', step: mail, state: 'started' });
+        vi.advanceTimersByTime(5_000);
+        reporter.handle({ type: 'setup', step: mail, state: 'finished', durationMs: 5_000 });
+        vi.advanceTimersByTime(26_200);
+        reporter.handle({ type: 'setup', step: compose, state: 'finished', durationMs: 41_200 });
+        vi.advanceTimersByTime(7_000);
+        reporter.handle({ type: 'setup', step: app, state: 'started' });
+        vi.advanceTimersByTime(1_800);
+        reporter.handle({ type: 'setup', step: app, state: 'finished', durationMs: 1_800 });
+        reporter.handle(runFinished({ reportPath: 'r.json' }));
+        expect(lines).toContain(' service mail  ready 5.00s');
+        expect(lines).toContain(' service compose  ready 41.20s');
+        expect(lines).toContain(' service app  ready 1.80s');
+        expect(lines.find((line) => line.includes('Duration'))).toMatch(/^   Duration  \S+ \(startup 43\.00s\)$/);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('prints a filter step that narrated or timed out, and names the one an interrupt cuts', () => {
@@ -2422,6 +2437,7 @@ describe('ListReporter goldens', () => {
     const reporter = plainReporter(output);
     reporter.handle({ ...(runStarted({ targets: ['chromium', 'firefox'], ci: true, model: 'openai/gpt-5.6-luna-fast' }) as RunEventOf<'run-started'>), agents: ['buyer', 'admin'] });
     reporter.handle({ type: 'setup', step: { kind: 'service', name: 'compose', label: 'service "compose"' }, state: 'started' });
+    vi.advanceTimersByTime(43_000);
     reporter.handle({ type: 'setup', step: { kind: 'service', name: 'compose', label: 'service "compose"' }, state: 'finished', durationMs: 43_000 });
     reporter.handle(plan([{ file: 'tests/checkout.e2e.ts', tests: 2 }, { file: 'tests/home.e2e.ts', tests: 1 }]));
     reporter.handle(testStarted('pays', 'checkout > pays', 'chromium', 'tests/checkout.e2e.ts'));

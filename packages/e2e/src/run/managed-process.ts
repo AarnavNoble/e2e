@@ -321,6 +321,11 @@ export class ManagedProcess {
   }
 
   private async terminate(child: ChildProcess, force?: AbortSignal): Promise<void> {
+    if (child.pid === undefined) {
+      live.delete(child);
+      return;
+    }
+
     const shutdownTimeout = this.command.shutdownTimeout ?? DEFAULT_SHUTDOWN_TIMEOUT_MS;
     signalProcessGroup(child, 'SIGTERM');
     const exited = child.exitCode !== null || child.signalCode !== null
@@ -341,6 +346,8 @@ export class ManagedProcess {
         const poll = sleep(25, timer.signal);
         await (child.exitCode === null && child.signalCode === null ? Promise.race([exited, poll]) : poll);
       }
+
+      await exited;
     })().catch(() => undefined);
     const winner = await Promise.race([groupExited.then(() => 'exited' as const), timedOut, forced]);
     timer.abort();

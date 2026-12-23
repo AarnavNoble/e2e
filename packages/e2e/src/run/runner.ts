@@ -945,6 +945,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
           force: forceController.signal,
           starting: (name) => emit({ type: 'setup', step: serviceStep(name), state: 'started' }),
           ready: (name, durationMs) => emit({ type: 'setup', step: serviceStep(name), state: 'finished', durationMs }),
+          startFailed: failed,
           stopFailed: (cause) => recordFailure(cause, 'cleanup'),
           projectRoot: config.projectRoot,
           env,
