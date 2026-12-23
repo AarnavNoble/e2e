@@ -316,6 +316,10 @@ export class Mouse {
     return this.buttons.includes(button);
   }
 
+  dragging(): boolean {
+    return this.dragData !== undefined;
+  }
+
   isAt(x: number, y: number): boolean {
     return this.placed && this.x === x && this.y === y;
   }

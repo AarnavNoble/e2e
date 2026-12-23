@@ -2589,6 +2589,43 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('hover during a manual HTML5 drag moves the pointer once onto a target its dragstart hides or shifts, as Playwright does', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        document.body.innerHTML = '<div id="card" draggable="true" style="width:300px;height:40px">Write report</div><section id="done" style="width:300px;height:200px;margin-top:20px"><p id="empty" style="margin:80px 0 0">No tasks yet</p></section><output id="o"></output>';
+        const [card, done, empty, o] = ['#card', '#done', '#empty', '#o'].map((id) => document.querySelector(id));
+        card.ondragstart = (event) => { event.dataTransfer.setData('text', 'card'); setTimeout(() => { empty.hidden = true; }, 0); };
+        done.ondragover = (event) => event.preventDefault();
+        done.ondrop = (event) => { event.preventDefault(); done.append(card); o.value = 'moved to done'; };
+      })()`);
+      const [card] = await nodesOn(own, selectorNode('#card'));
+      const [empty] = await nodesOn(own, selectorNode('#empty'));
+      await performOnNode(own, registry, card!.ref, { kind: 'hover' }, call());
+      await own.mouse.down();
+      await performOnNode(own, registry, empty!.ref, { kind: 'hover' }, call(3_000));
+      await own.mouse.up();
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#o').value`)).toBe('moved to done');
+
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        document.body.innerHTML = '<style>li { height: 40px; width: 300px }</style><ul id="list" style="list-style:none;margin:0;padding:0"><li id="A" draggable="true">A</li><li id="B">B</li><li id="C">C</li><li id="D">D</li><li id="E">E</li></ul><output id="o"></output>';
+        const [list, a, o] = ['#list', '#A', '#o'].map((id) => document.querySelector(id));
+        a.ondragstart = (event) => { event.dataTransfer.setData('text', 'A'); setTimeout(() => { a.style.display = 'none'; }, 0); };
+        list.ondragover = (event) => event.preventDefault();
+        list.ondrop = (event) => { event.preventDefault(); event.target.before(a); a.style.display = ''; o.value = [...list.children].map((x) => x.id).join(''); };
+      })()`);
+      const [a] = await nodesOn(own, selectorNode('#A'));
+      const [d] = await nodesOn(own, selectorNode('#D'));
+      await performOnNode(own, registry, a!.ref, { kind: 'hover' }, call());
+      await own.mouse.down();
+      await performOnNode(own, registry, d!.ref, { kind: 'hover' }, call(3_000));
+      await own.mouse.up();
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#o').value`)).toBe('BCDAE');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('retries pre-mutation detachment as NODE_STALE and keeps post-mutation detachment as ACTION_MAY_HAVE_COMMITTED', async () => {
     const own = await tab('/plain');
     try {
