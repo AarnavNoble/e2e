@@ -614,6 +614,8 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('article:HAS-TEXT("First")', ['art']);
     await expectSameAsPlaywright('time:text-is("\\32 026-12-03")', ['date']);
     await expectSameAsPlaywright('time:has-text("\\32 026")', ['date']);
+    await expectSameAsPlaywright('article:has-text("Fi\\\nrst")', ['art']);
+    await expectSameAsPlaywright('time:text-is("2026-\\\r\n12-03")', ['date']);
     await expectSameAsPlaywright('text="\\32 026-12-03"', []);
     await expectSameAsPlaywright('#box >> :SCOPE', ['box']);
     await expectSameAsPlaywright('#box >> :SCOPE > span', ['box-span']);

@@ -2207,6 +2207,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         const code = Number.parseInt(hex[0], 16);
         out += String.fromCodePoint(code > 0x10ffff ? 0xfffd : code);
         i = cssEscapeEnd(body, i) - 1;
+      } else if (cssEscapes && ch === '\\' && /[\n\f\r]/.test(body[i + 1] ?? '')) {
+        i += body[i + 1] === '\r' && body[i + 2] === '\n' ? 2 : 1;
       } else if (ch === '\\' && i + 1 < body.length) {
         const next = body[i + 1]!;
         out += escapes.get(next) ?? next;
