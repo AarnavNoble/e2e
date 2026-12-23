@@ -82,6 +82,7 @@ describe('a selector scoped inside a locator', () => {
     ['a leading // XPath, read from the scope', '#b', '//li', ['b1']],
     [':scope, the scope element itself', '#a', ':scope > li', ['a1', 'a2']],
     [':is() with a :scope branch, whose other branches skip the scope itself', '#a', ':is(:scope > li, ul)', ['a1', 'a2', 'a2-list']],
+    [':scope inside :nth-child(of), the scope element itself', '#a', ':nth-child(1 of :scope > li)', ['a1']],
     ['an XPath parent step, which leaves the scope', '[data-testid="a1"]', 'xpath=..', ['a']],
     ['a >> chain', '#a', 'li >> nth=1 >> li', ['a2-inner']],
     ['nested scope matches, in scope order rather than document order', 'article', ':scope > .direct', ['late', 'early']],

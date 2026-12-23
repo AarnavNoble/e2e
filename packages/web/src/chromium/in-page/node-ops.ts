@@ -1883,6 +1883,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
   const rawTextContent: ((this: Node) => string | null) | undefined = nodeDescriptor('textContent')?.get;
   const rawGetRootNode = nodeDescriptor('getRootNode')?.value as ((this: Node) => Node) | undefined;
   const rawMatches = Element.prototype.matches;
+  const rawQuerySelectorAll = Element.prototype.querySelectorAll;
   const rawChecked: ((this: HTMLInputElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.get;
   const rawSelected: ((this: HTMLOptionElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'selected')?.get;
   const rawInputValue: ((this: HTMLInputElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.get;
@@ -1950,9 +1951,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     }
     return cursor + 1;
   };
-  const hasScopePseudo = (source: string): boolean => {
+  const hasScopePseudo = (source: string, nested = false): boolean => {
     let quote = '';
     let bracketDepth = 0;
+    let parenDepth = 0;
     for (let index = 0; index < source.length; index += 1) {
       const char = source[index]!;
       if (char === '\\') {
@@ -1975,7 +1977,12 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         if (bracketDepth > 0) bracketDepth -= 1;
         continue;
       }
-      if (bracketDepth === 0 && source.slice(index, index + 6).toLowerCase() === ':scope' && !/[a-zA-Z0-9_-]/.test(source[index + 6] ?? '')) return true;
+      if (bracketDepth > 0) continue;
+      if (char === '(' || char === ')') {
+        parenDepth = Math.max(0, parenDepth + (char === '(' ? 1 : -1));
+        continue;
+      }
+      if ((nested || parenDepth === 0) && source.slice(index, index + 6).toLowerCase() === ':scope' && !/[a-zA-Z0-9_-]/.test(source[index + 6] ?? '')) return true;
     }
     return false;
   };
@@ -2481,7 +2488,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       for (const parsed of compounds) {
         document.createDocumentFragment().querySelector(replaceScopePseudo(parsed.css));
       }
-      return { compounds, combinators: raw.combinators, scoped: hasScopePseudo(trimmedItem), widensRoot: compounds.some((parsed) => hasScopePseudo(parsed.css)) };
+      return { compounds, combinators: raw.combinators, scoped: hasScopePseudo(trimmedItem, true), widensRoot: compounds.some((parsed) => hasScopePseudo(parsed.css, true)) };
     });
     return items.some(({ compounds, combinators, scoped, widensRoot }) =>
       matchesFrom(element, compounds, combinators, compounds.length - 1, scope, limit, expanded || scoped, expanded || widensRoot, widensRoot ? widenForScope(queryRoot) : queryRoot, light));
@@ -2524,7 +2531,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
   const bindsScope = (innerSelector: string): boolean => {
     let binds = bindsScopeCache.get(innerSelector);
     if (binds === undefined) {
-      binds = hasScopePseudo(innerSelector) || hasLeadingCombinator(innerSelector);
+      binds = hasScopePseudo(innerSelector, true) || hasLeadingCombinator(innerSelector);
       bindsScopeCache.set(innerSelector, binds);
     }
     return binds;
@@ -2563,6 +2570,24 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     byKey.set(key, picked);
     return picked;
   };
+  const nestedScopeCache = new WeakMap<Element, Map<string, ReadonlySet<Element>>>();
+  const matchesBase = (element: Element, compound: string, scope: Element | null): boolean => {
+    if (hasScopePseudo(compound)) return element === scope && elMatches(element, replaceScopePseudo(compound));
+    if (!hasScopePseudo(compound, true)) return elMatches(element, compound);
+    if (scope === null) return false;
+    if (element === scope) return elMatches(element, compound);
+    let byCompound = nestedScopeCache.get(scope);
+    if (byCompound === undefined) {
+      byCompound = new Map();
+      nestedScopeCache.set(scope, byCompound);
+    }
+    let matched = byCompound.get(compound);
+    if (matched === undefined) {
+      matched = new Set(rawQuerySelectorAll.call(scope, compound));
+      byCompound.set(compound, matched);
+    }
+    return matched.has(element);
+  };
   let layoutScores: Map<Element, number> | undefined;
   let leadIs: { readonly pseudo: PwPseudo; readonly scores: Map<Element, number> | undefined } | undefined;
   const withLayoutScores = <T,>(scores: Map<Element, number> | undefined, run: () => T): T => {
@@ -2582,10 +2607,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     light = false,
   ): boolean => {
     const { css: compound, pseudos } = parsed;
-    const baseOk = hasScopePseudo(compound)
-      ? element === scope && elMatches(element, replaceScopePseudo(compound))
-      : elMatches(element, compound);
-    if (!baseOk) return false;
+    if (!matchesBase(element, compound, scope)) return false;
     for (const pseudo of pseudos) {
       if (pseudo.kind === 'visible') {
         if (!isVisible(element)) return false;
@@ -2778,7 +2800,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       const terminal = compounds.at(-1)!;
       const terminalLight = !light && terminal.css === '*'
         && terminal.pseudos.find((p) => p.kind === 'is' || p.kind === 'light' || p.kind === 'nth-match')?.kind === 'light';
-      const widensRoot = compounds.some((parsed) => hasScopePseudo(parsed.css));
+      const widensRoot = compounds.some((parsed) => hasScopePseudo(parsed.css, true));
       return { compounds, combinators: raw.combinators, scoped: hasOuterScope(compounds), leadingSibling, terminalLight, widensRoot };
     });
     const scoped = items.some((item) => item.scoped);
@@ -2811,7 +2833,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       validateItems(items);
       if (candidates.length === 0) return [];
     }
-    if (!scoped && !hasPseudo && items.every((item) => item.combinators.length === 0)) return candidates.filter((element) => elMatches(element, text));
+    if (!scoped && !hasPseudo && !hasScopePseudo(text, true) && items.every((item) => item.combinators.length === 0)) return candidates.filter((element) => elMatches(element, text));
     const scores = new Map<Element, number>();
     const leadScores = new Map<Element, number>();
     const soleTerminal = items.length === 1 ? items[0]!.compounds.at(-1) : undefined;
