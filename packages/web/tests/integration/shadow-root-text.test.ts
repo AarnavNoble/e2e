@@ -25,6 +25,16 @@ const PAGE = `
     <div>AB12</div>
     <div><x-icon></x-icon></div>
   </div>
+  <style>.intro::first-line { text-transform: uppercase }</style>
+  <p data-testid="intro" class="intro" style="white-space: pre-line">How to export
+data <x-icon></x-icon></p>
+  <div data-testid="intro-slot"><intro-slot>How to export
+data</intro-slot></div>
+  <p data-testid="intro-host" class="intro"><plain-host></plain-host><br>data <x-icon></x-icon></p>
+  <p data-testid="intro-abs" class="intro" style="position: relative; white-space: pre-line; margin: 0 0 60px"><span style="position: absolute; top: 40px">zz</span>How to export
+data <x-icon></x-icon></p>
+  <p data-testid="intro-contents" class="intro" style="white-space: pre-line"><span style="display: contents; position: absolute">How to export</span>
+data <x-icon></x-icon></p>
   <drop-down data-testid="menu"><div>Delete item</div></drop-down>
   <details data-testid="folded"><summary>More</summary><p data-testid="inside">Folded <x-icon></x-icon></p></details>
   <div contenteditable data-testid="editor"><div>A   B</div><x-icon></x-icon></div>
@@ -48,6 +58,7 @@ const PAGE = `
     attach('card-frame', '<i>Before </i><slot>Fallback</slot><i> after</i>');
     attach('plain-host', '<i>Only shadow</i>');
     attach('closed-total', '<p>Closed total</p>', 'closed');
+    attach('intro-slot', '<style>p::first-line { text-transform: uppercase }</style><p style="white-space: pre-line; margin: 0"><slot></slot><b>*</b></p>');
     attach('x-icon', '<svg width="8" height="8"></svg><b>*</b>');
     attach('x-empty', '<svg width="8" height="8"></svg>');
     attach('drop-down', '<b>Menu</b><div style="display:none"><slot></slot></div>');
@@ -112,6 +123,11 @@ describe('text an open shadow root renders', () => {
     expect(await texts(byTestId('dutch'))).toEqual(['IJsselmeer *']);
     expect(await texts(byTestId('masked'))).toEqual(['•••••••••']);
     expect(await texts(byTestId('masked-card'))).toEqual(['•••• •']);
+    expect(await texts(byTestId('intro'))).toEqual(['HOW TO EXPORT data *']);
+    expect(await texts(byTestId('intro-slot'))).toEqual(['HOW TO EXPORT data *']);
+    expect(await texts(byTestId('intro-host'))).toEqual(['ONLY SHADOW data *']);
+    expect(await texts(byTestId('intro-abs'))).toEqual(['zz HOW TO EXPORT data *']);
+    expect(await texts(byTestId('intro-contents'))).toEqual(['HOW TO EXPORT data *']);
     expect(await texts(byTestId('menu'))).toEqual(['Menu']);
   });
 

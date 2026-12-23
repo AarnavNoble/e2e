@@ -682,6 +682,74 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return mask.repeat(glyphs.length);
   };
 
+  const firstLineOf = memoized((el: Element): { readonly transform: string; readonly middle: number } | null => {
+    let block = el;
+    let style = styleOf(el);
+    const own = style?.textTransform;
+    while (style !== undefined && /^(inline|contents)$/.test(style.display)) {
+      const above = flatParentOf(block);
+      if (above === null) return null;
+      block = above;
+      style = styleOf(block);
+      if (style?.textTransform !== own) return null;
+    }
+    if (style === undefined || !/^(block|inline-block|flow-root|table-cell|table-caption)$/.test(style.display)) return null;
+    const transform = ownerDocOf(block).defaultView?.getComputedStyle(block, '::first-line').textTransform;
+    if (transform === undefined || transform === own) return null;
+    const range = ownerDocOf(block).createRange();
+    const flatChildrenOf = (node: Node): readonly Node[] => {
+      const shadow = node.nodeType === 1 ? openShadowOf(node as Element) : null;
+      if (node instanceof HTMLSlotElement && node.assignedNodes().length > 0) return node.assignedNodes();
+      const kids: Node[] = [];
+      for (let child = firstChildOf(shadow ?? node); child !== null; child = nextSiblingOf(child)) kids.push(child);
+      return kids;
+    };
+    const outOfFlow = (child: Element): boolean => {
+      const childStyle = styleOf(child);
+      return childStyle !== undefined && childStyle.display !== 'contents' && /^(absolute|fixed)$/.test(childStyle.position);
+    };
+    const firstGlyph = (node: Node): number | null => {
+      for (const child of flatChildrenOf(node)) {
+        if (child.nodeType === 3) {
+          const at = (child as Text).data.search(/\S/);
+          if (at < 0) continue;
+          range.setStart(child, at);
+          range.setEnd(child, at + 1);
+          const rect = range.getBoundingClientRect();
+          if (rect.height > 0) return rect.top + rect.height / 2;
+        } else if (child.nodeType === 1 && UNPAINTED_TEXT_TAGS.indexOf(localOf(child as Element)) === -1 && !outOfFlow(child as Element)) {
+          const middle = firstGlyph(child);
+          if (middle !== null) return middle;
+        }
+      }
+      return null;
+    };
+    const middle = firstGlyph(block);
+    return middle === null ? null : { transform, middle };
+  });
+
+  const lineCasedText = (node: Text, transform: string, parent: Element, before: string): string => {
+    const data = node.data;
+    const first = firstLineOf(parent);
+    if (first === null) return casedText(data, transform, parent, before);
+    const range = ownerDocOf(parent).createRange();
+    const onFirstLine = (end: number): boolean => {
+      range.setStart(node, 0);
+      range.setEnd(node, end);
+      return Array.from(range.getClientRects()).every((rect) => rect.top < first.middle);
+    };
+    let low = 0;
+    let high = data.length;
+    if (onFirstLine(high)) low = high;
+    while (high - low > 1) {
+      const mid = (low + high) >> 1;
+      if (onFirstLine(mid)) low = mid;
+      else high = mid;
+    }
+    const head = casedText(data.slice(0, low), first.transform, parent, before);
+    return head + casedText(data.slice(low), transform, parent, before + head);
+  };
+
   const foreignTextOf = (node: Element, inRun: boolean, before: string): string => {
     if (isUnrendered(node)) return '';
     if (node instanceof HTMLElement) return isInlineLevel(styleOf(node)!) ? shadowTextOf(node) : `\n${shadowTextOf(node)}\n`;
@@ -781,7 +849,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         if (localOf(slot) === 'details' && isHtml(slot) && foldsBody(slot)) return;
         const data = (node as Text).data;
         const draws = data.trim() !== '' || drawsBox(node as Text);
-        const cased = casedText(data, style.textTransform, slot, text);
+        const cased = lineCasedText(node as Text, style.textTransform, slot, text);
         add(draws ? securedText(cased, style) : cased, draws);
         return;
       }
