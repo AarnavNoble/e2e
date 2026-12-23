@@ -253,6 +253,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const isHtmlEl = (el: Element): el is HTMLElement => namespaceOf(el) === 'http://www.w3.org/1999/xhtml';
   const isSvgEl = (el: Element): el is SVGElement => namespaceOf(el) === 'http://www.w3.org/2000/svg';
   const isMathEl = (el: Element): el is MathMLElement => typeof MathMLElement === 'function' && namespaceOf(el) === 'http://www.w3.org/1998/Math/MathML';
+  const isHtmlSvgOrMathEl = (el: Element): el is HTMLElement | SVGElement | MathMLElement => isHtmlEl(el) || isSvgEl(el) || isMathEl(el);
   const isInput = (el: Element): el is HTMLInputElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'input';
   const isTextArea = (el: Element): el is HTMLTextAreaElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'textarea';
   const isSelect = (el: Element): el is HTMLSelectElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'select';
@@ -1060,7 +1061,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const wasFocused = holdsFocus(target);
       const prevRoot = rootNodeOf(target);
       const prevActive = isDocument(prevRoot) || isShadowRoot(prevRoot) ? prevRoot.activeElement : ownerDocOf(target).activeElement;
-      if (isEditableEl(target) && !wasFocused && prevActive !== null && isHtmlEl(prevActive)) {
+      if (isEditableEl(target) && !wasFocused && prevActive !== null && isHtmlSvgOrMathEl(prevActive)) {
         prevActive.blur();
       }
       let took = false;
@@ -1068,7 +1069,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         if (event.target === target) took = true;
       };
       prevRoot.addEventListener('focus', onFocus, true);
-      if (isHtmlEl(target) || isSvgEl(target) || isMathEl(target)) {
+      if (isHtmlSvgOrMathEl(target)) {
         target.focus();
         target.focus();
       }

@@ -173,3 +173,15 @@ it.each([{ kind: 'focus' }, { kind: 'press', key: 'Enter' }] as const)('leaves f
   await surface.perform(zoom!.ref, action, operation());
   expect(await page.evaluate(() => [document.activeElement?.id, document.body.dataset.log ?? ''])).toEqual(['note', action.kind === 'press' ? 'note got Enter;' : '']);
 });
+
+it('blurs a focused SVG button before focusing a contenteditable, so its focusout has no relatedTarget, as Playwright does', async () => {
+  await page.evaluate(() => {
+    document.body.innerHTML = '<svg width="160" height="40"><g id="palette" tabindex="0" role="button" aria-label="Pick a color"><rect width="160" height="40"></rect></g></svg><div id="notes" contenteditable>Diagram notes</div>';
+    const palette = document.getElementById('palette')!;
+    palette.addEventListener('focusout', (event) => { document.body.dataset.related = (event.relatedTarget as Element | null)?.id ?? 'null'; });
+    palette.focus();
+  });
+  const [notes] = await surface.locate({ kind: 'custom', type: 'selector', value: '#notes' }, operation());
+  await surface.perform(notes!.ref, { kind: 'focus' }, operation());
+  expect(await page.evaluate(() => [document.activeElement?.id, document.body.dataset.related])).toEqual(['notes', 'null']);
+});
