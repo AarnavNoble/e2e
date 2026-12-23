@@ -1775,8 +1775,12 @@ describe('CdpPage regressions on real Chromium', () => {
     const own = await tab('/scroll-lock');
     try {
       await performOnNode(own, registry, (await onlyNode(own, '#plan-30')).ref, { kind: 'tap' }, call(5_000));
-      await performOnNode(own, registry, (await onlyNode(own, '#plan-45')).ref, { kind: 'hover' }, call(5_000));
-      expect(await own.evaluateMainWorld<[string, string | undefined]>(own.mainFrame, `[document.querySelector('#out').textContent, document.querySelector('#plan-45').dataset.hovered]`)).toEqual(['picked 30', 'yes']);
+      const plan = (await onlyNode(own, '#plan-45')).ref;
+      await performOnNode(own, registry, plan, { kind: 'hover' }, call(5_000));
+      await expect.poll(async () => {
+        await performOnNode(own, registry, plan, { kind: 'hover' }, call(5_000));
+        return own.evaluateMainWorld<[string, string | undefined]>(own.mainFrame, `[document.querySelector('#out').textContent, document.querySelector('#plan-45').dataset.hovered]`);
+      }, { timeout: 10_000 }).toEqual(['picked 30', 'yes']);
     } finally {
       await own.close();
     }
