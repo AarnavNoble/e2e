@@ -1939,6 +1939,31 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('taps the chat message it scrolled to before the list loads older messages in its scroll handler', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<div id="list" style="height:400px;overflow-y:auto"></div><p id="out"></p>';
+        let oldest = 41;
+        const render = () => { list.innerHTML = Array.from({ length: 61 - oldest }, (_, i) => '<div class="msg" style="height:40px">message ' + (oldest + i) + '</div>').join(''); };
+        list.onclick = (event) => { out.textContent = 'opened ' + event.target.textContent; };
+        render();
+        list.scrollTop = list.scrollHeight;
+        const loadOlder = () => {
+          if (list.scrollTop > 40 || oldest === 1) return;
+          const height = list.scrollHeight, top = list.scrollTop;
+          oldest -= 20;
+          render();
+          list.scrollTop = top + list.scrollHeight - height;
+        };
+        list.onscroll = () => requestAnimationFrame(() => requestAnimationFrame(loadOlder))`);
+      const [first] = await nodesOn(own, selectorNode('.msg'));
+      await performOnNode(own, registry, first!.ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `out.textContent`)).toBe('opened message 41');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('taps a custom element below the fold whose own scrollIntoView scrolls only its list', async () => {
     const own = await tab('/own-scroll-into-view');
     try {

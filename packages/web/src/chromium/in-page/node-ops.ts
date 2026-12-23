@@ -1614,9 +1614,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (!ready.ok) return { ok: false, reason: ready.reason };
       if (align !== undefined) ops.scrollIntoView(align);
       else if (scrolls) ops.scrollIntoViewIfNeeded(true);
-      const { box, moving } = await ops.stableBox(scrolled);
+      const { box } = await ops.stableBox(false);
       if (box === null) return { ok: false, reason: 'it has no box on screen (hidden, or empty)' };
-      if (moving) return { ok: false, reason: 'it is still moving' };
       modalState = undefined;
       const settledState = ops.checkEnabled(enabled);
       if (!settledState.ok) return { ok: false, reason: settledState.reason };
