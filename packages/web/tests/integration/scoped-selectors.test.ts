@@ -21,7 +21,7 @@ const PAGE = `
 <iframe id="frame" srcdoc="<ul aria-label='Framed'><li class='x' data-testid='f1'>fig</li></ul>"></iframe>
 <iframe id="hidden" style="visibility: hidden" srcdoc="<ul aria-label='Hidden'><li class='x' data-testid='h1'>hidden</li></ul>"></iframe>
 <article data-testid="outer"><article data-testid="inner"><p class="direct" data-testid="early">early</p></article><p class="direct" data-testid="late">late</p></article>
-<ol id="plans" aria-label="Plans"><li data-testid="basic">Basic</li><style>li { margin: 0 }</style><li data-testid="pro">Pro</li><li data-testid="team">Team</li></ol>
+<ol id="plans" aria-label="Plans" data-testid="plans"><li data-testid="basic">Basic</li><style>li { margin: 0 }</style><li data-testid="pro">Pro</li><li data-testid="team">Team</li></ol>
 <div id="host" data-testid="host"></div>
 <section class="pair" data-testid="pair-1"><div class="wrapper"><div class="inner"><button>One</button></div></div></section>
 <section class="pair" data-testid="pair-2"><div class="wrapper"><div class="inner"><button>Two</button></div></div></section>
@@ -141,6 +141,13 @@ describe('a selector scoped inside a locator', () => {
     expect(await located(withButton)).toEqual(await playwright(page.locator('section.pair').filter({ has: pwFirstInner })));
     expect(await located(withButton)).toEqual(['pair-1', 'pair-2']);
     expect(await located({ kind: 'filter', source: css('section.pair'), hasNot: { kind: 'query', query: { kind: 'role', value: exact('button') }, scope: firstInner } })).toEqual([]);
+  });
+
+  it('keeps children the page does not render under a semantic scope, as Playwright does', async () => {
+    const children = ['basic', null, 'pro', 'team'];
+    expect(await playwright(page.getByTestId('plans').locator(':scope > *'))).toEqual(children);
+    expect(await located(css(':scope > *', query({ kind: 'testId', value: exact('plans') })))).toEqual(children);
+    expect(await located(css(':scope > *', byRole('list', 'Plans')))).toEqual(children);
   });
 
   it('follows its scope into a frame, and finds nothing under a scope a hidden frame hides', async () => {
