@@ -1,6 +1,7 @@
 import type { Readable, Writable } from 'node:stream';
 import { debuglog } from 'node:util';
 import type { ProtocolMapping } from 'devtools-protocol/types/protocol-mapping.js';
+import { cborEnvelopeSize, decodeCborMessage, encodeCborMessage, type CborMessage } from './cbor.ts';
 
 const debugCdp = debuglog('e2e:cdp');
 
@@ -20,36 +21,59 @@ export class ProtocolError extends Error {
 }
 
 export interface Transport {
-  send(message: string): void;
-  onMessage(handler: (message: string) => void): void;
+  send(message: CborMessage): void;
+  onMessage(handler: (message: unknown) => void): void;
   onClose(handler: () => void): void;
   close(): void;
 }
 
 export function pipeTransport(input: Readable, output: Writable): Transport {
-  const messages: ((message: string) => void)[] = [];
+  const messages: ((message: unknown) => void)[] = [];
   const closes: (() => void)[] = [];
-  let buffered = '';
+  let chunks: Buffer[] = [];
+  let total = 0;
   let closed = false;
   const close = (): void => {
     if (closed) return;
     closed = true;
-    buffered = '';
+    chunks = [];
+    total = 0;
     input.destroy();
     output.destroy();
     for (const handler of closes) handler();
   };
-  input.setEncoding('utf8');
-  input.on('data', (chunk: string) => {
-    let start = 0;
-    for (let end = chunk.indexOf('\0'); end !== -1; end = chunk.indexOf('\0', start)) {
-      const message = buffered + chunk.slice(start, end);
-      buffered = '';
-      for (const handler of messages) handler(message);
+  input.on('data', (chunk: Buffer) => {
+    if (closed) return;
+    chunks.push(chunk);
+    total += chunk.length;
+    while (total >= 7) {
+      let head = chunks[0]!;
+      if (head.length < 7) {
+        head = Buffer.concat(chunks, total);
+        chunks = [head];
+      }
+      let size: number | undefined;
+      try {
+        size = cborEnvelopeSize(head);
+      } catch {
+        close();
+        return;
+      }
+      if (size === undefined || total < size) return;
+      const joined = chunks.length === 1 ? head : Buffer.concat(chunks, total);
+      const rest = joined.subarray(size);
+      chunks = rest.length > 0 ? [rest] : [];
+      total = rest.length;
+      let decoded: unknown;
+      try {
+        decoded = decodeCborMessage(joined, 0, size);
+      } catch {
+        close();
+        return;
+      }
+      for (const handler of messages) handler(decoded);
       if (closed) return;
-      start = end + 1;
     }
-    buffered += chunk.slice(start);
   });
   input.on('end', close);
   input.on('close', close);
@@ -59,7 +83,7 @@ export function pipeTransport(input: Readable, output: Writable): Transport {
   return {
     send(message) {
       if (closed) throw new Error('connection closed');
-      output.write(`${message}\0`);
+      output.write(encodeCborMessage(message));
     },
     onMessage: (handler) => void messages.push(handler),
     onClose: (handler) => void closes.push(handler),
@@ -83,8 +107,7 @@ interface Pending {
   readonly sessionId: string;
 }
 
-function readMessage(raw: string): Message | undefined {
-  const parsed: unknown = JSON.parse(raw);
+function readMessage(parsed: unknown): Message | undefined {
   if (typeof parsed !== 'object' || parsed === null) return undefined;
   const { id, method, params, result, error, sessionId } = parsed as Record<string, unknown>;
   const failure = typeof error === 'object' && error !== null ? (error as Record<string, unknown>) : undefined;
@@ -109,14 +132,8 @@ export class Connection {
 
   constructor(private readonly transport: Transport) {
     this.root = new Session(this, '');
-    transport.onMessage((raw) => {
-      let message: Message | undefined;
-      try {
-        message = readMessage(raw);
-      } catch {
-        this.close();
-        return;
-      }
+    transport.onMessage((decoded) => {
+      const message = readMessage(decoded);
       if (message !== undefined) this.dispatch(message);
     });
     transport.onClose(() => this.handleClose());
@@ -148,7 +165,7 @@ export class Connection {
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, method, sessionId });
       try {
-        this.transport.send(JSON.stringify({ id, method, params: params ?? {}, ...(sessionId === '' ? {} : { sessionId }) }));
+        this.transport.send({ id, method, params: params ?? {}, ...(sessionId === '' ? {} : { sessionId }) });
       } catch (cause) {
         this.pending.delete(id);
         reject(cause);

@@ -215,15 +215,13 @@ export function driverOf(handle: AnySurface, steps: RecordedStep[] = [], timeout
 
 export function fakeChromium(defaultBrowserContextId: string): LaunchedChromium {
   let sequence = 0;
-  let receive!: (message: string) => void;
+  let receive!: (message: unknown) => void;
   const connection = new Connection({
     onMessage(handler) { receive = handler; },
     onClose() {},
     close() {},
-    send(raw) {
-      const { id, method, params, sessionId } = JSON.parse(raw) as {
-        id: number; method: string; params: { browserContextId?: string; targetId?: string }; sessionId?: string;
-      };
+    send({ id, method, params, sessionId }) {
+      const payload = (params ?? {}) as { browserContextId?: string; targetId?: string };
       let result: object = {};
       if (method === 'Browser.getVersion') result = { product: 'Chrome/123', userAgent: 'Chrome/123' };
       if (method === 'Target.getBrowserContexts') result = { browserContextIds: [], defaultBrowserContextId };
@@ -231,13 +229,13 @@ export function fakeChromium(defaultBrowserContextId: string): LaunchedChromium 
       if (method === 'Target.createBrowserContext') result = { browserContextId: `context-${++sequence}` };
       if (method === 'Target.createTarget') {
         const targetId = `page-${++sequence}`;
-        const targetInfo = { type: 'page', targetId, browserContextId: params.browserContextId ?? defaultBrowserContextId, url: 'about:blank' };
-        receive(JSON.stringify({ method: 'Target.attachedToTarget', params: { sessionId: targetId, targetInfo } }));
+        const targetInfo = { type: 'page', targetId, browserContextId: payload.browserContextId ?? defaultBrowserContextId, url: 'about:blank' };
+        receive({ method: 'Target.attachedToTarget', params: { sessionId: targetId, targetInfo } });
         result = { targetId };
       }
-      if (method === 'Target.closeTarget') receive(JSON.stringify({ method: 'Target.detachedFromTarget', params: { sessionId: params.targetId } }));
+      if (method === 'Target.closeTarget') receive({ method: 'Target.detachedFromTarget', params: { sessionId: payload.targetId } });
       if (method === 'Page.getFrameTree') result = { frameTree: { frame: { id: sessionId, url: 'about:blank' } } };
-      receive(JSON.stringify({ id, result }));
+      receive({ id, result });
     },
   });
   return {

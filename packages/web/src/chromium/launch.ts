@@ -95,7 +95,7 @@ function chromiumArgs(profile: string, options: LaunchOptions, fullBuild: boolea
       '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4');
   }
   args.push(`--enable-features=${[...enabled].join(',')}`, `--disable-features=${[...disabled].join(',')}`);
-  return [...args, '--remote-debugging-pipe', `--user-data-dir=${profile}`, 'about:blank'];
+  return [...args, '--remote-debugging-pipe=cbor', `--user-data-dir=${profile}`, 'about:blank'];
 }
 
 function connectSignal({ timeoutMs, signal }: ConnectOptions): AbortSignal {

@@ -36,12 +36,12 @@ const DEFAULT_REPLIES: Readonly<Record<string, object>> = {
 async function attachScriptedPage(
   reply: (command: Command, count: number, emit: (message: object) => void) => Reply | 'defer' | undefined,
 ) {
-  let receive: (raw: string) => void = () => undefined;
+  let receive: (message: unknown) => void = () => undefined;
   const counts = new Map<string, number>();
-  const emit = (message: object): void => receive(JSON.stringify(message));
+  const emit = (message: object): void => receive(message);
   const transport: Transport = {
-    send(raw) {
-      const command = JSON.parse(raw) as Command;
+    send(message) {
+      const command: Command = { id: message.id, method: message.method, ...(message.sessionId === undefined ? {} : { sessionId: message.sessionId }), params: (message.params ?? {}) as Record<string, unknown> };
       const count = (counts.get(command.method) ?? 0) + 1;
       counts.set(command.method, count);
       const custom = reply(command, count, emit);

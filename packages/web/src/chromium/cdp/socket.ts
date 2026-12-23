@@ -77,11 +77,18 @@ function handshake(url: URL, headers: CdpTarget['headers'], signal: AbortSignal)
     socket.once('open', () => {
       signal.removeEventListener('abort', abort);
       const transport: Transport = {
-        send: (message) => socket.send(message),
+        send: (message) => socket.send(JSON.stringify(message)),
         onMessage: (handler) => socket.on('message', (data) => {
           const message = Array.isArray(data) ? Buffer.concat(data) : data;
           const bytes = Buffer.isBuffer(message) ? message : Buffer.from(message);
-          handler(bytes.toString('utf8'));
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(bytes.toString('utf8'));
+          } catch {
+            socket.terminate();
+            return;
+          }
+          handler(parsed);
         }),
         onClose: (handler) => socket.once('close', handler),
         close: () => socket.terminate(),
