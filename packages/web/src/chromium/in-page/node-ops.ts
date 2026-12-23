@@ -3435,14 +3435,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         }
         return getAttr(el, 'alt') ?? getAttr(el, 'title') ?? '';
       }
-      if (el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit' || el.type === 'reset')) {
-        const value = inputValueOf(el).trim();
-        if (value !== '') return value;
-        if (el.type === 'submit') return 'Submit';
-        if (el.type === 'reset') return 'Reset';
-        const btnTitle = getAttr(el, 'title');
-        return btnTitle === null ? '' : btnTitle.trim();
-      }
+      const buttonInput = buttonInputTextOf(el);
+      if (buttonInput !== null) return buttonInput;
+      const figcaption = figcaptionTextOf(el, presentational, visited, inReference, hiddenAllowed, inDescription);
+      if (figcaption !== null) return figcaption;
       const controlText = controlTextOf(el, presentational, visited, embedded, inDescription === true);
       if (controlText !== null) return controlText;
       const svgTitle = presentational ? null : svgTitleOf(el);
@@ -3605,6 +3601,19 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       const labels = labelsOf(el);
       if (labels.length === 0) return getAttr(el, 'title') ?? '';
       return labels.map((label) => normalizeText(rawAccTextOf(label, visited, false, includeHidden || isAriaHidden(label), false))).filter(Boolean).join(' ');
+    };
+    const buttonInputTextOf = (el: Element): string | null => {
+      if (!(el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit' || el.type === 'reset'))) return null;
+      const value = inputValueOf(el).trim();
+      if (value !== '') return value;
+      if (el.type === 'submit') return 'Submit';
+      if (el.type === 'reset') return 'Reset';
+      const btnTitle = getAttr(el, 'title');
+      return btnTitle === null ? '' : btnTitle.trim();
+    };
+    const figcaptionTextOf = (el: Element, presentational: boolean, visited: Set<Element>, inReference: boolean, hiddenAllowed: boolean, inDescription: boolean | undefined): string | null => {
+      const caption = !presentational && tagOf(el) === 'FIGURE' && labelledByTargetsOf(el).length === 0 ? namingChild(el, 'figure') : undefined;
+      return caption === undefined ? null : rawAccTextOf(caption, visited, inReference, hiddenAllowed || isAriaHidden(caption), false, false, inDescription);
     };
     const nativeControlTextOf = (el: Element, visited: Set<Element>): string | null => {
       if (isPresentationalRole(implicitRoleOf(el))) return null;

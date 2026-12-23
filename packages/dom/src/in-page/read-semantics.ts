@@ -1387,8 +1387,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const tableSummary = namedTable ? getAttr(el, 'summary') : null;
     if (tableSummary !== null && tableSummary !== '') return tableSummary;
     if (NAME_OPAQUE_TAGS.has(tagOf(el))) return '';
-    const ownReferences = walk.inReference && labelledByTargetsOf(el) !== null;
-    const caption = walk.accessible && walk.inReference && !presentational && !ownReferences ? namingChildOf(el) : undefined;
+    const captioned = (walk.inReference || localOf(el) === 'figure') && labelledByTargetsOf(el) === null;
+    const caption = walk.accessible && captioned && !presentational ? namingChildOf(el) : undefined;
     if (caption !== undefined) {
       return contentNameOf(caption, styleOf(caption), { ...walk, hiddenAllowed: walk.hiddenAllowed || isReferenceHidden(caption), fromContent: false });
     }
