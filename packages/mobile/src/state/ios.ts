@@ -18,7 +18,13 @@ import {
   importIosContainerPreferences,
   validatePlistMap,
 } from './ios-prefs.ts';
-import { installBeforeRestoreHint, type CommandExecOptions, type MobileStateContext, type StateCommandRunner } from './runner.ts';
+import {
+  commandFailure,
+  installBeforeRestoreHint,
+  type CommandExecOptions,
+  type MobileStateContext,
+  type StateCommandRunner,
+} from './runner.ts';
 
 export interface IosAppStateData {
   readonly platform: 'ios';
@@ -313,11 +319,7 @@ async function resolveIosDataContainer(
     if (/no such file|not found|not installed|found nothing/i.test(detail)) {
       throw invalidState(`app "${appId}" is not installed on iOS simulator ${udid}${installBeforeRestoreHint(hasAppPath)}`);
     }
-    throw new EngineError(
-      'ENGINE_FAILURE',
-      `could not locate iOS data container for "${appId}" on simulator ${udid}${detail === '' ? '' : `: ${detail}`}`,
-      { retryable: false },
-    );
+    throw commandFailure(`could not locate iOS data container for "${appId}" on simulator ${udid}`, result.stderr);
   }
   return containerPath;
 }
@@ -335,11 +337,7 @@ async function resolveIosAppGroups(
     if (/no such file|not found|no groups|found nothing/i.test(detail)) {
       return groups;
     }
-    throw new EngineError(
-      'ENGINE_FAILURE',
-      `could not inspect App Groups for "${appId}" on simulator ${udid}${detail === '' ? '' : `: ${detail}`}`,
-      { retryable: false },
-    );
+    throw commandFailure(`could not inspect App Groups for "${appId}" on simulator ${udid}`, result.stderr);
   }
   for (const line of result.stdout.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -365,9 +363,5 @@ async function terminateIosApp(
   if (result.exitCode === 0 || result.exitCode === 3) return;
   const detail = result.stderr.trim();
   if (/found nothing to terminate|not running|no matching/i.test(detail)) return;
-  throw new EngineError(
-    'ENGINE_FAILURE',
-    `could not terminate iOS app "${appId}" on simulator ${udid}${detail === '' ? '' : `: ${detail}`}`,
-    { retryable: false },
-  );
+  throw commandFailure(`could not terminate iOS app "${appId}" on simulator ${udid}`, result.stderr);
 }

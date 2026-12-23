@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { EngineError } from '@e2e-dev/core/engine';
 import { MAX_STATE_UNCOMPRESSED_BYTES } from './codec.ts';
-import type { CommandExecOptions, StateCommandRunner } from './runner.ts';
+import { commandFailure, type CommandExecOptions, type StateCommandRunner } from './runner.ts';
 
 function iosSimulatorDataRoot(containerPath: string, udid: string): string {
   const marker = `${path.sep}Containers${path.sep}Data${path.sep}Application${path.sep}`;
@@ -73,12 +73,7 @@ export async function restoreIosKeychain(
 export async function resetIosKeychain(udid: string, runner: StateCommandRunner, options: CommandExecOptions): Promise<void> {
   const result = await runner.execText('xcrun', ['simctl', 'keychain', udid, 'reset'], options);
   if (result.exitCode !== 0) {
-    const detail = result.stderr.trim();
-    throw new EngineError(
-      'ENGINE_FAILURE',
-      `could not reset iOS simulator keychain on simulator ${udid}${detail === '' ? '' : `: ${detail}`}`,
-      { retryable: false },
-    );
+    throw commandFailure(`could not reset iOS simulator keychain on simulator ${udid}`, result.stderr);
   }
 }
 
@@ -100,10 +95,5 @@ async function kickstartIosService(
     options,
   );
   if (sys.exitCode === 0) return;
-  const detail = sys.stderr.trim() || fg.stderr.trim();
-  throw new EngineError(
-    'ENGINE_FAILURE',
-    `could not restart iOS simulator service "${service}" on simulator ${udid}${detail === '' ? '' : `: ${detail}`}`,
-    { retryable: false },
-  );
+  throw commandFailure(`could not restart iOS simulator service "${service}" on simulator ${udid}`, sys.stderr.trim() || fg.stderr);
 }

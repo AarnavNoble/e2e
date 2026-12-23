@@ -74,12 +74,7 @@ export const defaultStateCommandRunner: StateCommandRunner = {
       );
       if (result.exitCode !== 0) {
         if (!existsSync(dbPath)) return undefined;
-        const detail = result.stderr.trim();
-        throw new EngineError(
-          'ENGINE_FAILURE',
-          `sqlite3 backup failed for "${path.basename(dbPath)}"${detail === '' ? '' : `: ${detail}`}`,
-          { retryable: false },
-        );
+        throw commandFailure(`sqlite3 backup failed for "${path.basename(dbPath)}"`, result.stderr);
       }
       if (!existsSync(backupPath)) {
         throw new EngineError('ENGINE_FAILURE', `sqlite3 backup produced no output for "${path.basename(dbPath)}"`, {
@@ -221,6 +216,11 @@ function childEnv(env: Readonly<Record<string, string | undefined>>): NodeJS.Pro
 
 function abortReason(signal: AbortSignal): Error {
   return signal.reason instanceof Error ? signal.reason : new Error('aborted');
+}
+
+export function commandFailure(text: string, stderr: string): EngineError {
+  const detail = stderr.trim();
+  return new EngineError('ENGINE_FAILURE', `${text}${detail === '' ? '' : `: ${detail}`}`, { retryable: false });
 }
 
 export function installBeforeRestoreHint(hasAppPath: boolean | undefined): string {

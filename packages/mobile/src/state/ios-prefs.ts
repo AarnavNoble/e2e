@@ -7,7 +7,7 @@ import {
   isValidPlistName,
   MAX_STATE_UNCOMPRESSED_BYTES,
 } from './codec.ts';
-import type { CommandExecOptions, StateCommandRunner } from './runner.ts';
+import { commandFailure, type CommandExecOptions, type StateCommandRunner } from './runner.ts';
 
 const EMPTY_PLIST = /<dict\s*\/>\s*<\/plist>/;
 
@@ -119,11 +119,7 @@ export async function exportIosContainerPreferences(
     if (result.exitCode !== 0) {
       const detail = result.stderr.trim();
       if (/does not exist|not found/i.test(detail)) continue;
-      throw new EngineError(
-        'ENGINE_FAILURE',
-        `could not export iOS preferences "${name}" on simulator ${udid}${detail === '' ? '' : `: ${detail}`}`,
-        { retryable: false },
-      );
+      throw commandFailure(`could not export iOS preferences "${name}" on simulator ${udid}`, result.stderr);
     }
     if (result.stdout.length === 0 || EMPTY_PLIST.test(result.stdout.toString('utf8'))) continue;
     if (result.stdout.length > remaining) {
@@ -196,12 +192,7 @@ export async function importIosContainerPreferences(
     }
     const imported = await runner.execWithStdin('xcrun', ['simctl', 'spawn', udid, 'defaults', 'import', plistPath, '-'], plist, options);
     if (imported.exitCode !== 0) {
-      const detail = imported.stderr.trim();
-      throw new EngineError(
-        'ENGINE_FAILURE',
-        `could not restore iOS preferences "${name}" on simulator ${udid}${detail === '' ? '' : `: ${detail}`}`,
-        { retryable: false },
-      );
+      throw commandFailure(`could not restore iOS preferences "${name}" on simulator ${udid}`, imported.stderr);
     }
   }
 }
@@ -222,12 +213,7 @@ export async function clearIosContainerPreferences(
     }
     const deleted = await runner.execText('xcrun', ['simctl', 'spawn', udid, 'defaults', 'delete', plistPath], options);
     if (deleted.exitCode !== 0 && !/does not exist|not found/i.test(deleted.stderr)) {
-      const detail = deleted.stderr.trim();
-      throw new EngineError(
-        'ENGINE_FAILURE',
-        `could not clear stale iOS preferences "${staleName}" on simulator ${udid}${detail === '' ? '' : `: ${detail}`}`,
-        { retryable: false },
-      );
+      throw commandFailure(`could not clear stale iOS preferences "${staleName}" on simulator ${udid}`, deleted.stderr);
     }
   }
 }

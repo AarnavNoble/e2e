@@ -4,7 +4,13 @@ import path from 'node:path';
 import { EngineError, type EngineStorageData } from '@e2e-dev/core/engine';
 import { invalidState, unsupported } from '../support.ts';
 import { MAX_STATE_UNCOMPRESSED_BYTES, packMobileStateBlob } from './codec.ts';
-import { installBeforeRestoreHint, type CommandExecOptions, type MobileStateContext, type StateCommandRunner } from './runner.ts';
+import {
+  commandFailure,
+  installBeforeRestoreHint,
+  type CommandExecOptions,
+  type MobileStateContext,
+  type StateCommandRunner,
+} from './runner.ts';
 import { canonicalizeAndroidTar, validateAndroidTar } from './archive.ts';
 
 export interface AndroidAppStateData {
@@ -69,11 +75,9 @@ async function assertAndroidInstalled(
   if (confirmedAbsent) {
     throw invalidState(`app "${appId}" is not installed on Android device ${serial}${installBeforeRestoreHint(hasAppPath)}`);
   }
-  const output = detail === '' ? result.stdout.trim() : detail;
-  throw new EngineError(
-    'ENGINE_FAILURE',
-    `could not confirm whether "${appId}" is installed on Android device ${serial} (pm path exited ${result.exitCode})${output === '' ? '' : `: ${output}`}`,
-    { retryable: false },
+  throw commandFailure(
+    `could not confirm whether "${appId}" is installed on Android device ${serial} (pm path exited ${result.exitCode})`,
+    detail === '' ? result.stdout : detail,
   );
 }
 
@@ -118,12 +122,22 @@ function wrapAndroidCommand(mode: AndroidAccessMode, appId: string, body: string
 }
 
 function stateFailure(context: MobileStateContext, action: string, stderr: string): EngineError {
-  const detail = stderr.trim();
-  return new EngineError(
-    'ENGINE_FAILURE',
-    `could not ${action} for "${context.appId}" on device ${context.deviceId}${detail === '' ? '' : `: ${detail}`}`,
-    { retryable: false },
-  );
+  return commandFailure(`could not ${action} for "${context.appId}" on device ${context.deviceId}`, stderr);
+}
+
+async function clearAppData(
+  adb: string,
+  mode: AndroidAccessMode,
+  context: MobileStateContext,
+  action: string,
+  runner: StateCommandRunner,
+  options: CommandExecOptions,
+): Promise<void> {
+  const clearCmd = wrapAndroidCommand(mode, context.appId, ANDROID_CLEAR_BODY);
+  const cleared = await runner.execText(adb, ['-s', context.deviceId, 'shell', clearCmd], options);
+  if (cleared.exitCode !== 0) {
+    throw stateFailure(context, action, cleared.stderr);
+  }
 }
 
 export async function captureAndroidState(
@@ -192,11 +206,7 @@ export async function restoreAndroidState(
 
   context.onMutate?.();
 
-  const clearCmd = wrapAndroidCommand(mode, context.appId, ANDROID_CLEAR_BODY);
-  const cleared = await runner.execText(adb, ['-s', context.deviceId, 'shell', clearCmd], execOpts);
-  if (cleared.exitCode !== 0) {
-    throw stateFailure(context, 'clear existing Android app data', cleared.stderr);
-  }
+  await clearAppData(adb, mode, context, 'clear existing Android app data', runner, execOpts);
 
   if (tarBuffer.length === 0) return;
 
@@ -239,11 +249,7 @@ export async function clearAndroidState(
   }
   const mode = await probeAndroidAccess(adb, context.deviceId, context.appId, runner, execOpts);
   await forceStopAndroidApp(adb, context.deviceId, context.appId, 'during session cleanup', runner, execOpts);
-  const clearCmd = wrapAndroidCommand(mode, context.appId, ANDROID_CLEAR_BODY);
-  const cleared = await runner.execText(adb, ['-s', context.deviceId, 'shell', clearCmd], execOpts);
-  if (cleared.exitCode !== 0) {
-    throw stateFailure(context, 'clear restored Android app data', cleared.stderr);
-  }
+  await clearAppData(adb, mode, context, 'clear restored Android app data', runner, execOpts);
 }
 
 async function forceStopAndroidApp(
@@ -256,11 +262,6 @@ async function forceStopAndroidApp(
 ): Promise<void> {
   const stop = await runner.execText(adb, ['-s', deviceId, 'shell', 'am', 'force-stop', '--user', '0', appId], options);
   if (stop.exitCode !== 0) {
-    const detail = stop.stderr.trim();
-    throw new EngineError(
-      'ENGINE_FAILURE',
-      `could not stop Android app "${appId}" on device ${deviceId} ${phase}${detail === '' ? '' : `: ${detail}`}`,
-      { retryable: false },
-    );
+    throw commandFailure(`could not stop Android app "${appId}" on device ${deviceId} ${phase}`, stop.stderr);
   }
 }
