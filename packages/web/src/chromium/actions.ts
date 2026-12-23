@@ -795,6 +795,9 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
     before = await dropTarget(step, otherHome);
     return before.found.point;
   };
+  const inViewport = (found: ActionableTarget): Box | null => (found.ownBox === null ? null : { ...found.ownBox, x: found.ownBox.x + found.point.x - found.local.x, y: found.ownBox.y + found.point.y - found.local.y });
+  let scrolled = false;
+  let unscrolled: ViewportPoint | undefined;
   await pointerDrag(
     page,
     budget,
@@ -823,7 +826,9 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
         throw new EngineError('ACTION_MAY_HAVE_COMMITTED', 'the frame the drop target is in went away, and the source was already pressed', { retryable: false });
       }
       const visibleWithoutScroll = view.ratio >= 1 && (inMainFrame || offset?.hit === true);
-      if (!visibleWithoutScroll) {
+      scrolled = !visibleWithoutScroll;
+      unscrolled = localCenter === undefined || offset === undefined ? undefined : { x: localCenter.x + offset.x - source.point.x, y: localCenter.y + offset.y - source.point.y };
+      if (scrolled && await op(step, 'startsHtmlDrag', source.local.x, source.local.y).catch(() => true)) {
         const viewport = await page.viewportSize();
         const stepToward = (origin: number, delta: number, limit: number): number => {
           const away = origin >= 10 ? -1 : 1;
@@ -832,9 +837,8 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
           return candidate >= 0 && candidate < limit ? candidate : origin - dir * 10;
         };
         let start: ViewportPoint;
-        if (localCenter !== undefined && offset !== undefined) {
-          const dx = localCenter.x + offset.x - source.point.x;
-          const dy = localCenter.y + offset.y - source.point.y;
+        if (unscrolled !== undefined) {
+          const { x: dx, y: dy } = unscrolled;
           start = Math.abs(dx) >= Math.abs(dy)
             ? whole({ x: stepToward(source.point.x, dx, viewport.width), y: source.point.y })
             : whole({ x: source.point.x, y: stepToward(source.point.y, dy, viewport.height) });
@@ -847,7 +851,12 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
     },
     undefined,
     {
-      source: source.ownBox === null ? null : { ...source.ownBox, x: source.ownBox.x + source.point.x - source.local.x, y: source.ownBox.y + source.point.y - source.local.y },
+      start: (to) => {
+        if (!scrolled) return insideToward(source.point, to, inViewport(source));
+        if (before === undefined) return undefined;
+        const toward = unscrolled === undefined || Math.hypot(to.x - source.point.x, to.y - source.point.y) >= 20 ? source.point : { x: to.x + unscrolled.x, y: to.y + unscrolled.y };
+        return insideToward(to, toward, inViewport(before.found));
+      },
       confirm: async () => {
         if (before === undefined) return target();
         const { node, found } = before;
@@ -1091,18 +1100,18 @@ async function pointerDrag(
   from: ViewportPoint,
   target: () => Promise<ViewportPoint>,
   durationMs?: number,
-  locator?: { readonly source: Box | null; readonly confirm: () => Promise<ViewportPoint> },
+  locator?: { readonly start: (to: ViewportPoint) => ViewportPoint | undefined; readonly confirm: () => Promise<ViewportPoint> },
 ): Promise<void> {
   const { mouse } = page;
   const down = () => (mouse.isAt(from.x, from.y) ? mouse.down() : mouse.downAt(from.x, from.y));
   await holding(page, budget, down, async (release) => {
     const initial = await target();
     if (durationMs === undefined) {
-      const start = locator !== undefined && mouse.isAt(from.x, from.y) ? insideToward(from, initial, locator.source) : undefined;
+      const start = locator !== undefined && mouse.isAt(from.x, from.y) ? locator.start(initial) : undefined;
       const first = locator === undefined ? whole({ x: (from.x + initial.x) / 2, y: (from.y + initial.y) / 2 }) : start;
       if (first !== undefined) await budget.send(() => mouse.move(first.x, first.y, gesture(budget)));
       const to = locator === undefined ? initial : await locator.confirm();
-      if (!mouse.isAt(to.x, to.y)) await budget.send(() => mouse.move(to.x, to.y, gesture(budget)));
+      if (first === undefined || !mouse.isAt(to.x, to.y)) await budget.send(() => mouse.move(to.x, to.y, gesture(budget)));
       await budget.send(() => release());
       return;
     }
