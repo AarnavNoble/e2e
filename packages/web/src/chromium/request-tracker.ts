@@ -74,10 +74,10 @@ export class CdpRequestFeed {
       if (hop !== undefined) hop.bodyBytes += dataLength;
     });
     session.on('Network.loadingFinished', ({ requestId }) => forget(requestId)?.end(session));
-    session.on('Network.loadingFailed', ({ requestId, errorText, timestamp }) => {
+    session.on('Network.loadingFailed', ({ requestId, errorText, blockedReason, timestamp }) => {
       const hop = forget(requestId);
       if (hop === undefined) return;
-      const failure = errorText || 'failed';
+      const failure = errorText || blockedReason || 'failed';
       hop.end(failure);
       hub.failed(hop, failure, elapsedMs(hop, timestamp));
     });

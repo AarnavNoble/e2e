@@ -112,11 +112,11 @@ export class CdpNetworkTrace {
         request.finishedOn = session;
         trace.finished(request);
       }),
-      session.on('Network.loadingFailed', ({ requestId, errorText, timestamp }) => {
+      session.on('Network.loadingFailed', ({ requestId, errorText, blockedReason, timestamp }) => {
         const request = forget(requestId);
         if (request === undefined) return;
         request.lastTimestamp = timestamp;
-        trace.failed(request, errorText || 'failed', { method: request.method, url: request.url, resourceType: request.resourceType });
+        trace.failed(request, errorText || blockedReason || 'failed', { method: request.method, url: request.url, resourceType: request.resourceType });
       }),
       session.onDetach(() => {
         for (const [requestId, request] of requests) {

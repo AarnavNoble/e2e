@@ -167,6 +167,11 @@ function startTestServer(hits: Map<string, number>): Promise<{ server: Server; u
       response.end(`<!doctype html><script>window.done = fetch('${url.searchParams.get('api')}?seq=frame', { mode: 'no-cors' })</script>`);
       return;
     }
+    if (pathname === '/csp') {
+      response.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "img-src 'self'" });
+      response.end('<!doctype html><title>CSP</title><img src="http://localhost:9/pixel.png">');
+      return;
+    }
     if (pathname === '/other') {
       response.writeHead(200, { 'content-type': 'text/html' });
       response.end('<!doctype html><title>Other</title><h1>Other</h1>');
@@ -468,6 +473,13 @@ describe.each(BROWSERS)('context.trackRequests and route times on %s', (browserN
     const abortEntry = await aborted.waitFor();
     expect(abortEntry.state).toBe('failed');
     expect(abortEntry.error).toBeDefined();
+  });
+
+  it.runIf(browserName === 'chromium')('reports a request the Content Security Policy blocked as failed with error "csp"', async () => {
+    const pixels = await browser.trackRequests('**/pixel.png');
+    await browser.shown.navigate('/csp');
+    const entry = await pixels.waitFor();
+    expect(entry).toMatchObject({ state: 'failed', error: 'csp' });
   });
 
   it('fails a request whose tab closes before its response, so a stopped tracker still settles it', async () => {
