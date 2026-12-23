@@ -75,8 +75,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     if (timer.interval === undefined) {
       timers.delete(timer.id);
     } else {
-      const due = Math.max(ticks, timer.due) + timer.interval;
-      timer.due = due > ticks ? due : ticks + 1;
+      timer.due += timer.interval;
     }
     timer.fire();
   };

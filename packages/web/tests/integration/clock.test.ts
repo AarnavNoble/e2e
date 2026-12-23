@@ -134,6 +134,23 @@ describe('context.clock', () => {
     });
   });
 
+  it('keeps a running clock\'s interval on its original schedule, so its last tick fires with a timeout due at the same time', async () => {
+    await inAttempt(async (engine, handle, clock) => {
+      await clock.install({ time: T0 });
+      await open(engine, handle);
+      const page = await testPage(handle);
+      await page.evaluate(() => {
+        let count = 0;
+        const tick = setInterval(() => { count += 1; }, 20);
+        setTimeout(() => {
+          clearInterval(tick);
+          Reflect.set(window, 'intervalTicks', count);
+        }, 1000);
+      });
+      await expect.poll(() => page.evaluate(() => Reflect.get(window, 'intervalTicks') as number | undefined), { timeout: 5_000 }).toBe(50);
+    });
+  });
+
   it('holds Date at a fixed time while timers keep running, through pauseAt and runFor on an open page, and lets a paused clock resume', async () => {
     await inAttempt(async (engine, handle, clock) => {
       await clock.setFixedTime(T0);
