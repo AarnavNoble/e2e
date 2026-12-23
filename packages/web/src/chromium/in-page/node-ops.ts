@@ -3,6 +3,7 @@ import type { ClockHost } from '../../clock.ts';
 
 declare const readSemanticsFunction: typeof Dom.readSemanticsFunction;
 declare const SECURE_FIELD_SELECTOR: typeof Dom.SECURE_FIELD_SELECTOR;
+declare const FRAME_CHANNEL: string;
 
 export type Readiness = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly final?: true };
 
@@ -57,6 +58,19 @@ type FileInputState =
   | { readonly kind: 'invalid'; readonly reason: string }
   | { readonly kind: 'ready' };
 
+interface AttachedFile {
+  readonly name: string;
+  readonly size: number;
+  readonly type: string;
+  readonly lastModified: number;
+  readonly relativePath: string;
+}
+
+interface PendingUpload {
+  readonly files: FileList;
+  readonly length: number;
+}
+
 export interface NodeOps {
   isVisible(): boolean;
   isHidden(): boolean;
@@ -66,13 +80,14 @@ export interface NodeOps {
   checkControlEnabled(): Readiness;
   readCheckedAsLeft(): boolean | null;
   fileInputKind(): { readonly directory: boolean; readonly multiple: boolean };
-  setFiles(files: readonly { readonly name: string; readonly mimeType: string; readonly base64: string; readonly lastModified?: number; readonly relativePath?: string }[], inDocument?: boolean): void;
+  setFiles(files: readonly { readonly name: string; readonly mimeType: string; readonly base64: string; readonly lastModified?: number; readonly relativePath?: string }[], inDocument?: boolean, fireEvents?: boolean): readonly AttachedFile[] | undefined;
+  fireInputEvents(inDocument?: boolean): boolean;
   checkVisible(): Readiness;
   checkConnected(): Readiness;
   checkEnabled(enabled: boolean): Readiness;
   hitTest(x: number, y: number): Readiness;
   scrollIntoView(block?: ScrollAlign): void;
-  focus(resetSelection?: boolean): 'held' | 'moved' | 'none';
+  focus(resetSelection?: boolean): 'held' | 'moved' | 'none' | 'custom' | 'customReset';
   blur(): void;
   checkEditable(): Readiness;
   selectContents(allowUnfocusable: boolean): 'held' | 'lostFocus' | 'replaced';
@@ -156,6 +171,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const known = Reflect.get(globalThis, key) as WeakMap<Element, { reached: boolean; readonly stop: () => void }> | undefined;
     if (known !== undefined) return known;
     const created = new WeakMap<Element, { reached: boolean; readonly stop: () => void }>();
+    Reflect.set(globalThis, key, created);
+    return created;
+  };
+  const pendingUploads = (): WeakMap<HTMLInputElement, PendingUpload> => {
+    const key = Symbol.for('e2e.pendingUploadFiles');
+    const known = Reflect.get(globalThis, key) as WeakMap<HTMLInputElement, PendingUpload> | undefined;
+    if (known !== undefined) return known;
+    const created = new WeakMap<HTMLInputElement, PendingUpload>();
     Reflect.set(globalThis, key, created);
     return created;
   };
@@ -1077,6 +1100,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (isEditableEl(target) && !wasFocused && prevActive !== null && isHtmlSvgOrMathEl(prevActive)) {
         prevActive.blur();
       }
+      const hasCustomFocus = (globalThis as Record<symbol, ((el: Element) => boolean) | undefined>)[Symbol.for('e2e.hasCustomFocus')];
+      if (isHtmlEl(target) && hasCustomFocus?.(target) === true) {
+        return resetSelection && !wasFocused && isInput(target) ? 'customReset' : 'custom';
+      }
       let took = false;
       const onFocus = (event: Event): void => {
         if (event.target === target) took = true;
@@ -1198,23 +1225,43 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       setFilesOf(input, new globalThis.DataTransfer().files);
       fire(input);
     },
-    setFiles(files, inDocument = true) {
+    setFiles(files, inDocument = true, fireEvents = true) {
       const input = fileInput(inDocument);
       if (files.length > 1 && !input.multiple && !input.webkitdirectory) throw new Error('Non-multiple file input can only accept single file');
       const transfer = new globalThis.DataTransfer();
+      const attached: AttachedFile[] = [];
       for (const file of files) {
         const entry = new globalThis.File(
           [globalThis.Uint8Array.from(globalThis.atob(file.base64), (character) => character.charCodeAt(0))],
           file.name,
           { type: file.mimeType, ...(file.lastModified === undefined ? {} : { lastModified: file.lastModified }) },
         );
-        if (file.relativePath !== undefined) {
+        if (fireEvents && file.relativePath !== undefined) {
           Object.defineProperty(entry, 'webkitRelativePath', { value: file.relativePath, enumerable: true, configurable: true });
         }
         transfer.items.add(entry);
+        attached.push({ name: entry.name, size: entry.size, type: entry.type, lastModified: entry.lastModified, relativePath: file.relativePath ?? '' });
       }
-      setFilesOf(input, transfer.files);
+      const selection = transfer.files;
+      setFilesOf(input, selection);
+      if (!fireEvents) {
+        pendingUploads().set(input, { files: selection, length: selection.length });
+        return attached;
+      }
       fire(input);
+      return undefined;
+    },
+    fireInputEvents(inDocument = true) {
+      const pending = pendingUploads();
+      try {
+        const input = fileInput(inDocument);
+        const expected = pending.get(input);
+        if (expected === undefined || input.files !== expected.files || expected.files.length !== expected.length) return false;
+        fire(input);
+        return true;
+      } finally {
+        if (owner instanceof HTMLInputElement) pending.delete(owner);
+      }
     },
     isNativeRadio() {
       const target = live();
@@ -1460,16 +1507,23 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
             resolve(true);
           });
         });
-        if (clock?.controller.running?.() !== true) return rendered;
+        if (performance.dispatchEvent(new Event(`${FRAME_CHANNEL}:frame`, { cancelable: true }))) return rendered;
         await new Promise<void>((resolve) => {
-          const timer = native.setTimeout(() => {
-            window.cancelAnimationFrame(request);
-            resolve();
-          }, 100);
-          const request = window.requestAnimationFrame(() => {
+          const framed = `${FRAME_CHANNEL}:framed`;
+          const waiting = Symbol.for('e2e.frameWaits');
+          const world = globalThis as Record<symbol, number | undefined>;
+          world[waiting] = (world[waiting] ?? 0) + 1;
+          const finish = (): void => {
             native.clearTimeout(timer);
+            performance.removeEventListener(framed, finish);
+            world[waiting]! -= 1;
             resolve();
-          });
+          };
+          const timer = native.setTimeout(() => {
+            finish();
+            if (world[waiting] === 0) performance.dispatchEvent(new Event(`${FRAME_CHANNEL}:cancel`));
+          }, 100);
+          performance.addEventListener(framed, finish);
         });
         return rendered;
       };

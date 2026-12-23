@@ -76,7 +76,7 @@ import { CdpNetworkManager } from './network.ts';
 import { CdpPage, clockScript, NavigationError, userAgentOverride, type ChildSessionInfo } from './page.ts';
 import { chromiumScreenHooks } from './page-members.ts';
 import { CdpRefRegistry, measureCdpViewportIntersection, observePage, type ReadSettings } from './read.ts';
-import { attachPersistentChromium, recoveryFailed, type CdpPersistentIdentity } from './recovery.ts';
+import { attachPersistentChromium, recoveryFailed, verifyRecoveredPage, type CdpPersistentIdentity } from './recovery.ts';
 import { chromiumScreensOf } from './screens.ts';
 import { exportStorageState, importStorageState } from './storage.ts';
 import { releaseTarget, TargetRouter } from './targets.ts';
@@ -670,7 +670,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     binding: Binding,
     targetId: string,
     sessionId: string,
-    options: { popupUrl?: string; runInitScriptsNow?: boolean; viewport?: ViewportSize; childSettleDeadline?: number; childSettleSignal?: AbortSignal } = {},
+    options: { popupUrl?: string; runInitScriptsNow?: boolean; recovered?: boolean; viewport?: ViewportSize; childSettleDeadline?: number; childSettleSignal?: AbortSignal } = {},
   ): Promise<CdpPage> {
     const { settings } = this;
     const viewport = this.viewport === null ? null : (options.viewport ?? this.viewport);
@@ -681,6 +681,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       held: this.held,
       initScripts: this.documentSetup,
       runInitScriptsNow: options.runInitScriptsNow === true,
+      recovered: options.recovered === true,
       ...(options.childSettleDeadline === undefined ? {} : { childSettleDeadline: options.childSettleDeadline }),
       ...(options.childSettleSignal === undefined ? {} : { childSettleSignal: options.childSettleSignal }),
       ...(binding.commandContextId === undefined ? {} : { browserContextId: binding.commandContextId }),
@@ -919,7 +920,8 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
           }
           found.delete(tab.page.targetId);
           try {
-            tab.page = await this.setUpPage(binding, tab.page.targetId, sessionId, { childSettleDeadline, childSettleSignal: budget.signal });
+            tab.page = await this.setUpPage(binding, tab.page.targetId, sessionId, { recovered: true, childSettleDeadline, childSettleSignal: budget.signal });
+            await verifyRecoveredPage(tab.page, budget.signal);
           } catch (cause) {
             if (binding.browser.connection.isClosed() || !isTabClosedError(cause)) throw cause;
             if (tab.page.targetId === attached.targetId) throw recoveryFailed('the original page no longer exists');

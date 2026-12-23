@@ -21,7 +21,10 @@ interface Timer {
   readonly fire: () => void;
 }
 
-export function clockControl(call?: ClockCall): void | Promise<void> {
+export function clockControl(call?: ClockCall, frameChannel?: string): void | Promise<void> {
+  const {
+    AbortController, AbortSignal, Date, DOMException, Error, Event, EventTarget, Intl, Map, Math, MessageChannel, Number, Object, Promise, Proxy, Reflect, String, Symbol,
+  } = globalThis;
   const existing = Reflect.get(globalThis, '__pwClock') as { controller: Controller } | undefined;
   if (existing !== undefined) {
     if (call === undefined) return;
@@ -106,14 +109,18 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
       postTask(() => drain(until));
     }
   };
-  const schedule = (callback: () => void, delay: number, recurring = false): number => {
+  const schedule = (callback: () => void, delay: number, recurring = false, at = elapsed()): number => {
     const id = nextId++;
     let ms = Number.isFinite(delay) ? Math.max(0, delay) : 0;
     if (ms > 2_147_483_647) ms = 1;
-    const due = elapsed() + (ms || (advancing || draining ? 1 : 0));
+    const due = at + (ms || (advancing || draining ? 1 : 0));
     timers.set(id, { id, due, interval: recurring ? ms || 1 : undefined, fire: callback });
     arm();
     return id;
+  };
+  const scheduleFrame = (callback: () => void): number => {
+    const at = elapsed();
+    return schedule(callback, 16 - at % 16, false, at);
   };
   const clear = (handle?: unknown): void => {
     if (handle === undefined) return;
@@ -330,7 +337,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   page.setInterval = (handler, delay: unknown = 0, ...args) => schedule(callbackOf(handler, args), Number(delay), true);
   page.clearTimeout = clear;
   page.clearInterval = clear;
-  window.requestAnimationFrame = (callback) => schedule(() => callback(elapsed()), 16 - elapsed() % 16);
+  window.requestAnimationFrame = (callback) => scheduleFrame(() => callback(elapsed()));
   window.cancelAnimationFrame = (id) => {
     if (id < 1_000_000_000) builtins.cancelAnimationFrame(id);
     else clear(id);
@@ -343,7 +350,34 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     }, Math.min(wait, timeout));
   };
   window.cancelIdleCallback = clear;
+  if (frameChannel !== undefined) {
+    try {
+      const clockPerformance = performance;
+      const { apply, getPrototypeOf } = Reflect;
+      const { addEventListener, dispatchEvent } = EventTarget.prototype;
+      const pagePrototype: Event | undefined = Event?.prototype;
+      const pagePreventDefault = pagePrototype?.preventDefault;
+      let pendingFrame: number | undefined;
+      const listen = (kind: string, listener: (event: Event) => void): void => {
+        apply(addEventListener, clockPerformance, [`${frameChannel}:${kind}`, listener]);
+      };
+      listen('frame', (event) => {
+        if (!controller.running()) return;
+        const nativePrototype = getPrototypeOf(event) as Event;
+        const captured = nativePrototype === pagePrototype;
+        const NativeEvent = captured ? Event : nativePrototype.constructor as typeof Event;
+        apply(captured ? pagePreventDefault : nativePrototype.preventDefault, event, []);
+        pendingFrame ??= scheduleFrame(() => {
+          pendingFrame = undefined;
+          apply(dispatchEvent, clockPerformance, [new NativeEvent(`${frameChannel}:framed`)]);
+        });
+      });
+      listen('cancel', () => {
+        clear(pendingFrame);
+        pendingFrame = undefined;
+      });
+    } catch {
+    }
+  }
   if (call !== undefined) return call.method === 'resume' ? controller.resume() : controller[call.method](call.ms);
 }
-
-export const CLOCK_INIT_SCRIPT = `(${clockControl.toString()})();`;

@@ -294,8 +294,19 @@ async function focus(step: Step): Promise<void> {
   await focusNode(step, false);
 }
 
+const FOCUS_CUSTOM_ELEMENT = `function (resetSelection) {
+  if (typeof this.focus !== 'function') return;
+  this.focus();
+  if (this.focus === globalThis.HTMLElement?.prototype?.focus) this.focus();
+  if (resetSelection && typeof this.setSelectionRange === 'function') {
+    try { this.setSelectionRange(0, 0); } catch {}
+  }
+}`;
+
 async function focusNode(step: Step, resetSelection: boolean): Promise<void> {
-  await sendFocusOp(step, 'focus', resetSelection);
+  const outcome = await sendFocusOp(step, 'focus', resetSelection);
+  if (outcome !== 'custom' && outcome !== 'customReset') return;
+  await withHandle(step, (objectId) => step.page.callOnMainWorldNode(step.frameId, objectId, FOCUS_CUSTOM_ELEMENT, [outcome === 'customReset'], (send) => step.budget.send(send), { userGesture: true }));
 }
 
 async function sendFocusOp<K extends 'focus' | 'fillValue'>(step: Step, name: K, ...args: Parameters<NodeOps[K]>): Promise<Awaited<ReturnType<NodeOps[K]>>> {
@@ -392,10 +403,10 @@ const CHECKED_BINDING = '__e2e_checked';
 
 const checkedBindings = new WeakMap<Session, Promise<void>>();
 
-function ensureCheckedBinding(session: Session): Promise<void> {
+function ensureCheckedBinding(session: Session, isolated: boolean): Promise<void> {
   let pending = checkedBindings.get(session);
   if (pending === undefined) {
-    pending = session.send('Runtime.addBinding', { name: CHECKED_BINDING, executionContextName: WORLD_NAME }).catch((cause: unknown) => {
+    pending = session.send('Runtime.addBinding', { name: CHECKED_BINDING, ...(isolated ? { executionContextName: WORLD_NAME } : {}) }).catch((cause: unknown) => {
       if (checkedBindings.get(session) === pending) checkedBindings.delete(session);
       throw cause;
     });
@@ -447,17 +458,14 @@ async function watchChecked(control: Step): Promise<{ readonly reported: () => b
   signal.addEventListener('abort', stop, { once: true });
   const objectGroup = newObjectGroup();
   try {
-    await ensureCheckedBinding(session);
-    const executionContextId = await page.ensureIsolatedWorld(frameId);
-    const backendNodeId = await page.backendNodeOf(frameId, await page.resolveRegistryId(frameId, control.registryId, objectGroup));
-    const { object } = await session.send('DOM.resolveNode', { backendNodeId, executionContextId, objectGroup });
-    if (object.objectId === undefined) throw stale(`node ${control.registryId} is no longer in the page`);
+    await ensureCheckedBinding(session, page.isolatedEngine);
+    const objectId = await page.resolveRegistryId(frameId, control.registryId, objectGroup);
     control.budget.check();
     const cleanup = await page.callFunction(
       frameId,
       reportChecked.toString(),
-      [{ objectId: object.objectId }, { value: CHECKED_BINDING }, { value: id }, { value: Math.max(1, control.budget.deadline.remaining()) }],
-      { world: 'isolated', returnByValue: false },
+      [{ objectId }, { value: CHECKED_BINDING }, { value: id }, { value: Math.max(1, control.budget.deadline.remaining()) }],
+      { returnByValue: false },
     );
     if (stopped && cleanup.objectId !== undefined) tearDown(cleanup.objectId);
     else cleanupId = cleanup.objectId;
@@ -693,6 +701,26 @@ async function setInputFiles(step: Step, upload: Upload): Promise<void> {
   await withHandle(target, (objectId) => attach(step.budget, { page: target.page, frameId: target.frameId, objectId }, upload, true));
 }
 
+const SET_RELATIVE_PATHS = `function (expected) {
+  const { files } = this;
+  if (!files || files.length !== expected.length) return false;
+  for (let i = 0; i < expected.length; i += 1) {
+    const file = files[i];
+    const { name, size, type, lastModified } = expected[i];
+    if (file.name !== name || file.size !== size || file.type !== type || file.lastModified !== lastModified) return false;
+  }
+  for (let i = 0; i < expected.length; i += 1) {
+    const file = files[i];
+    const { relativePath } = expected[i];
+    const descriptor = { __proto__: null, value: relativePath, enumerable: true, configurable: true };
+    try { globalThis.Reflect?.defineProperty?.(file, 'webkitRelativePath', descriptor); } catch {}
+    if (file.webkitRelativePath === relativePath) continue;
+    try { globalThis.Object?.defineProperty?.(file, 'webkitRelativePath', descriptor); } catch {}
+    if (file.webkitRelativePath !== relativePath) return false;
+  }
+  return true;
+}`;
+
 async function attach(budget: CallBudget, input: { page: CdpPage; frameId: string; objectId: string }, upload: Upload, inDocument: boolean): Promise<void> {
   const count = upload.kind === 'paths' ? upload.paths.length : upload.files.length;
   if (count === 0) {
@@ -711,7 +739,12 @@ async function attach(budget: CallBudget, input: { page: CdpPage; frameId: strin
   if (!upload.directory && takesDirectory) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: [webkitdirectory] input requires passing a path to a directory');
   const { carried } = upload;
   if (carried !== undefined) {
-    await sendOp(budget, input, 'setFiles', carried, inDocument);
+    const inDirectory = input.page.isolatedEngine && carried.some((file) => file.relativePath !== undefined);
+    const attached = await sendOp(budget, input, 'setFiles', carried, inDocument, !inDirectory);
+    if (attached === undefined) return;
+    const stamped = await input.page.callOnMainWorldNode<boolean>(input.frameId, input.objectId, SET_RELATIVE_PATHS, [attached], (send) => budget.send(send));
+    if (stamped !== true) throw stale('the file input selection changed before relative paths were set');
+    if (!(await sendOp(budget, input, 'fireInputEvents', inDocument))) throw stale('the file input selection changed before events were dispatched');
     return;
   }
   const frame = input.page.frame(input.frameId);
@@ -1200,7 +1233,7 @@ async function swipeAt(page: CdpPage, budget: CallBudget, point: ViewportPoint, 
   if (!(action.continuation === true && page.mouse.isAt(point.x, point.y) && page.mouse.pressed().length === 0)) {
     await budget.send(() => page.mouse.move(point.x, point.y));
   }
-  const { extent } = await page.evaluateMainWorld<ReturnType<typeof scrollExtent>>(page.mainFrame, scrollExtent, [{ direction: action.direction, at: point, closedRootsKey: CLOSED_SHADOW_ROOTS_KEY }]);
+  const { extent } = await page.evaluateEngineWorld<ReturnType<typeof scrollExtent>>(page.mainFrame, scrollExtent, [{ direction: action.direction, at: point, closedRootsKey: CLOSED_SHADOW_ROOTS_KEY }]);
   budget.check();
   await wheel(page, budget, extent, action, point);
 }
@@ -1210,7 +1243,7 @@ async function wheel(page: CdpPage, budget: CallBudget, extent: number, action: 
   const distance = Math.max(1, Math.round(extent * action.distance));
   const [deltaX, deltaY] = scrollDelta(direction, distance);
   await budget.send(() => page.mouse.wheelAt(point.x, point.y, deltaX, deltaY));
-  await page.evaluateMainWorld<void>(page.mainFrame, nextFrame).catch(() => undefined);
+  await page.evaluateEngineWorld<void>(page.mainFrame, nextFrame).catch(() => undefined);
 }
 
 async function waitTouchFrame(page: CdpPage, budget: CallBudget, frameId: string): Promise<void> {
@@ -1453,7 +1486,7 @@ async function touchSwipePage(page: CdpPage, budget: CallBudget, action: SwipeAc
   const slop = TOUCH_SLOP_PX / zoom;
   const measure = { direction: action.direction, at: centre, closedRootsKey: CLOSED_SHADOW_ROOTS_KEY };
   const touch = at === undefined ? { touch: { share: action.distance / drags, slop } } : {};
-  const { extent, box, start, inFrame } = await page.evaluateMainWorld<ReturnType<typeof scrollExtent>>(page.mainFrame, scrollExtent, [{ ...measure, ...touch }]);
+  const { extent, box, start, inFrame } = await page.evaluateEngineWorld<ReturnType<typeof scrollExtent>>(page.mainFrame, scrollExtent, [{ ...measure, ...touch }]);
   budget.check();
   const total = extent * action.distance;
   const from = start ?? centre;
@@ -1465,7 +1498,7 @@ async function touchSwipePage(page: CdpPage, budget: CallBudget, action: SwipeAc
     const again = box === undefined
       ? { ...(inFrame === true ? {} : { page: true }), touch: { share: action.distance / split.drags, slop } }
       : {};
-    const now = await page.evaluateMainWorld<ReturnType<typeof scrollExtent>>(page.mainFrame, scrollExtent, [{ ...measure, ...again }]).catch((cause: unknown) => {
+    const now = await page.evaluateEngineWorld<ReturnType<typeof scrollExtent>>(page.mainFrame, scrollExtent, [{ ...measure, ...again }]).catch((cause: unknown) => {
       if (isStaleProtocolError(cause)) return undefined;
       throw cause;
     });
