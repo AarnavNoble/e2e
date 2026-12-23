@@ -1093,7 +1093,8 @@ describe('CdpPage regressions on real Chromium', () => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(own.mainFrame, `(() => {
-        document.body.innerHTML = '<input type="checkbox" id="all"><select id="plan"><option>Basic</option><option id="pro" value="pro">Pro</option></select>';
+        customElements.define('digest-switch', class extends HTMLInputElement { get type() { return 'switch'; } }, { extends: 'input' });
+        document.body.innerHTML = '<input type="checkbox" id="all"><input is="digest-switch" type="checkbox" id="digest"><select id="plan"><option>Basic</option><option id="pro" value="pro">Pro</option></select>';
         const all = document.querySelector('#all');
         all.indeterminate = true;
         const checked = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
@@ -1104,12 +1105,14 @@ describe('CdpPage regressions on real Chromium', () => {
         Object.defineProperty(document.querySelector('#pro'), 'value', { configurable: true, get() { return { code: this.getAttribute('value') }; } });
       })()`);
       await performOnNode(own, registry, (await onlyNode(own, '#all')).ref, { kind: 'check' }, call());
+      await performOnNode(own, registry, (await onlyNode(own, '#digest')).ref, { kind: 'check' }, call());
       await performOnNode(own, registry, (await onlyNode(own, '#plan')).ref, { kind: 'selectOption', value: { value: 'pro' } }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `[
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked').get.call(document.querySelector('#all')),
+        document.querySelector('#digest').checked,
         Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex').get.call(document.querySelector('#plan')),
         window.indexWrites,
-      ]`)).toEqual([true, 1, 0]);
+      ]`)).toEqual([true, true, 1, 0]);
     } finally {
       await own.close();
     }

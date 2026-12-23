@@ -107,15 +107,19 @@ describe.each(KINDS)('through the %s target', (kind) => {
     expect(await clicks(page)).toBe(2);
   });
 
-  test('reads the native checked state, not a checked getter the page defines on the box', async ({ page }) => {
-    await page.setContent(`<label><input type="checkbox" id="all">Select all</label><script>
+  test('reads the native checked state and type, not getters the page defines on the box', async ({ page }) => {
+    await page.setContent(`<label><input type="checkbox" id="all">Select all</label>
+    <label><input is="digest-switch" type="checkbox" id="digest">Daily digest</label><script>
       const all = document.getElementById('all');
       all.indeterminate = true;
       const { get, set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
       Object.defineProperty(all, 'checked', { set, get() { return this.indeterminate || get.call(this); } });
+      customElements.define('digest-switch', class extends HTMLInputElement { get type() { return 'switch'; } }, { extends: 'input' });
     </script>`);
     expect(await perform(await targetOf(page, kind, '#all'), { kind: 'check' })).toBeUndefined();
     expect(await page.isChecked('#all')).toBe(true);
+    expect(await perform(await targetOf(page, kind, '#digest'), { kind: 'check' })).toBeUndefined();
+    expect(await page.isChecked('#digest')).toBe(true);
   });
 
   test('checks an ARIA checkbox', async ({ page }) => {

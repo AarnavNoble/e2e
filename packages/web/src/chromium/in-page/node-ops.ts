@@ -678,7 +678,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     }
     for (let at: Element | null = hit; at !== null; at = flatParent(at)) {
       if (isLabel(at)) {
-        if (at.control === element && isInput(element) && (element.type === 'checkbox' || element.type === 'radio')) return { ok: true };
+        if (at.control === element && isInput(element) && (typeOf(element) === 'checkbox' || typeOf(element) === 'radio')) return { ok: true };
         break;
       }
       if (elMatches(at, INTERACTIVE)) break;
@@ -687,7 +687,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     return { ok: false, reason: `another element (${tagOf(hit).toLowerCase()}${hitId === '' ? '' : `#${hitId}`}) would receive the click` };
   };
   const isClippedHiddenCheckbox = (element: Element): element is HTMLInputElement => {
-    if (!isInput(element) || (element.type !== 'checkbox' && element.type !== 'radio')) return false;
+    if (!isInput(element) || (typeOf(element) !== 'checkbox' && typeOf(element) !== 'radio')) return false;
     const own = elRect(element);
     if (own.width <= 0 || own.height <= 0) return true;
     const style = getComputedStyle(element);
@@ -1006,7 +1006,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return isDisabled(labelled()) ? { ok: false, reason: 'the control its label names is disabled' } : { ok: true };
     },
     readCheckedAsLeft() {
-      return owner !== null && isInput(owner) && (owner.type === 'checkbox' || owner.type === 'radio') ? checkedOf(owner) : null;
+      return owner !== null && isInput(owner) && (typeOf(owner) === 'checkbox' || typeOf(owner) === 'radio') ? checkedOf(owner) : null;
     },
 
     checkVisible() {
@@ -1151,7 +1151,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     readChecked() {
       const target = live();
-      if (isInput(target) && (target.type === 'checkbox' || target.type === 'radio')) return checkedOf(target);
+      if (isInput(target) && (typeOf(target) === 'checkbox' || typeOf(target) === 'radio')) return checkedOf(target);
       const role = explicitRole(target) || (isHtmlEl(target) && tagOf(target).toLowerCase() === 'option' ? 'option' : '');
       if (!CHECKED_ROLES.has(role)) return null;
       const aria = elGetAttr(target, 'aria-checked')?.toLowerCase();
@@ -1207,7 +1207,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     isNativeRadio() {
       const target = live();
-      return isInput(target) && target.type === 'radio';
+      return isInput(target) && typeOf(target) === 'radio';
     },
     viewportIntersection() {
       return intersection(live());

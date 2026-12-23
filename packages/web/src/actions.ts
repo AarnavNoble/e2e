@@ -296,8 +296,9 @@ function checkControl(node: Element, roles: readonly string[]): Element {
 
 function checkedState(control: Element, roles: readonly string[]): CheckedState {
   if (!control.isConnected) return 'detached';
-  if (control instanceof HTMLInputElement && (control.type === 'checkbox' || control.type === 'radio')) {
-    return { checked: Reflect.get(HTMLInputElement.prototype, 'checked', control) === true, radio: control.type === 'radio' ? 'native' : null, native: true };
+  const type: unknown = control instanceof HTMLInputElement ? Reflect.get(HTMLInputElement.prototype, 'type', control) : undefined;
+  if (type === 'checkbox' || type === 'radio') {
+    return { checked: Reflect.get(HTMLInputElement.prototype, 'checked', control) === true, radio: type === 'radio' ? 'native' : null, native: true };
   }
 
   const attr = (element: Element, name: string): string | null => Element.prototype.getAttribute.call(element, name);
@@ -333,7 +334,8 @@ function watchChange(control: Element, ms: number): ChangeWatch | null {
 const UNRENDERED = 'the control and its labels are not visible';
 
 function pickStandIn(node: Element, unrendered: string): HTMLLabelElement | null {
-  if (!(node instanceof HTMLInputElement) || (node.type !== 'checkbox' && node.type !== 'radio') || node.matches(':disabled')) {
+  const type: unknown = node instanceof HTMLInputElement ? Reflect.get(HTMLInputElement.prototype, 'type', node) : undefined;
+  if (!(node instanceof HTMLInputElement) || (type !== 'checkbox' && type !== 'radio') || node.matches(':disabled')) {
     return null;
   }
   const labels = [...(node.labels ?? [])];
