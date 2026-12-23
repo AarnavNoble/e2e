@@ -666,10 +666,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (node instanceof HTMLElement) return isInlineLevel(styleOf(node)!) ? shadowTextOf(node) : `\n${shadowTextOf(node)}\n`;
     const svg = node.namespaceURI === 'http://www.w3.org/2000/svg';
     if (svg && SVG_METADATA_TAGS.has(localOf(node))) return '';
-    const starts = svg && !inRun && localOf(node) === 'text';
-    const run = inRun || starts || !svg;
     const style = styleOf(node);
     const shown = style?.visibility === 'visible';
+    const starts = svg ? !inRun && localOf(node) === 'text' : shown && !isInlineLevel(style) && style.display !== 'math';
+    const run = inRun || starts || !svg;
     let out = '';
     for (let child = node.firstChild; child !== null; child = child.nextSibling) {
       const preceding = out === '' && !starts ? before : out.slice(-2);
