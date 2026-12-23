@@ -1,0 +1,187 @@
+---
+title: Test emails with MailDev
+sidebarTitle: MailDev
+description: Catch the emails your app sends with a local MailDev server and read them in your tests.
+---
+
+[MailDev](https://github.com/maildev/maildev) is an open-source SMTP server
+with a web UI and a REST API. It catches every email your app sends locally,
+so nothing reaches a real inbox and you don't need an external account or
+network access. Start it as a [service](/services) before your app runs, then
+read those emails from its API in your tests.
+
+## Installation
+
+Install MailDev as a dev dependency:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev maildev
+```
+
+```bash pnpm
+pnpm add -D maildev
+```
+
+```bash bun
+bun add -d maildev
+```
+</CodeGroup>
+
+The examples in this guide use MailDev 3. Earlier versions have a different
+Node.js and REST API.
+
+## Start MailDev
+
+Define a service that starts MailDev and yields its web URL and SMTP address.
+Pass `0` for `smtp` and `web` so each server gets a free port. MailDev also
+writes each email to disk as an `.eml` file, so point `mailDirectory` at a
+temporary directory and delete it when the service stops. Otherwise, the files
+pile up in MailDev's shared temp directory:
+
+```ts title="services/maildev.ts"
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { defineService } from 'e2e';
+import { MailDev } from 'maildev';
+
+export const email = defineService({
+  async *start() {
+    const mailDirectory = await mkdtemp(join(tmpdir(), 'maildev-'));
+
+    try {
+      const maildev = new MailDev({
+        smtp: 0,
+        ip: '127.0.0.1',
+        web: 0,
+        webIp: '127.0.0.1',
+        mailDirectory,
+        silent: true,
+      });
+
+      const { api, smtp } = await maildev.start();
+      const web = api?.getAddress();
+
+      if (!web) {
+        await maildev.stop();
+
+        throw new Error('The MailDev web server has no address.');
+      }
+
+      yield {
+        url: `http://${web.host}:${web.port}`,
+        smtp: smtp.getAddress(),
+      };
+
+      await maildev.stop();
+    } finally {
+      await rm(mailDirectory, { recursive: true, force: true });
+    }
+  },
+});
+```
+
+<Note>
+  MailDev's web UI and API don't require a login and accept requests from any
+  website open in your browser. Keep MailDev bound to `127.0.0.1` and only send
+  it test emails.
+</Note>
+
+## Pass the SMTP address to your app
+
+Add the `email` service to your config, list it in `needs` so it starts first,
+and pass its SMTP host and port through `env`:
+
+```ts title="e2e.config.ts"
+import { defineConfig, server } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { email } from './services/maildev.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  services: {
+    email,
+    // The app under test, started after MailDev so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { email },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        SMTP_HOST: services.email.smtp.host,
+        SMTP_PORT: String(services.email.smtp.port),
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
+});
+```
+
+Swap `SMTP_HOST` and `SMTP_PORT` for the environment variables your app reads.
+With this setup, MailDev accepts plain SMTP without authentication, so turn off
+TLS and leave out the username and password in your app's SMTP settings.
+
+## Read emails in a test
+
+First, pass your config's type to `test.extend` so `services` is typed in your
+tests:
+
+```ts title="tests/fixtures.ts"
+import { test as base } from 'e2e';
+import type config from '../e2e.config.ts';
+
+export const test = base.extend<{}, {}, typeof config>({});
+```
+
+Then sign up with a unique address and query MailDev's API for emails sent to
+it. The message might not land right after you submit the form, so wrap the
+check in [`toPass()`](/reference/expect#retrying-a-block) to retry until it
+arrives:
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('signing up sends a welcome email', async ({ screen, services }) => {
+  const address = `${randomUUID()}@maildev.test`;
+
+  await screen.navigate('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  await expect(async () => {
+    const response = await fetch(
+      `${services.email.url}/api/email?envelope.to.address=${encodeURIComponent(address)}`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      expect.objectContaining({
+        subject: 'Welcome',
+        html: expect.stringContaining('Confirm your email'),
+      }),
+    ]);
+  }).toPass({ timeout: 10_000 });
+});
+```
+
+All workers share the same MailDev server, so use a fresh address in each test
+instead of clearing the inbox. Wiping the inbox can delete emails that another
+test is still waiting for.
+
+MailDev prints its web UI's URL when it starts, even with `silent: true`. Open
+it in a browser to look at the emails while a run is active, for example during
+`e2e explore`.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Services" href="/services">
+    How services start, stop, and share data with your tests.
+  </Card>
+  <Card title="Retrying a block" href="/reference/expect#retrying-a-block">
+    How `toPass()` retries assertions until they pass or time out.
+  </Card>
+</CardGroup>

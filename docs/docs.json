@@ -158,7 +158,8 @@
             "icon": "plug",
             "pages": [
               "integrations/agentmail",
-              "integrations/resend"
+              "integrations/resend",
+              "integrations/maildev"
             ]
           },
           {
