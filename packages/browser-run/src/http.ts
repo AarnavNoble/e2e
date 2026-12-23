@@ -34,8 +34,9 @@ function responseHint(status: number): string {
 
 export async function request(url: string, method: 'POST' | 'DELETE', headers: Record<string, string>, caller: AbortSignal, body?: string): Promise<Response> {
   const deadline = Date.now() + 30_000;
-  const signal = AbortSignal.any([caller, AbortSignal.timeout(30_000)]);
-  const init: RequestInit = { method, headers: { ...headers }, signal, redirect: 'error' };
+  const budget = AbortSignal.timeout(30_000);
+  const signal = AbortSignal.any([caller, budget]);
+  const init: RequestInit = { method, headers: { ...headers }, signal: method === 'POST' ? budget : signal, redirect: 'error' };
 
   if (body !== undefined) {
     init.headers = { ...headers, 'Content-Type': 'application/json' };

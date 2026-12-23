@@ -87,11 +87,12 @@ describe('browserRun', () => {
     await expect(browserRun().acquire(context())).rejects.toThrow('Cloudflare Browser Run returned invalid JSON');
   });
 
-  it('deletes a session that arrives after cancellation using a fresh cleanup signal', async () => {
+  it('deletes a session whose create was cancelled in flight using a fresh cleanup signal', async () => {
     const controller = new AbortController();
 
-    const fetch = vi.fn().mockImplementationOnce(async () => {
+    const fetch = vi.fn().mockImplementationOnce(async (_url: string, init: RequestInit) => {
       controller.abort();
+      init.signal?.throwIfAborted();
 
       return Response.json({ sessionId: id });
     }).mockResolvedValue(Response.json({ status: 'closed' }));
