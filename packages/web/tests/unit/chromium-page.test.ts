@@ -172,6 +172,10 @@ const PAGES: Readonly<Record<string, string>> = {
   </script></body></html>`,
   '/disables-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.disabled = true">Save</button><script>globalThis.taps = 0;</script></body>`,
   '/flees-pointer': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.style.marginLeft = this.style.marginLeft === '' ? '300px' : ''">Save</button><button onclick="globalThis.taps += 1">Other</button><script>globalThis.taps = 0;</script></body>`,
+  '/counts-presses': `<!doctype html><body style="margin:0"><style>button { display: block; width: 200px; height: 60px }</style>
+    <button>Photo 1</button><button>Photo 2</button><button>Photo 3</button><output id="out"></output>
+    <script>addEventListener('click', (event) => { if (event.detail > 1) out.textContent = event.detail + ' on ' + event.target.textContent; });</script>
+  </body>`,
   '/uncovers-frame': `<!doctype html><body style="margin:0"><style>iframe, button { position: absolute; left: 0; top: 0; width: 200px; height: 60px; border: 0 }</style>
     <iframe srcdoc="<body style='margin:0'><button style='width:200px;height:60px' onmousedown='parent.taps += 1; frameElement.remove()'>Delete</button></body>"></iframe>
     <button onclick="globalThis.taps += 1" onpointerenter="this.style.left = '300px'">Save</button><script>globalThis.taps = 0;</script></body>`,
@@ -1024,6 +1028,31 @@ describe('CdpPage regressions on real Chromium', () => {
       const [button] = await nodesOn(own, role('button', 'Save'));
       await expect(performOnNode(own, registry, button!.ref, { kind }, call())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
       expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps')).toBe(1);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it.each([
+    { kind: 'doubleTap', count: 2 },
+    { kind: 'multiTap', count: 3 },
+  ] as const)('sends every press of a $kind before the page answers the first press', async (action) => {
+    const own = await tab('/counts-presses');
+    const send = own.session.send.bind(own.session) as (method: string, params?: unknown) => Promise<unknown>;
+    try {
+      const [photo] = await nodesOn(own, role('button', 'Photo 3'));
+      const sent: string[] = [];
+      let sentBeforeFirstAnswer: string[] | undefined;
+      own.session.send = (async (method: string, params?: { type?: string }) => {
+        if (method !== 'Input.dispatchMouseEvent' || params?.type === 'mouseMoved') return send(method, params);
+        sent.push(String(params?.type));
+        const result = await send(method, params);
+        sentBeforeFirstAnswer ??= [...sent];
+        return result;
+      }) as typeof own.session.send;
+      await performOnNode(own, registry, photo!.ref, action.kind === 'multiTap' ? { kind: 'multiTap', count: action.count } : { kind: 'doubleTap' }, call());
+      expect(sentBeforeFirstAnswer).toEqual(Array.from({ length: action.count }, () => ['mousePressed', 'mouseReleased']).flat());
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'out.textContent')).toBe(`${action.count} on Photo 3`);
     } finally {
       await own.close();
     }
