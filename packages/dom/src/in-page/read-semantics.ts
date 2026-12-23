@@ -1019,7 +1019,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     (style !== undefined && (style.display === 'none' || (style.visibility !== 'visible' && !(localOf(el) === 'option' && elClosest(el, 'select') !== null))));
 
   const altOf = (el: Element): string | null => {
-    const named = el instanceof HTMLImageElement || (el instanceof HTMLInputElement && el.type === 'image');
+    const named = el instanceof HTMLImageElement || el instanceof HTMLAreaElement || (el instanceof HTMLInputElement && el.type === 'image');
     const alt = named ? getAttr(el, 'alt') : null;
     return alt !== null && alt.trim() !== '' ? alt.trim() : null;
   };
