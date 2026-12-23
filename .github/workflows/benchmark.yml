@@ -171,7 +171,7 @@ jobs:
           GITHUB_TOKEN: ${{ inputs.agent-device-version == '' && github.token || '' }}
         # Replay without model credentials. Judgments and actions that need
         # a live model run in the next step.
-        run: pnpm --filter @e2e-dev/web-benchmark run test:agent --strict-cache --exclude-tag live
+        run: pnpm --filter @e2e-dev/web-benchmark run test:agent --strict-cache --exclude-tag live --workers 4 --fully-parallel
       # Also after a red strict pass, so one run shows both; not when the job never got that far.
       - name: Run the live tests
         if: ${{ !cancelled() && (steps.strict.outcome == 'success' || steps.strict.outcome == 'failure') }}
