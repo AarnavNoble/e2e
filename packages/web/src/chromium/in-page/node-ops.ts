@@ -3269,18 +3269,40 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       }
       return !elCheckVisible(el);
     };
+    const cssContentTextOf = (el: Element, style: CSSStyleDeclaration, pseudo: boolean): string | null => {
+      if (style.display === 'none' || style.visibility === 'hidden') return null;
+      const value = style.content;
+      if (value === '' || value === 'none' || value === 'normal') return null;
+      const tokens: string[] = [];
+      const token = /\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[-\w]+\((?:[^()"']|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*\)|\/|[-\w]+)/gy;
+      let match: RegExpExecArray | null;
+      let end = 0;
+      while ((match = token.exec(value)) !== null) {
+        tokens.push(match[1]!);
+        end = token.lastIndex;
+      }
+      if (value.slice(end).trim() !== '' || (!pseudo && !tokens.includes('/'))) return null;
+      let text = '';
+      for (const part of tokens.slice(tokens.lastIndexOf('/') + 1)) {
+        const attribute = /^attr\(\s*([-\w]+)\s*\)$/.exec(part);
+        if (attribute !== null) text += getAttr(el, attribute[1]!) ?? '';
+        else if (part.startsWith('"') || part.startsWith("'")) text += unquote(part, true);
+        else return null;
+      }
+      return text;
+    };
     const pseudoContentOf = (el: Element, pseudo: '::before' | '::after'): string => {
-      const raw = getComputedStyle(el, pseudo).content;
-      if (!raw || raw === 'none' || raw === 'normal') return '';
-      if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) return unquote(raw);
-      return '';
+      const style = getComputedStyle(el, pseudo);
+      const text = cssContentTextOf(el, style, true);
+      if (text === null) return '';
+      return style.display === 'inline' ? text : ` ${text} `;
     };
     const RANGE_ROLES = new Set(['progressbar', 'scrollbar', 'slider', 'spinbutton', 'meter']);
     const embeddedControlValueOf = (el: Element, visited: Set<Element>, inReference: boolean, hiddenAllowed: boolean): string | null => {
       const role = implicitRoleOf(el);
       if (role === null) return null;
+      if (el instanceof HTMLInputElement && el.type === 'password') return '';
       if (role === 'textbox' || role === 'searchbox') {
-        if (el instanceof HTMLInputElement && el.type === 'password') return '';
         return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (textContentOf(el) ?? '');
       }
       if (role === 'combobox' || role === 'listbox') {
@@ -3368,6 +3390,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       || style.display === 'none'
       || visibilityHidesFromName(element, style)
       || (style.display === 'contents' && !(element instanceof HTMLSlotElement) && shadowOf(element) === null && isAriaHidden(element));
+    const ownedHiddenFromName = (element: Element, style: CSSStyleDeclaration): boolean => hiddenFromName(element, style) || isAriaHidden(element);
     const rawAccTextOf = (el: Element, visited: Set<Element>, inReference = false, hiddenAllowed = false, embedded = false, fromContent = false, inDescription?: boolean): string => {
       if (skipForText(el) || visited.has(el)) return '';
       visited.add(el);
@@ -3404,12 +3427,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         const btnTitle = getAttr(el, 'title');
         return btnTitle === null ? '' : btnTitle.trim();
       }
-      const output = outputTextOf(el, presentational, visited);
-      if (output !== null) return output;
-      if (embedded) {
-        const native = nativeControlTextOf(el, visited);
-        if (native !== null) return native;
-      }
+      const controlText = controlTextOf(el, presentational, visited, embedded, inDescription === true);
+      if (controlText !== null) return controlText;
       const svgTitle = presentational ? null : svgTitleOf(el);
       if (svgTitle !== null) return svgTitle;
       if (el instanceof HTMLOptionElement || el instanceof HTMLOptGroupElement) {
@@ -3419,7 +3438,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       const parts: string[] = [];
       const before = pseudoContentOf(el, '::before');
       if (before !== '') parts.push(before);
+      const ownContent = cssContentTextOf(el, getComputedStyle(el), false);
+      if (ownContent !== null) parts.push(ownContent);
       const childNodesOf = (node: Element): ChildNode[] => {
+        if (ownContent !== null) return [];
         if (node instanceof HTMLSlotElement) {
           const assigned = node.assignedNodes();
           if (assigned.length > 0) return assigned as ChildNode[];
@@ -3518,14 +3540,14 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           appendDescendant(childEl, childStyle);
         }
       }
-      const owns = getAttr(el, 'aria-owns');
+      const owns = ownContent === null ? getAttr(el, 'aria-owns') : null;
       if (owns !== null && owns.trim() !== '') {
         const root = rootNodeOf(el) as Document | ShadowRoot;
         for (const id of owns.trim().split(/\s+/)) {
           const owned = 'getElementById' in root ? root.getElementById(id) : ownerDocOf(el).getElementById(id);
           if (owned === null || visited.has(owned)) continue;
           const ownedStyle = getComputedStyle(owned);
-          if (!hiddenAllowed && hiddenFromName(owned, ownedStyle)) continue;
+          if (!hiddenAllowed && ownedHiddenFromName(owned, ownedStyle)) continue;
           appendDescendant(owned, ownedStyle);
         }
       }
@@ -3580,6 +3602,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       const placeholderNamed = tagOf(el) === 'TEXTAREA' || (el instanceof HTMLInputElement && PLACEHOLDER_INPUT_TYPES.has(el.type));
       if (title !== '' || !placeholderNamed) return title;
       return (getAttr(el, 'placeholder') ?? '').trim();
+    };
+    const controlTextOf = (el: Element, presentational: boolean, visited: Set<Element>, embedded: boolean, inDescription: boolean): string | null => {
+      const native = embedded || (inDescription && labelledByTargetsOf(el).length === 0);
+      return outputTextOf(el, presentational, visited) ?? (native ? nativeControlTextOf(el, visited) : null);
     };
     const accTextOf = (el: Element, inReference = false, fromContent = false): string => normalizeText(rawAccTextOf(el, new Set(), inReference, includeHidden, false, fromContent));
     const nameOf = (el: Element, role: string): string => {
