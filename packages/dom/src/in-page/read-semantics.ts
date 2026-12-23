@@ -156,6 +156,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     emptyState: boolean;
     widgetValue: boolean;
     contentNames: boolean;
+    accnameInputs: boolean;
     hiddenNames: boolean;
     placeholderNames: boolean;
   } =
@@ -173,6 +174,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           emptyState: false,
           widgetValue: false,
           contentNames: true,
+          accnameInputs: false,
           hiddenNames: true,
           placeholderNames: true,
         }
@@ -189,6 +191,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           emptyState: true,
           widgetValue: true,
           contentNames: false,
+          accnameInputs: true,
           hiddenNames: false,
           placeholderNames: false,
         };
@@ -1543,12 +1546,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (referenced !== null) return referenced.join(' ');
     const ariaLabel = getAttr(el, 'aria-label');
     if (ariaLabel !== null && ariaLabel.trim() !== '') return ariaLabel.trim();
-    if (accnameOnly && isButtonInput(el)) {
+    const accnameInput = accnameOnly || projection.accnameInputs;
+    if (accnameInput && isButtonInput(el)) {
       if (valueOf(el).trim() !== '') return valueOf(el).trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
       const btnTitle = getAttr(el, 'title');
-      if (btnTitle !== null && btnTitle.trim() !== '') return btnTitle.trim();
+      return btnTitle !== null && btnTitle.trim() !== '' ? btnTitle.trim() : null;
     }
     const labels = associatedLabels(el);
     const accnameOf = (target: Element): string =>
@@ -1570,7 +1574,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         .trim();
       if (joined !== '') return joined;
     }
-    if (accnameOnly && el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
+    if (accnameInput && el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
     const alternative = altOf(el) ?? (isPresentational(el) ? null : svgTitleOf(el)) ?? optionLabelOf(el);
     if (alternative !== null) return alternative;
     const caption = localOf(el) === 'table' || labelledByTargetsOf(el) === null ? namingChildOf(el) : undefined;

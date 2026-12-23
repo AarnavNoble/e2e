@@ -530,6 +530,33 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(tree).toContain('"name":"Notes"');
   });
 
+  it('reads a located file input as "Choose File" and a labelled button input by its value or default, never its label, as Playwright does', async () => {
+    await setBoth(`
+      <input type="file" data-testid="file">
+      <input type="file" title="Upload essay" data-testid="essay">
+      <label for="start">Ready?</label> <input type="submit" id="start" value="Start quiz" data-testid="start">
+      <label for="go">Go now</label> <input type="button" id="go" data-testid="go">
+      <label for="send">Send it</label> <input type="submit" id="send" data-testid="send">
+      <label for="clear">Clear all</label> <input type="reset" id="clear" data-testid="clear">
+    `);
+    const nameOf = async (value: string) =>
+      (await handle.locate({ kind: 'query', query: { kind: 'testId', value: { kind: 'string', value, exact: true } } }, op)).map((node) => node.name ?? '');
+    expect(await pwPage.getByRole('button', { name: 'Choose File', exact: true }).count()).toBe(2);
+    expect(await pwPage.getByRole('button', { name: 'Start quiz', exact: true }).getAttribute('data-testid')).toBe('start');
+    expect(await nameOf('file')).toEqual(['Choose File']);
+    expect(await nameOf('essay')).toEqual(['Choose File']);
+    expect(await nameOf('start')).toEqual(['Start quiz']);
+    for (const label of ['Go now', 'Send it', 'Clear all']) {
+      expect(await pwPage.getByRole('button', { name: label, exact: true }).count()).toBe(0);
+      expect(await handle.locate(byRole('button', label), op)).toEqual([]);
+    }
+    expect(await pwPage.getByRole('button', { name: 'Submit', exact: true }).getAttribute('data-testid')).toBe('send');
+    expect(await pwPage.getByRole('button', { name: 'Reset', exact: true }).getAttribute('data-testid')).toBe('clear');
+    expect(await nameOf('go')).toEqual(['']);
+    expect(await nameOf('send')).toEqual(['Submit']);
+    expect(await nameOf('clear')).toEqual(['Reset']);
+  });
+
   it('leaves an aria-owns target inside a hidden container out of the owner name, as Playwright getByRole() does', async () => {
     await setBoth('<div role="tablist"><button role="tab" aria-owns="count" data-testid="tab">Events</button></div><div hidden><span id="count">10</span></div>');
     for (const [name, ids] of [['Events', ['tab']], ['Events10', []]] as const) {
