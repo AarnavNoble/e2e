@@ -39,6 +39,7 @@ const PAGE = `
   <p data-testid="pin">JR<svg width="16" height="16"><circle cx="8" cy="8" r="6"/><text visibility="hidden">Kyoto</text></svg>12 <shipping-cost></shipping-cost></p>
   <p data-testid="plain" style="text-transform: capitalize">ab<x-empty></x-empty>cd  ef<br>gh <svg><text>Label</text></svg></p>
   <p data-testid="chart"><svg><text style="text-transform: uppercase"><title>Seat</title><desc>Row</desc>Shown<tspan style="display: none">Hidden</tspan><tspan style="text-transform: lowercase"> Mon</tspan></text></svg> <shipping-cost></shipping-cost></p>
+  <p data-testid="map"><svg width="200" height="40"><switch><text y="30" systemLanguage="zz">Maisons</text><text y="30">Homes</text></switch></svg> <shipping-cost></shipping-cost></p>
   <script>
     const attach = (tag, html, mode = 'open') => document.querySelectorAll(tag).forEach((host) => { host.attachShadow({ mode }).innerHTML = html; });
     attach('cart-total', '<style>p { margin: 0 }</style><p>Total: <b>$5.00</b></p><p style="display:none">Hidden</p>');
@@ -127,6 +128,7 @@ describe('text an open shadow root renders', () => {
     expect(await texts(byTestId('replies'))).toEqual(['Replies: 3 *']);
     expect(await texts(byTestId('pin'))).toEqual(['JR12 $4.00']);
     expect(await texts(byTestId('chart'))).toEqual(['SHOWN mon $4.00']);
+    expect(await texts(byTestId('map'))).toEqual(['Homes $4.00']);
   });
 
   it('returns innerText unchanged when the open root under an element renders no text', async () => {
