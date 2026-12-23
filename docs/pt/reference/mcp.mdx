@@ -792,7 +792,7 @@ Uma sessão fecha:
 - depois de 30 minutos de inatividade,
 - depois de 4 horas,
 - quando o cliente se desconecta,
-- com SIGINT ou SIGTERM.
+- com SIGINT, SIGTERM ou SIGHUP.
 
 Os limites de inatividade e de duração valem para sessões que abrem a própria
 tentativa.
@@ -1016,7 +1016,7 @@ assim: cada um abre uma sessão e passa o id dela em todo `tools`, `call` e
 | `0` | O cliente se desconecta, com ou sem uma sessão aberta, ou um primeiro sinal encerra o servidor de forma limpa. |
 | `1` | Um erro não capturado encerra o servidor. |
 | `2` | A linha de comando é inválida. |
-| `130` | Um segundo `SIGINT` ou `SIGTERM` interrompe o encerramento depois de matar os grupos de processos dos servidores gerenciados. |
+| `130` | Depois de um `SIGINT`, `SIGTERM` ou `SIGHUP` anterior, um `SIGINT` ou `SIGTERM` mata os grupos de processos dos servidores gerenciados e interrompe o encerramento. |
 | O [código de categoria](/reference/cli#exit-codes) do erro | Uma falha na inicialização. |
 
 Falhas de configuração e de engine voltam como erros de ferramenta com os

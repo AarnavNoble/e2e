@@ -344,6 +344,7 @@ Para marcar todos os testes de um grupo, use [`describe.fail`](#describe-fail).
 | --- | --- |
 | `INVALID_ARGUMENT` | Uma condição que é uma Promise ou uma função dentro de um teste em execução, dos hooks dele ou das fixtures dele. |
 | `INVALID_ARGUMENT` | Uma condição truthy em um teste de preparação, em um membro de grupo serial, em um hook `afterEach` ou na desmontagem de uma fixture. |
+| `INVALID_ARGUMENT` | Uma chamada feita por código que um teste deixou rodando depois de terminar. |
 | `COLLECTION_ERROR` | A forma condicional, fora do corpo de um teste, ou a opção `fail` dentro de um grupo serial. |
 
 #### `test.setTimeout`

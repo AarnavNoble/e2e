@@ -77,7 +77,7 @@ const { summary, cache } = await agent.act('Sign in', {
 | `mode` | `self-finalized`: o trace inteiro foi reproduzido e o passo passou com zero chamadas ao modelo. `agent-concluded`: um prefixo reproduzido passou o passo para o executor. `missed`: o executor rodou o passo desde o início, ou, sob [`cache.strict`](/reference/config#strict), o passo falhou sem chegar ao executor. |
 | `reason` | O motivo do miss ou da passagem para o executor, ausente em `self-finalized`. Cada um é explicado em [Por que um passo não foi reproduzido](/cache#why-a-step-was-not-replayed). |
 | `derived` | Presente em uma lacuna (`gap`) em um valor digitado, ou em uma [ferramenta do projeto](/tools#cached-runs) somente leitura cuja entrada veio da tela, de uma captura de tela ou da data atual. Nomeia a regra (`pixels`, `whole-node`, `minted-token` ou `date`) que marcou o valor como específico desta execução. |
-| `notRecorded` | Por que um passo que passou rodando ao vivo não foi gravado. `param-collision`: um valor de `unique()` é igual ao valor de outro param, aparece escrito dentro dele ou é a forma codificada dele. |
+| `notRecorded` | `param-collision` quando um valor de entrada novo se sobrepõe a outro param ou quando o e2e não consegue associar com segurança um preenchimento, ou a confirmação dele, a esse valor. |
 | `replayedActions` | Quantas ações gravadas o replay rodou antes de concluir ou de passar o passo adiante. |
 | `totalActions` | Quantas ações gravadas a entrada consultada do cache contém. |
 | `entry` | A chave de cache do passo, que nomeia o arquivo da entrada (`<cache.dir>/<entry>.json` no armazenamento em arquivos). |
@@ -184,6 +184,7 @@ As interrupções do próprio runner e as verificações da própria chamada:
 | `MODEL_REFUSED` | O modelo recusou a requisição. |
 | `MODEL_PROVIDER_FAILED` | O transporte do provedor falhou depois das suas novas tentativas. |
 | `MODEL_OUTPUT_INVALID` | Um veredito fora da gramática. |
+| `INVALID_CONFIG` | O executor recusou as próprias configurações, como um `model` ou `effort` que o agente de código não oferece. |
 | `REPLAY_STALE` | No modo de cache estrito, a gravação do passo não pode mais ser reproduzida. |
 | `REPLAY_MISSING` | No modo de cache estrito, o passo não tem nenhuma gravação que seja reproduzida por inteiro. |
 | `INVALID_ARGUMENT` | Uma instrução malformada, `params` grandes demais, uma opção desconhecida, um `onAction` ou `onBeforeAction` que não é uma função, uma entrada de `tools` que não vem de `defineTool` ou que usa um nome reservado, ou um orçamento acima do limite configurado. Um nome de `agent` desconhecido falha antes de o passo ser aberto. |
@@ -408,6 +409,7 @@ com Shift estende uma seleção.
 | `right_click({ target, modifiers? })` | `secondaryTap` | Clica com o botão direito em um nó para abrir o menu de contexto do nó. |
 | `hover({ target })` | `hover` | Move o ponteiro sobre um nó sem pressionar: menus que abrem com hover, flyouts, tooltips, controles que aparecem ao passar o mouse. |
 | `type({ target?, value, replace? })` | `fill`; sem `target`, `keyboard` | Substitui o valor do nó; sem um alvo, digita no que estiver em foco. |
+| `type_param({ target, param })` | `fill` | Preenche o nó com um valor de entrada novo e público, indicado pelo JSON Pointer exato dele, como `/owners/0/email`. |
 | `type_secret({ target, name })` | `fill` | Preenche um segredo declarado nos parâmetros do passo. Em um passo que não declara nenhum, não preenche nada. |
 | `press({ target?, key, times? })` | `press`; sem `target`, `keyboard` | Envia uma tecla a um nó ou ao controle em foco, até 20 vezes em uma chamada. Cada pressionamento é uma ação; com um alvo, o primeiro pressionamento vai para o nó e os demais vão para o que estiver em foco, então um `Tab` repetido continua avançando. |
 | `select({ target, value })` | `selectOption` | Escolhe uma opção pelo rótulo visível. |
@@ -566,17 +568,35 @@ rejeitada, o passo falha com `MODEL_OUTPUT_INVALID`, e a `explanation` do passo
 
 ## unique
 
-Marca um parâmetro de `act` cujo valor muda a cada execução. O
-[cache de replay](/cache) grava um slot no lugar do valor e, no replay, usa o
-valor desta execução. Marque os valores que o fluxo digita ou procura, não as
-escolhas que o direcionam: duas execuções cujos valores de `unique()` diferem
-reproduzem a mesma gravação.
+Marca uma string que muda entre execuções. O agente vê o valor, e a gravação
+armazena uma referência ao parâmetro para o campo que ele preenche. No replay, o
+e2e preenche esse campo com o valor atual.
+
+Use parâmetros comuns para alvos e decisões, como qual registro excluir ou
+quanto gastar. Mudar um parâmetro comum muda a chave de cache. Uma gravação não
+permite saber de que forma um valor de entrada diferente afetaria cada decisão.
 
 ```ts
-await agent.act('create a company named {name}', {
+await agent.act('Enter {name} and tap Create company', {
   params: { name: unique(`Acme ${Date.now()}`) },
 });
 ```
+
+O [cache de replay](/cache) dá suporte a formulários simples em que o agente
+preenche cada valor de entrada novo por referência. Os outros valores digitados
+precisam vir de parâmetros comuns. Cite o formulário ou diálogo, as opções fixas
+e o botão final na instrução ou em parâmetros comuns. O replay verifica alertas
+e mensagens de status em relação ao valor de entrada atual. Se uma confirmação
+repete um valor novo que também apareceu na instrução ou na tela em que o passo
+começou, o e2e pula a gravação. Por exemplo, se `Daily` é ao mesmo tempo o nome
+do lembrete e uma frequência fixa, `Saved Daily` poderia se referir a qualquer
+um dos dois.
+
+Grave de novo os passos antigos que usavam `unique()`. Passos que copiam
+entradas, usam o fallback para o teclado, pressionam Enter, navegam, fazem
+upload, marcam um checkbox, tocam mais de uma vez ou chamam ferramentas do
+projeto rodam ao vivo. Esses passos e os alvos ambíguos falham com
+`--strict-cache` mesmo depois de uma nova gravação.
 
 ```ts
 import { unique } from 'e2e';

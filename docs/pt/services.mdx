@@ -322,6 +322,9 @@ falha:
 - `SERVICE_STOP_FAILED`: a execução falha com um erro de limpeza. No
   `e2e mcp`, o resumo de fechamento da última sessão inclui esse erro como
   uma linha de limpeza.
+- `UNCAUGHT_ERROR`: um serviço deixou uma exceção não capturada ou uma rejeição
+  não tratada. O `e2e run` interrompe os testes e todos os serviços e depois sai
+  com código 3.
 - Crash em tempo de execução via `fail(cause)`: depois do `yield`, chamar
   `fail(cause)` interrompe os alvos dependentes que ainda não terminaram no
   `e2e run` (com `APP_UNREACHABLE` como padrão para erros que não são do e2e)

@@ -197,10 +197,10 @@ ProseMirror, Lexical ou Slate é renderizado, é um `textbox`.
   vazia. Esse padding nunca faz parte de um valor.
 - Nas observações, o host é nomeado pelo `aria-label`, pelo `placeholder`,
   pelo `aria-placeholder` ou pelo `data-placeholder` que o editor pinta.
-  Consultas `getByRole()` estritas ignoram `placeholder`, `aria-placeholder` e
-  `data-placeholder` (como o Playwright), então leem só `aria-label`,
-  `aria-labelledby` ou `title`. Os blocos dentro do host são conteúdo, não
-  textboxes.
+  Consultas `getByRole()` estritas e `toHaveAccessibleName()` ignoram
+  `placeholder`, `aria-placeholder` e `data-placeholder` (como o Playwright),
+  então leem só `aria-label`, `aria-labelledby` ou `title`. Os blocos dentro do
+  host são conteúdo, não textboxes.
 - A tag não importa: um `<article contenteditable>` é o editor, não um
   artigo. Um controle nativo ou uma superfície desenhada que se torna editável
   mantém o próprio papel.

@@ -58,10 +58,10 @@ renderize.
 <Note>
 Evite dar a uma ferramenta personalizada o nome de uma ação embutida (`tap`,
 `screenshot`, `complete_step`, `locate`, `run_code`, `test_lines`,
-`start_recording`, `stop_recording` ou `report_finding`), porque nomes
-reservados falham na validação da configuração. Sempre envolva as ferramentas
-com `defineTool` e não combine as `tools` de um agente com um `executor`
-personalizado.
+`start_recording`, `stop_recording`, `report_finding` ou `read_app_log`), porque
+nomes reservados falham na validação da configuração. Sempre envolva as
+ferramentas com `defineTool` e não combine as `tools` de um agente com um
+`executor` personalizado.
 </Note>
 
 Mantenha valores de segredos fora da definição de uma ferramenta. O agente lê
@@ -166,21 +166,17 @@ e-mail da execução anterior.
 Para manter uma ferramenta somente leitura reproduzível:
 
 - **Use entradas estáveis em JSON simples.** Passe valores que se mantêm iguais
-  entre as execuções, como o texto da instrução ou um parâmetro
-  [`unique()`](/reference/agent#unique). Um valor `unique()` passado como
-  número torna a chamada uma lacuna, então passe-o como texto para o passo
-  continuar sendo reproduzido. A entrada precisa ser JSON simples de no máximo
-  16 KB, com cada string de no máximo 4.096 caracteres, sem instâncias de
-  classe (como um `Date`) e sem valores lidos da tela, de uma captura de tela
-  ou da data atual. Caso contrário, o e2e grava a chamada como uma lacuna e
-  encerra a gravação ali.
-- **Retorne saídas estáveis em JSON simples.** Deixe de fora campos que mudam
-  em toda execução e não importam para o passo, como timestamps ou ids
-  gerados. Um valor [`unique()`](/reference/agent#unique) na saída de uma
-  ferramenta só corresponde entre execuções quando é a string inteira, não
-  parte de uma string maior como `order-<id>`. Uma saída que contém um segredo
-  configurado, ou valores que o JSON não comporta (como um ciclo ou um
-  `bigint`), torna a chamada uma lacuna.
+  entre as execuções, como o texto da instrução ou um parâmetro comum. Passos
+  que misturam [valores de entrada novos](/reference/agent#unique) com
+  ferramentas do projeto rodam ao vivo. A entrada precisa ser JSON simples de no
+  máximo 16 KB, com cada string de no máximo 4.096 caracteres, sem instâncias de
+  classe (como um `Date`) e sem valores lidos da tela, de uma captura de tela ou
+  da data atual. Caso contrário, o e2e grava a chamada como uma lacuna e encerra
+  a gravação ali.
+- **Retorne saídas estáveis em JSON simples.** Deixe de fora campos que mudam em
+  toda execução e não importam para o passo, como timestamps ou ids gerados. Uma
+  saída que contém um segredo configurado, ou valores que o JSON não comporta
+  (como um ciclo ou um `bigint`), torna a chamada uma lacuna.
 - **Evite opções e padrões que forçam uma lacuna.** O e2e grava a chamada como
   uma lacuna e encerra a gravação ali para uma ferramenta com `needsApproval`
   ou `toModelOutput`, sem `inputSchema`, com um schema `jsonSchema()` sem

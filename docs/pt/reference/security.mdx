@@ -365,17 +365,19 @@ A ocultação compara strings. Passam sem ocultação:
 - a saída de console de testes que rodam no próprio processo do runner,
   quando um host que incorpora o runner passa a configuração ou os testes em
   memória,
-- nas engines web e Electron, um campo de senha que um script da página
-  esconde do e2e,
-  por exemplo substituindo `Element.prototype.matches`. O e2e lê esse campo
-  como um campo comum: a tela observada e `inputValue` mostram o valor dele, e
-  um `toHaveValue` que falha imprime esse valor. `getAttribute` e
-  `toHaveAttribute` fazem o mesmo quando o atributo HTML `value` contém o
-  valor. O valor de um segredo configurado continua sendo `<secret:name>`. As
-  capturas de tela continuam mascarando o campo. Na engine web, elas deixam
-  de mascarar um campo em uma shadow root fechada quando a página também
-  substitui `querySelectorAll`; no Electron, um campo em uma shadow root
-  fechada retém a captura de tela,
+- no Firefox, no WebKit, no [Moli](/integrations/moli) e no Electron, um campo
+  de senha que um script da página esconde do e2e, por exemplo substituindo
+  `Element.prototype.matches`. Ali, o e2e lê a página no mesmo mundo JavaScript
+  dos scripts da própria página, então lê esse campo como um campo comum: a tela
+  observada e `inputValue` mostram o valor dele, e um `toHaveValue` que falha
+  imprime esse valor. `getAttribute` e `toHaveAttribute` fazem o mesmo quando o
+  atributo HTML `value` contém o valor. O valor de um segredo configurado
+  continua sendo `<secret:name>`. As capturas de tela continuam mascarando o
+  campo. No Firefox, no WebKit e no Moli, elas deixam de mascarar um campo em
+  uma shadow root fechada quando a página também substitui `querySelectorAll`;
+  no Electron, um campo em uma shadow root fechada retém a captura de tela. O
+  Chromium e o [Lightpanda](/integrations/lightpanda) leem e mascaram a partir
+  de um mundo isolado, que essas substituições não alcançam,
 - uma captura de tela, inclusive uma enviada ao modelo: ela mascara apenas
   campos seguros, então um valor que o app mostra em outro lugar aparece na
   imagem,
@@ -558,7 +560,7 @@ testes, os plugins e o app podem fazer outras conexões.
 | Comando | Regra |
 | --- | --- |
 | `e2e mcp` | Usa stdio e a mesma autorização de ações de uma execução de teste. Quatro sessões abertas por padrão ([`--max-sessions`](/reference/mcp), de 1 a 16). Fecha sessões inativas. `open_session {engine}` carrega os pacotes instalados que o agente indica e chama as exportações que ele indica. Esse código roda com a autoridade total do servidor, como os imports de uma configuração. `engine` indica apenas pacotes, nunca um caminho ou uma URL, e o servidor não instala nada. |
-| `e2e explore` | Oferece toda credencial configurada a todo passo. O explorador vê nomes de contas e nomes de usuário. As senhas continuam sendo referências e precisam de uma engine que dê suporte a preenchimentos sensíveis; sem uma engine assim, o explorador as pula. Sem credenciais, ele pode fazer login com credenciais de teste inventadas, digitadas como texto simples. |
+| `e2e explore` | Oferece toda credencial configurada a todo passo. O explorador vê nomes de contas e nomes de usuário. As senhas continuam sendo referências e precisam de uma engine que dê suporte a preenchimentos sensíveis; sem uma engine assim, o explorador as pula. Sem credenciais, ele pode fazer login com credenciais de teste inventadas, digitadas como texto simples. A ferramenta `read_app_log` dele envia ao modelo os erros e avisos do console da tentativa que não são `traceOnly`, as exceções não capturadas e as linhas de status de rede com falha ou 4xx/5xx (URLs sem userinfo, query strings e fragmentos; sem corpos de resposta; depois de uma ocultação de segredos que reconhece fragmentos e cortes). Mesmo assim, tokens não registrados ou PII em textos do console ou de erros podem chegar ao provedor do modelo. `read_app_log` é recusada para apps `file:`. |
 | `e2e explore --changed-since` | Envia ao modelo as mensagens de commit, os nomes dos arquivos alterados e os patches commitados desde a base, cortados para caber no contexto do modelo. Em um job `pull_request` ou `pull_request_target` do GitHub Actions, ou em um pipeline de merge request do GitLab, ele também envia o título e a descrição do pull request. Um arquivo que nenhum commit alterou, como um que a CI escreveu, e as edições locais posteriores de um arquivo commitado vão só pelo nome e nunca são lidos. Os valores de segredo que a configuração fornece como strings, e as sequências de 8 ou mais caracteres desses valores, são ocultados de tudo isso. O valor de um provedor de segredo, e um segredo commitado no repositório que a configuração não declara, chegam ao modelo. |
 
 ### Apps de desktop conectados

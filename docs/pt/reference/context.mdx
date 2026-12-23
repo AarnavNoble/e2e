@@ -63,7 +63,7 @@ await context.storage.clear();
 | --- | --- |
 | `get()` | Lê o armazenamento. |
 | `set(storage)` | Substitui o armazenamento inteiro pelo que `get()` retornou e deixa o app fechado. Uma restauração que falha na web mantém as abas abertas. |
-| `clear()` | Limpa o armazenamento e deixa o app fechado. No iOS, os itens do keychain permanecem. Se a engine não suporta o reset, o app continua aberto. |
+| `clear()` | Limpa o armazenamento e deixa o app fechado. No iOS, os itens do keychain e [algumas permissões](/reference/mobile#launch-arguments-and-permissions) permanecem. Se a engine não suporta o reset, o app continua aberto. |
 
 O app fica fechado depois de `set` e `clear`: chame
 [`app.open()`](/reference/app#open) em seguida.

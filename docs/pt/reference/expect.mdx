@@ -610,7 +610,8 @@ expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 - Primitivos são comparados com `Object.is`, então `NaN` é igual a `NaN` e `0`
   não é igual a `-0`.
 - Arrays e objetos simples são comparados pelo conteúdo, `Date` pelo instante,
-  `RegExp` pelo padrão e pelas flags, `Map` e `Set` pelas entradas. Cada
+  `RegExp` pelo padrão e pelas flags, `ArrayBuffer` pelos bytes, `DataView`
+  pelos bytes que a view dele abrange, `Map` e `Set` pelas entradas. Cada
   entrada precisa corresponder a uma entrada distinta da outra coleção, em
   qualquer ordem. Uma subclasse de `Map` ou `Set` pode ser igual ao tipo base
   dela quando as entradas correspondem.
@@ -654,6 +655,8 @@ expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, {
   elemento, cada elemento de novo como subconjunto.
 - Uma `RegExp` em `expected` corresponde a outra `RegExp` com o mesmo source
   e as mesmas flags. Para testar uma string, use `expect.stringMatching(/^paid$/)`.
+- Um `ArrayBuffer` ou `DataView` em `expected` corresponde ao mesmo tipo com os
+  mesmos bytes, não a `null` nem a outro objeto.
 - Os dois lados precisam ser objetos; um primitivo em qualquer lado é recusado.
 
 #### `toBeTruthy` e `toBeFalsy`
@@ -1019,8 +1022,11 @@ ASSERTION_FAILED: 2 soft assertions failed
 <Note>
 Fora do corpo de um teste não há onde guardar uma falha, então `expect.soft`
 lança o erro na hora, como `expect`: em um script independente e em um hook
-`afterEach`, que roda depois que as falhas suaves já foram consolidadas. Não
-existe `expect.soft.poll`; `expect.poll` tem o próprio tempo limite para falhar.
+`afterEach`, que roda depois que as falhas suaves já foram consolidadas. Uma
+falha suave vinda de código que o corpo de um teste deixou rodando depois de
+exceder o tempo limite é descartada: esse teste já tem o veredito dele, e a
+falha não é atribuída ao teste que está rodando naquele momento. Não existe
+`expect.soft.poll`; `expect.poll` tem o próprio tempo limite para falhar.
 </Note>
 
 ### Fazer polling de um valor

@@ -466,7 +466,7 @@ passo, e `--trace=on` para manter o trace.
 | --- | --- |
 | O e2e não consegue iniciar o agente | Instale a CLI ou o adaptador do seu preset. Para `acp()`, confira `command` e `args` com as instruções de inicialização ACP do agente. Tente um caminho absoluto para o executável se o runner usar um `PATH` diferente. |
 | O agente está sem login | Faça login com a CLI do agente usando o mesmo usuário do sistema que roda o e2e ou defina a variável da chave de API do agente no ambiente do runner. |
-| O agente não oferece o modelo | Use um ID listado no erro, ou omita `model` e escolha o modelo com as opções da própria CLI do agente. |
+| `INVALID_CONFIG`: o agente não oferece o modelo ou o esforço de raciocínio | Use um valor listado no erro, ou omita `model` ou `effort` e faça a escolha com as opções da própria CLI do agente. |
 | O agente não encontra as ferramentas de passo | Confira se a versão da CLI aceita servidores MCP fornecidos por um cliente ACP. |
 | `POLICY_DENIED` | Confira a ferramenta informada. Se ela for do agente, desative-a nas configurações do agente. Se for do e2e, o agente pode estar informando a identidade dela em um formato que esta versão do e2e não reconhece. |
 </Accordion>
@@ -499,6 +499,11 @@ sem pedir, o e2e faz o passo falhar e fecha a sessão.
 </Accordion>
 
 ### Segredos
+
+Cada passo lista os próprios [valores de entrada
+novos](/reference/agent#unique). Quando o agente preenche um campo por
+referência, o replay usa o valor da execução em andamento, mesmo que o primeiro
+passo da sessão não tenha tido nenhum valor de entrada novo.
 
 Um parâmetro secreto chega ao agente só pelo nome. Quando a engine do alvo
 consegue preencher segredos, o agente chama `type_secret` e o runner digita o

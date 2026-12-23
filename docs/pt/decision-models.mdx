@@ -127,13 +127,16 @@ adequado responde `none` em vez de recusar. `none` bloqueia o passo.
 
 ## Como o texto é digitado
 
-Quando o modelo de decisão escolhe `type`, o modelo de texto escreve o valor a
-partir do objetivo, dos parâmetros, do rótulo do campo e do texto da página. O
-executor digita exatamente essa string. Sem um valor no objetivo, ele não
-digita nada, e o modelo de decisão escolhe de novo. Para `upload`, o modelo de
-texto lista os caminhos relativos ao projeto que o objetivo ou os parâmetros
-citam, e o runner autoriza cada um. A saída do modelo nunca vira um seletor,
-uma URL ou uma tecla.
+Quando o modelo de decisão escolhe `type`, o modelo de texto usa o objetivo, os
+parâmetros, o rótulo do campo e o texto da página para escolher o que digitar.
+Ele pode retornar uma string literal ou apontar para um [valor de entrada
+novo](/reference/agent#unique), para que o replay preencha o campo com o valor
+atual. Se o objetivo não fornecer nenhum valor, o modelo de decisão escolhe de
+novo.
+
+Para `upload`, o modelo de texto lista os caminhos relativos ao projeto que o
+objetivo ou os parâmetros citam, e o runner autoriza cada um. A saída do modelo
+nunca vira um seletor, uma URL ou uma tecla.
 
 Campos de senha nunca chegam ao modelo de texto, a menos que um script da
 página esconda um deles do e2e. Nesse caso, o modelo de texto vê o valor do

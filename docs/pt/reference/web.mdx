@@ -824,7 +824,7 @@ Os erros são os mesmos na página e dentro de um frame:
 | --- | --- |
 | `INVALID_LOCATOR` | Um seletor vazio, aqui ou no `locator` do frame. |
 | `INVALID_LOCATOR` | O `locator` do frame recebe um segundo argumento. |
-| `INVALID_LOCATOR` | No Chromium, o seletor corresponde a um elemento e ele não é um iframe, como um `<div>` de placeholder que ficou com o id do iframe. Falha de imediato, até para `toHaveCount(0)`. |
+| `INVALID_LOCATOR` | No Chromium, o seletor corresponde a um elemento e ele não é um `<iframe>` nem um `<frame>` de um frameset, como um `<div>` de placeholder que ficou com o id do iframe. Falha de imediato, até para `toHaveCount(0)`. |
 | `LOCATOR_NOT_FOUND` | Nenhum frame corresponde. |
 | `LOCATOR_AMBIGUOUS` | Vários elementos correspondem, mesmo que só um seja um iframe. |
 
@@ -843,7 +843,7 @@ Passe `waitUntil` para escolher o evento que conclui a navegação.
 | --- | --- |
 | `'domcontentloaded'` (padrão) | O documento dispara `DOMContentLoaded`. |
 | `'load'` | A página dispara `load`. Use este valor para manter a espera padrão do `browser.goto()`, que foi removido. |
-| `'networkidle'` | A página fica sem conexões de rede por pelo menos 500 ms. Requisições em segundo plano podem manter essa espera aberta até o tempo limite. |
+| `'networkidle'` | A página fica sem conexões de rede por pelo menos 500 ms. Requisições em segundo plano podem manter essa espera aberta até o tempo limite, exceto quando só o hash da URL muda em uma página cuja rede já tinha ficado ociosa. |
 
 ```ts
 await screen.navigate('/dashboard', { waitUntil: 'load', timeout: 10_000 });
@@ -1506,6 +1506,11 @@ expect(analytics.count).toBe(0);
   para registrar toda requisição da página. Um predicado aqui precisa ser
   síncrono; use um predicado assíncrono em `tracker.waitFor()` para ler um
   corpo enquanto verifica a correspondência.
+- Uma requisição registrada tem os mesmos cabeçalhos e o mesmo corpo do
+  resultado de [`waitForRequest`](#waitforrequest): os cabeçalhos de cookie do
+  navegador quando uma rota registrada com [`route`](#route) a intercepta e,
+  depois que ela termina, as substituições de `route.continue` que foram
+  enviadas.
 - Registra requisições de página, frame e worker, requisições canceladas e
   recursos estáticos, mas não os fetches do próprio service worker. Uma
   requisição cuja aba fecha antes de a resposta chegar é registrada como falha.

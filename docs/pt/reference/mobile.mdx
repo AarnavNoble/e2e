@@ -339,15 +339,46 @@ readonly transition?: number | undefined;
 mobile({ platform: 'ios', transition: 800 }); // default: 500
 ```
 
-A espera, em milissegundos, antes de agir sobre um controle que acabou de
-aparecer ou de se mover. Aumente o valor para transições mais lentas.
+Por quanto tempo, em milissegundos, um passo de teste pode esperar depois da
+última ação até a tela terminar de mudar, antes de agir sobre um controle.
+Aumente o valor para transições mais lentas ou defina `0` para desligar as
+esperas de transição. Definir `0` não desliga as verificações de 2 segundos
+depois da inicialização no Android ou de gestos, descritas abaixo.
 
-- Um controle que não se moveu recebe a ação na hora só quando a visibilidade
-  do teclado não mudou. Abrir ou fechar o teclado também consome o orçamento
-  restante.
-- No iOS, `focus()` e `pressSequentially()` podem aguardar o tempo de
-  transição restante enquanto o foco se estabiliza, inclusive no mesmo campo
-  de texto quando ele não se moveu.
+- Depois que `transition` milissegundos se passam desde a última ação, um teste
+  age sobre um controle na hora, a menos que uma das verificações de 2 segundos
+  abaixo se aplique.
+- Dentro de `transition`, um teste age na hora só quando a tela e o controle
+  continuam no mesmo lugar e a visibilidade do teclado não muda. Mudanças de
+  texto no próprio lugar, como as de um contador ou rótulo de status, e mudanças
+  dentro do teclado não contam como mudança de tela. Como uma transição pode
+  começar logo depois de um toque, ações consecutivas esperam cerca de 100 ms
+  depois da ação anterior e verificam a tela de novo antes de agir.
+- Quando a tela muda, como ao abrir uma nova tela na pilha de navegação ou uma
+  sheet, ao dispensar um alerta ou quando o teclado abre ou fecha, a ação
+  aguarda o resto de `transition` e verifica a tela de novo antes de agir. Isso
+  vale até para um controle que ficou no mesmo lugar, como um botão da barra de
+  abas.
+- `fill`, `clear` e gestos de deslizar em um controle sempre fazem uma nova
+  verificação da tela antes de agir.
+- No iOS, `focus()` e `pressSequentially()` podem aguardar o tempo de transição
+  restante enquanto o foco se estabiliza, inclusive no mesmo campo de texto
+  quando ele não se moveu.
+- No Android, a primeira ação sobre um controle depois de `app.open()` ou
+  `screen.navigate()` espera até cerca de 2 segundos para que a tela fique
+  parada e, se ela ainda estiver se movendo, segue com o estado mais recente da
+  tela. Se qualquer outra ação vier primeiro, inclusive `fill`, `clear`, um
+  gesto de deslizar na tela ou um toque em um ponto, essa verificação é pulada.
+- Depois de um gesto que pode deixar a tela rolando, a próxima ação sobre um
+  controle faz a mesma verificação por até cerca de 2 segundos. Isso se aplica
+  depois de `screen.swipe({ direction })`, `screen.swipe({ from, to })`,
+  `locator.swipe({ direction })`, `screen.scrollUntilVisible()`,
+  `locator.scrollIntoView()` quando rolou a tela, e `tap({ position })`,
+  `click({ position })` ou capturas de tela de localizador quando rolaram a tela
+  para deixar o alvo visível. `screen.scrollTo()` e `locator.scrollTo()` não
+  acionam essa verificação.
+- Passos do agente, como `agent.act()`, pulam as esperas de `transition` e usam
+  [`settle`](#settle) no lugar delas.
 - Um gesto de deslizar na tela em um teste aguarda o fim do orçamento
   restante. Dentro de `screen.scrollUntilVisible()`, os gestos seguintes
   limitam essa espera a 500 ms. Os toques seguintes continuam usando
@@ -360,7 +391,10 @@ aparecer ou de se mover. Aumente o valor para transições mais lentas.
   parada.
 - Um ponto definido a partir de uma leitura feita depois da última ação sai na
   hora: uma porcentagem (ela lê o viewport), `tap({ position })`,
-  `click({ position })`, e um `tap_at` ou `swipe_at` reproduzido.
+  `click({ position })`, e um `tap_at` ou `swipe_at` reproduzido. As ações em
+  pontos aguardam o fim de `transition`, a menos que uma leitura da tela tenha
+  começado depois da última ação. `screen.keyboard.isShown()` não conta como
+  leitura, e as ações em pontos não comparam layouts.
 - A espera conta para o tempo limite da ação. Um tempo limite curto demais
   para o resto do orçamento, ou para o `duration` de um gesto de deslizar
   depois dele, falha com `ACTION_FAILED` e não envia nada.
@@ -440,9 +474,14 @@ export default {
 
 #### Argumentos de inicialização e permissões
 
-`app.launchArguments` e `app.permissions` acompanham toda nova inicialização
-do app fixado: `app.open()` e a inicialização que `screen.navigate()` faz.
-`context.storage.clear()` redefine as permissões junto com os dados.
+`app.launchArguments` e `app.permissions` acompanham toda nova inicialização do
+app fixado: `app.open()` e a inicialização que `screen.navigate()` faz.
+`context.storage.clear()` redefine as permissões junto com os dados. A próxima
+nova inicialização aplica `app.permissions` de novo, e o sistema operacional
+pede as outras. Um simulador iOS local ou do Limrun mantém a permissão de
+notificações, que o `simctl` não consegue redefinir. Se o runtime do simulador
+não consegue redefinir as permissões, ou se o Revyl recusa a redefinição, o
+simulador mantém todas elas, e a limpeza termina com sucesso mesmo assim.
 
 ```ts title="e2e.config.ts"
 export default {

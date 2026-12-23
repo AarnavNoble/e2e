@@ -276,7 +276,7 @@ export default {
 | --- | --- |
 | `INVALID_CONFIG` | Ao carregar a configuração: um `app.url`, um `app.bundleId` ou `app.permissions`; nem `app.appPath` nem `executablePath`; ou uma entrada de `app.launchArguments` que pertence à engine (veja [Argumentos de inicialização](#launch-arguments)). |
 | `INVALID_CONFIG` | Quando o worker inicia: `app.appPath` não indica um app que o binário consiga rodar. A mensagem diz o que está errado com o caminho. |
-| `APP_NOT_OPEN` | O app se encerrou antes de abrir uma janela, ou logo depois de abrir a primeira. A mensagem cita as últimas linhas que o app escreveu no stderr; uma linha com mais de 500 caracteres mostra só o tamanho dela. |
+| `APP_NOT_OPEN` | O app se encerrou antes de abrir uma janela, ou logo depois de abrir a primeira. A mensagem cita as últimas linhas que o app escreveu no stderr; uma linha com mais de 500 caracteres mostra só o tamanho dela, e o mesmo vale para uma última linha sem quebra de linha no fim enquanto outro processo ainda mantém o stderr aberto. |
 | `APP_NOT_OPEN` | Nenhuma janela carregou uma página dentro do tempo da inicialização: o app não abriu nenhuma, as janelas dele não carregaram nada, ou o Electron nunca ficou pronto. A mensagem diz qual foi o caso e, no macOS, sugere `--use-mock-keychain` para um app que espera um prompt do keychain. |
 | `ENGINE_FAILURE` | O sistema operacional se recusou a iniciar o binário. |
 
@@ -997,6 +997,10 @@ e `screen.errors`](/reference/context#screen-logs-and-screen-errors).
 - Quando o renderer de uma janela cai, `app.errors` e o `screen.errors` dessa
   janela ganham uma entrada com `name` igual a `Crash`, `message` igual a
   `a window's renderer crashed` e um `stack` vazio.
+- Janelas que mostram uma página `file:` local fora do diretório do seu app não
+  informam os eventos de console ou de erro não capturado gerados pela página em
+  `app.logs`, `screen.logs` nem `app.errors`; as quedas de renderer continuam
+  sendo informadas.
 - As mensagens do próprio Chromium, como carregamentos que falharam, e os
   diálogos do app aparecem só no trace do teste.
 - Uma string com mais de 100 caracteres dentro de um objeto ou array registrado
@@ -1022,11 +1026,13 @@ e `screen.errors`](/reference/context#screen-logs-and-screen-errors).
   `Element.prototype.matches`, pode esconder um campo de senha do e2e, que
   então lê o valor dele como o de um campo comum. Veja
   [onde a ocultação termina](/reference/security#where-redaction-stops).
-- **Fronteira de arquivos locais:** se uma janela navega para um caminho
-  `file:` fora do diretório do seu app, o agente não recebe nenhuma
-  observação, as capturas de tela e os quadros de vídeo dessa janela são
-  recusados, e `context.screens()` lista essa janela com um título vazio. O
-  diretório do app é o que o processo principal informa; senão,
+- **Fronteira de arquivos locais:** se uma janela navega para um caminho `file:`
+  fora do diretório do seu app, o agente não recebe nenhuma observação, as
+  capturas de tela e os quadros de vídeo dessa janela são recusados,
+  `context.screens()` lista essa janela com um título vazio, e `app.logs`,
+  `screen.logs` e `app.errors` ignoram os eventos de console e de erro não
+  capturado gerados pela página dela (as quedas de renderer continuam sendo
+  informadas). O diretório do app é o que o processo principal informa; senão,
   `app.appPath`; senão, o diretório ou o arquivo `.asar` da primeira página
   local que o app mostrou. Quando `app.appPath` indica um script principal, o
   diretório do app é o pacote desse script dentro do projeto. Quando nenhum

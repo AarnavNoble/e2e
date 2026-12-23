@@ -72,6 +72,19 @@ de tela. Compare cada achado com as evidências dele antes de agir. Para os
 outros códigos de saída, o relatório JSON e os caminhos dos artefatos, veja a
 [referência da CLI](/reference/cli#e2e-explore).
 
+## Erros que a tela esconde
+
+Durante a exploração, o agente chama `read_app_log` depois de envios,
+salvamentos e carregamentos de dados, para que falhas por trás de uma UI
+aparentemente normal (como um toast “Saved” sobre um HTTP 500 ou uma exceção não
+capturada) virem achados com a linha do log como evidência. A ferramenta lê os
+erros e avisos do console, as exceções não capturadas, as requisições que
+falharam e as respostas HTTP de erro desde a última leitura, e pula a saída de
+`console.log` (que fica no relatório). Engines sem log do app informam isso ao
+agente na primeira leitura, e apps `file:` recusam a ferramenta. Veja
+[`report.json`](/reference/reporters#report-json) para saber o que cada engine
+captura.
+
 ## Verifique outros tamanhos de tela
 
 Quando a engine do alvo consegue redimensionar o viewport (a engine web

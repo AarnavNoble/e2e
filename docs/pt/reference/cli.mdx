@@ -1416,26 +1416,27 @@ Next: e2e run --step next to run it, e2e run --step rest to run the rest, or e2e
 
 Os sinais escalam.
 
-1. O primeiro `SIGINT` ou `SIGTERM` interrompe. O teste em andamento termina
-   `interrupted`; os hooks `afterEach` dele e o fechamento da sessão rodam
-   dentro do orçamento de limpeza. Os testes não iniciados são pulados com a
-   causa `infrastructure-unavailable` e o motivo
-   `run interrupted before execution`. Assim, o relatório lista
-   todos os testes planejados, e `--last-failed` roda de novo os
-   interrompidos e os não iniciados. O runner escreve o relatório e sai
-   com código 130. Uma interrupção antes de qualquer teste começar (durante a
-   coleta, o `start` de uma engine ou a inicialização do app) não escreve
-   relatório e deixa o anterior no lugar.
-2. Um segundo sinal força. Os workers descartam as engines na hora e são
-   encerrados à força quando o orçamento de limpeza se esgota. Os processos de
-   `server()` são encerrados à força sem esperar o `shutdownTimeout` deles. O
-   relatório é escrito mesmo assim, assim como `junit.xml`, `summary.md` e `ctrf.json` quando
-   os reporters `junit`, `markdown` e `ctrf` estão ligados. Os arquivos dos
-   reporters e o `onRunFinished` dividem mais 5 segundos; depois disso, uma
-   chamada de reporter ainda em andamento é abandonada, e os arquivos que ela
-   não tinha retornado não são escritos.
-3. Um terceiro sinal sai na hora, depois de matar os grupos de processos de
-   todo `server()` que a execução iniciou. Um processo conectado
+1. O primeiro `SIGINT`, `SIGTERM` ou `SIGHUP` (um terminal fechado) interrompe.
+   O teste em andamento termina `interrupted`; os hooks `afterEach` dele e o
+   fechamento da sessão rodam dentro do orçamento de limpeza. Os testes não
+   iniciados são pulados com a causa `infrastructure-unavailable` e o motivo
+   `run interrupted before execution`. Assim, o relatório lista todos os testes
+   planejados, e `--last-failed` roda de novo os interrompidos e os não
+   iniciados. O runner escreve o relatório e sai com código 130. Uma interrupção
+   antes de qualquer teste começar (durante a coleta, o `start` de uma engine ou
+   a inicialização do app) não escreve relatório e deixa o anterior no lugar.
+2. Um segundo `SIGINT` ou `SIGTERM` força o encerramento. Um `SIGHUP` repetido é
+   ignorado, porque os shells o enviam duas vezes quando um terminal fecha. Os
+   workers descartam as engines na hora e são encerrados à força quando o
+   orçamento de limpeza se esgota. Os processos de `server()` são encerrados à
+   força sem esperar o `shutdownTimeout` deles. O relatório é escrito mesmo
+   assim, assim como `junit.xml`, `summary.md` e `ctrf.json` quando os reporters
+   `junit`, `markdown` e `ctrf` estão ligados. Os arquivos dos reporters e o
+   `onRunFinished` dividem mais 5 segundos; depois disso, uma chamada de
+   reporter ainda em andamento é abandonada, e os arquivos que ela não tinha
+   retornado não são escritos.
+3. Um terceiro `SIGINT` ou `SIGTERM` sai na hora, depois de matar os grupos de
+   processos de todo `server()` que a execução iniciou. Um processo conectado
    por `reuseExisting` não é tocado.
 
 #### `e2e explore`
@@ -1473,7 +1474,7 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 | `[goal]` | O que explorar, em uma frase. Padrão: `Explore the app and find bugs`. |
 | `--config <path>` | Caminho explícito da configuração, com os erros de `run`. Padrão: a configuração descoberta. Quando nenhuma configuração é encontrada e tanto o stdin quanto o stdout são um terminal, o assistente do [`e2e init`](#e2e-init) roda primeiro no diretório de trabalho. A exploração vem em seguida quando não resta nada a fazer à mão: dependências instaladas, um modelo com a chave definida ou o login feito, e um alvo web (ele nomeia a URL que explora). Caso contrário, o init termina com os passos que faltam e depois o comando `e2e explore` como foi digitado. Sem um terminal, a falta de configuração é `CONFIG_NOT_FOUND`. |
 | `--target <id>` | O único alvo a explorar. Padrão: o primeiro alvo configurado; com vários alvos e sem a flag, ele explora o primeiro e avisa no stderr. Um nome desconhecido é `UNKNOWN_TARGET`. |
-| `--agent <name>` | O agente configurado com o qual explorar. Padrão: `default`. O modelo, o `system`, as ferramentas e o contexto do agente embutido são reutilizados. Um `StepExecutor` com `extend`, como o do `@e2e-dev/acp`, continua rodando e recebe as regras da exploração e o `report_finding`; o agente embutido substitui um executor que não tem esse método, com um aviso. É `MODEL_UNAVAILABLE`, antes de qualquer coisa iniciar, quando o agente embutido não tem modelo, ou quando um executor mantido não tem `answer` e nem ele nem a entrada dele têm um `judge` ou `model` para planejar os passos. Um nome desconhecido é `INVALID_CONFIG`. |
+| `--agent <name>` | O agente configurado com o qual explorar. Padrão: `default`. O modelo, o `system`, as ferramentas e o contexto do agente embutido são reutilizados. Um `StepExecutor` com `extend`, como o do `@e2e-dev/acp`, continua rodando e recebe as regras da exploração, o `report_finding` e o `read_app_log`; o agente embutido substitui um executor que não tem esse método, com um aviso. É `MODEL_UNAVAILABLE`, antes de qualquer coisa iniciar, quando o agente embutido não tem modelo, ou quando um executor mantido não tem `answer` e nem ele nem a entrada dele têm um `judge` ou `model` para planejar os passos. Um nome desconhecido é `INVALID_CONFIG`. |
 | `--session <name>` | Começa com o login feito. O teste de preparação, nos arquivos de teste da configuração, que declara essa sessão roda primeiro. A exploração restaura o que ele salvou, como faz um teste com `{ session }`. Nenhum outro teste roda. Um nome que nenhum teste de preparação declara é `COLLECTION_ERROR`, que nomeia os declarados, antes de qualquer serviço iniciar. Veja [Comece com o login feito](/explore#start-signed-in). |
 | `--changed-since <ref>` | Explora a mudança desde a base de merge entre a ref e HEAD. O planejador lê as mensagens de commit e o diff commitado e, em um job `pull_request` do GitHub Actions ou em um pipeline de merge request do GitLab, o título e a descrição do pull request. Sem objetivo, o objetivo é `Explore what this change affects and find bugs in it`, e o planejador pode pular uma mudança que nenhum usuário consegue ver; a execução termina `skipped` e passa. Uma ref vazia, uma que começa com `-` ou uma a partir da qual o git não consegue calcular a mudança é `INVALID_CHANGED_SINCE`. O relatório registra a mudança como `run.explore.change`. Veja [Explore a mudança de um pull request](/explore#explore-a-pull-requests-change) e, para o que o modelo lê, [Segurança](/reference/security#mcp-and-explore). |
 | `--max-steps <n>` | No máximo esse número de passos de exploração, um inteiro de 1 a 100. Padrão: `8`. Fora do intervalo, sai com código 2. |

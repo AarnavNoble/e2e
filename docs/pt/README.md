@@ -459,3 +459,4 @@ translation moves or goes with it in the same change.
 | session daemon (`e2e session`) | daemon de sessão |
 | `appIdentity` (target key; engine method) | a `appIdentity` do alvo (feminino); o método `appIdentity` da engine |
 | served app (a `server()` service) | app servido |
+| fresh input (a `unique()` param) | valor de entrada novo (`entrada` alone is a cache entry) |

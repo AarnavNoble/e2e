@@ -166,6 +166,14 @@ export default {
 | `ctx.attachTurns(turns)` | Guarda no passo um registro truncado dos turnos do modelo (`{ index, calls, outcome }`). O relatório mostra os últimos sob um passo que falhou |
 | `ctx.attachScreenshot(pixels, label)` | Guarda os pixels observados como um artefato `screenshot` do passo e resolve com o id do artefato no relatório |
 
+Para um [valor de entrada novo](/reference/agent#unique), passe o JSON Pointer
+dele, vindo de `ctx.step.inputParams`, para
+`ctx.actions.typeParam({ id }, '/owner/name')`. Essa chamada usa o mesmo verbo
+`type` de um preenchimento literal. Ela retorna `'filled'` em um preenchimento
+direto ou `'keyboard'` se o passo ao vivo precisou de entrada pelo teclado.
+Tanto o fallback para o teclado quanto copiar a string para `actions.type()`
+impedem o replay.
+
 `tapAt(point)` e `hoverAt(point)` chamam a ação por coordenadas da engine ou,
 quando a engine não tem uma, agem sobre o controle listado no ponto.
 `dragAt(from, to)` arrasta entre os pontos pelo tipo de ponteiro `dragTo` da
