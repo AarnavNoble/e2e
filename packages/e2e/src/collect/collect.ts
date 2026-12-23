@@ -6,6 +6,7 @@ import { isVersionSkewError } from '@e2e-dev/core/lib/internal/realm-slot';
 import { canonicalDigest, setupTestId, testId } from '@e2e-dev/core/lib/internal/ids';
 import { explainModuleError } from '../config/diagnose.ts';
 import { collectFile } from './collect-file.ts';
+import { configuredNames } from './configured-names.ts';
 import { includedFiles, type FileSelection } from './selection.ts';
 import { realPath } from './real-path.ts';
 import type { ResolvedConfig, ResolvedTarget } from '../config/project.ts';
@@ -550,7 +551,9 @@ async function collectFiles(
       );
     }
     try {
-      files.push({ ...collectFromRegistration(config.projectRoot, absolutePath, registration, isSelected(file), lines.get(file)), targets });
+      const collected = { ...collectFromRegistration(config.projectRoot, absolutePath, registration, isSelected(file), lines.get(file)), targets };
+      if (skippable) for (const test of collected.tests) configuredNames(test, config);
+      files.push(collected);
     } catch (cause) {
       if (!skippable || !isCollectionError(cause)) throw cause;
       uncollected.push({ file, reason: cause.message, targets });

@@ -9,6 +9,7 @@ import { attemptKeep, attemptVideo, pairRecording, type AttemptRecordings } from
 import type { RecordingMode } from '../types/project.ts';
 import type { TestOptions } from '../types/test.ts';
 import type { Collection, CollectedTest, UncollectedFile } from './collect.ts';
+import { configuredNames } from './configured-names.ts';
 import { assertFixtureUse } from './fixture-use.ts';
 import { describeNoTests, FILTERED_REASON, nameFiles } from './no-tests.ts';
 import { groupChain, type ModuleRegistration } from './registry.ts';
@@ -84,10 +85,8 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
   let timeout = config.timeout;
   let retries = config.retries;
   let platforms: readonly string[] | undefined;
-  let targets: readonly string[] | undefined;
   let session: string | undefined;
   let sessions: readonly string[] = [];
-  let pin: readonly string[] | undefined;
   let skipReason: string | undefined;
   let fail: TestOptions['fail'];
   let trace: TestOptions['trace'];
@@ -102,10 +101,8 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
     if (layer.video !== undefined) video = layer.video;
     if (layer.failOnAppError !== undefined) failOnAppError = layer.failOnAppError;
     if (layer.platforms !== undefined) platforms = layer.platforms;
-    if (layer.targets !== undefined) targets = layer.targets;
     if (layer.session !== undefined) session = layer.session;
     if (layer.sessions !== undefined) sessions = layer.sessions;
-    if (layer.agent !== undefined) pin = typeof layer.agent === 'string' ? [layer.agent] : layer.agent;
     if (layer.agentContext !== undefined) agentContextParts.push(layer.agentContext);
     if (layer.skip) {
       skipReason = typeof layer.skip === 'string' ? layer.skip : 'skipped';
@@ -130,20 +127,7 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
     video = serialVideo;
   }
 
-  for (const name of pin ?? []) {
-    if (config.agents.has(name)) continue;
-    throw new CollectionError(
-      `test "${test.titlePath.join(' > ')}" in ${test.file} names agent "${name}", which agents does not define; configured: ${[...config.agents.keys()].join(', ')}${didYouMean(name, [...config.agents.keys()])}`,
-    );
-  }
-
-  const targetNames = config.targets.map((target) => target.name);
-  for (const name of targets ?? []) {
-    if (targetNames.includes(name)) continue;
-    throw new CollectionError(
-      `test "${test.titlePath.join(' > ')}" in ${test.file} names target "${name}", which targets does not define; configured: ${targetNames.join(', ')}${didYouMean(name, targetNames)}`,
-    );
-  }
+  const { pin, targets } = configuredNames(test, config);
 
   return {
     timeout,
