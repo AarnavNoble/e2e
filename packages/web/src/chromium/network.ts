@@ -593,7 +593,7 @@ export class CdpNetworkManager {
         const preflightMatched = isPreflight && this.routes.some((route) =>
           route.limit?.spent !== true && route.matches(view.url) && routeMethodMatches(route.pattern, preflightMethod));
         const sent = event.networkId && !preflightMatched ? ownerOf(event.networkId).requests.get(event.networkId) : undefined;
-        const redirected = event.redirectedRequestId !== undefined || sent?.redirected === true;
+        const redirected = event.redirectedRequestId !== undefined || sent?.redirected === true || sent?.interception !== undefined;
         const replay = redirected && event.networkId ? ownerOf(event.networkId, 'redirects').redirects.get(event.networkId) : undefined;
         const replayed = replay && continueHeaders(view, replay.replace ? replay.headers : { ...view.headers, ...replay.headers });
         const sentHeaders = replayed && { ...Object.fromEntries(Object.entries(view.headers).filter(([name]) => browserOwned(name))), ...replayed };
