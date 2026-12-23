@@ -87,10 +87,10 @@ type Listener<T> = (request: WebRequest, make: (signal: AbortSignal) => Candidat
 
 function postDataOf(request: Protocol.Network.Request): string | undefined {
   const entries = request.postDataEntries;
-  if (entries !== undefined && entries.length > 0 && entries.every((entry) => entry.bytes !== undefined)) {
-    return new TextDecoder('utf-8', { ignoreBOM: true }).decode(Buffer.concat(entries.map((entry) => Buffer.from(entry.bytes!, 'base64'))));
-  }
-  return request.postData;
+  const text = entries !== undefined && entries.length > 0 && entries.every((entry) => entry.bytes !== undefined)
+    ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(Buffer.concat(entries.map((entry) => Buffer.from(entry.bytes!, 'base64'))))
+    : request.postData;
+  return text || undefined;
 }
 
 export function requestView(request: Protocol.Network.Request): WebRequest {
