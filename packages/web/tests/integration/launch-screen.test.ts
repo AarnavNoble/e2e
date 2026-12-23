@@ -48,8 +48,8 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
         </script>`);
         return;
       }
-      if (request.url === '/lazy-editor' || request.url === '/lazy-editor?microtask') {
-        response.end(`<!doctype html><label>Formula bar <input value="Total"></label><script>
+      if (request.url === '/lazy-editor' || request.url === '/lazy-editor?microtask' || request.url === '/lazy-editor?date') {
+        response.end(`<!doctype html><label>Formula bar <input ${request.url.endsWith('?date') ? 'type="date"' : 'value="Total"'}></label><script>
           const original = document.querySelector('input');
           const upgrade = () => {
             const upgraded = original.cloneNode();
@@ -373,6 +373,9 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await context.screen.navigate('/lazy-editor?microtask');
     await formula.fill('Sum');
     expect(await context.screen.evaluate(() => document.querySelector('input')!.value)).toBe('Sum');
+    await context.screen.navigate('/lazy-editor?date');
+    await context.screen.getByLabel('Formula bar').fill('2027-04-14');
+    expect(await context.screen.evaluate(() => document.querySelector('input')!.value)).toBe('2027-04-14');
   });
 
   it('sends focus() and press() input to the field the focus handler hands focus to, even when it replaces the target', async () => {

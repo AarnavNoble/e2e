@@ -108,7 +108,7 @@ export interface NodeOps {
   aimWithin(left: number, top: number, right: number, bottom: number): ActionableProbe;
   checkFrameOwner(inert: boolean): Readiness;
   fillValue(value: string): Promise<FillOutcome>;
-  commitSetValue(value: string): Readiness;
+  commitSetValue(value: string): Readiness | 'replaced';
   checkState(want: boolean): CheckState;
   fileInputState(count: number): FileInputState;
 }
@@ -1675,6 +1675,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const checked = validateDirectValue(element, value);
       if (!checked.ok) return checked;
       element.focus();
+      const doc = ownerDocOf(element);
+      if (!element.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body) return 'replaced';
       live(false);
       const nativeSet = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
       if (nativeSet !== undefined) nativeSet.call(element, checked.value);
