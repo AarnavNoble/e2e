@@ -81,7 +81,7 @@ async function listen() {
       res.writeHead(200, { 'Content-Encoding': 'gzip', 'Content-Length': body.length });
       res.end(body);
     } else if (req.url === '/corrupt') {
-      res.writeHead(200, { 'Content-Encoding': 'gzip' });
+      res.writeHead(200, { 'Content-Encoding': 'gzip', 'Set-Cookie': 'session=renewed; Path=/' });
       res.end('{"ok":true}');
     } else if (req.url === '/encoded') {
       res.writeHead(200, { 'Content-Encoding': 'custom' });
@@ -569,7 +569,7 @@ describe('direct Chromium services', () => {
     expect(errors).toEqual([]);
   });
 
-  it('decodes supported route.fetch encodings, keeps the upstream encoding headers, and rejects an undecodable body', async () => {
+  it('decodes supported route.fetch encodings, keeps the upstream encoding headers, and rejects an undecodable body after storing its cookies', async () => {
     const { manager, errors } = network();
     await manager.attachSession(session);
     await navigate(session);
@@ -594,6 +594,7 @@ describe('direct Chromium services', () => {
       await route.fulfill({ body });
     }, call());
     expect(await evaluate("fetch('/corrupt').then(r => r.text())")).toContain("route.fetch failed: failed to decompress 'gzip' encoding: Error: incorrect header check");
+    expect(await evaluate('document.cookie')).toContain('session=renewed');
     expect(errors).toEqual([]);
   });
 

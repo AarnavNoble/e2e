@@ -137,7 +137,7 @@ function rawHttpRequest(
   headers: HeadersMap,
   payload: string | Buffer<ArrayBuffer> | undefined,
   signal: AbortSignal,
-): Promise<{ readonly url: string; readonly status: number; readonly statusText: string; readonly headers: HeadersMap; readonly setCookies: readonly string[]; readonly body: Buffer }> {
+): Promise<{ readonly url: string; readonly status: number; readonly statusText: string; readonly headers: HeadersMap; readonly setCookies: readonly string[]; readonly body: Buffer; readonly failure?: Error }> {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
     const transport = parsed.protocol === 'https:' ? https : http;
@@ -175,16 +175,16 @@ function rawHttpRequest(
           }
         }
         let body: Buffer = rawBytes;
+        let failure: Error | undefined;
         const encodings = responseHeaders['content-encoding']?.toLowerCase().split(',').map((e) => e.trim()).filter(Boolean);
         if (!bodyless && encodings !== undefined && encodings.length > 0 && rawBytes.byteLength > 0) {
           try {
             body = decodeBody(rawBytes, encodings) ?? rawBytes;
           } catch (cause) {
-            reject(new Error(`failed to decompress '${encodings.join(', ')}' encoding: ${String(cause)}`, { cause }));
-            return;
+            failure = new Error(`failed to decompress '${encodings.join(', ')}' encoding: ${String(cause)}`, { cause });
           }
         }
-        resolve({ url, status, statusText: res.statusMessage ?? '', headers: responseHeaders, setCookies, body });
+        resolve({ url, status, statusText: res.statusMessage ?? '', headers: responseHeaders, setCookies, body, ...(failure === undefined ? {} : { failure }) });
       });
       res.on('close', () => {
         if (!completed) reject(new Error('upstream connection closed prematurely'));
@@ -854,6 +854,7 @@ export class CdpNetworkManager {
           result = await sendRaw();
         }
         await storeCookies(result.setCookies, result.url || request.url);
+        if (result.failure) throw result.failure;
         const bytes = result.body;
         return webResponse(result.url, result.status, result.statusText, result.headers, async () => Buffer.from(bytes));
       } catch (cause) {
