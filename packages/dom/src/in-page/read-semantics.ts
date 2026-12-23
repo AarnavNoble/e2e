@@ -1250,7 +1250,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         if (walk.hiddenAllowed || !foldsChild(el, child)) out += child.nodeValue ?? '';
         continue;
       }
-      if (!(child instanceof Element) || child instanceof SVGTitleElement || child instanceof SVGDescElement) continue;
+      if (!(child instanceof Element) || (!walk.hiddenAllowed && (child instanceof SVGTitleElement || child instanceof SVGDescElement))) continue;
       const style = styleOf(child);
       const token = contentNameOf(child, style, walk);
       const block = tagOf(child) === 'BR' || (style?.display ?? 'inline') !== 'inline';

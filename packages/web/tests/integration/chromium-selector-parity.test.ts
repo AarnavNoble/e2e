@@ -198,6 +198,17 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=table[name="Invoices"s]', ['captioned']);
   });
 
+  it("aligns raw role= names read through aria-labelledby from an svg's desc only when the svg is hidden", async () => {
+    await setBoth(`
+      <button aria-labelledby="hidden-chart" data-testid="hidden-chart-ref">Details</button>
+      <svg id="hidden-chart" style="display:none"><desc>Sales</desc><text>Up 20%</text></svg>
+      <button aria-labelledby="shown-chart" data-testid="shown-chart-ref">Details</button>
+      <svg id="shown-chart" width="10" height="10"><desc>Costs</desc><text>Down 5%</text></svg>
+    `);
+    await expectSameAsPlaywright('role=button[name="Sales Up 20%"s]', ['hidden-chart-ref']);
+    await expectSameAsPlaywright('role=button[name="Down 5%"s]', ['shown-chart-ref']);
+  });
+
   it('aligns raw role= names that hold a presentational icon, whose alt and title add nothing', async () => {
     await setBoth(`
       <button data-testid="pres-alt"><img role="presentation" alt="icon">Dismiss</button>

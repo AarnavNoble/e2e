@@ -3449,7 +3449,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           if (v !== '') parts.push(v);
         } else if (nodeTypeOf(child) === 1) {
           const childEl = child as Element;
-          if (childEl instanceof SVGTitleElement || childEl instanceof SVGDescElement) continue;
+          if (!hiddenAllowed && (childEl instanceof SVGTitleElement || childEl instanceof SVGDescElement)) continue;
           const childStyle = getComputedStyle(childEl);
           if (!hiddenAllowed && hiddenFromName(childEl, childStyle)) {
             visited.add(childEl);
