@@ -316,7 +316,7 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
       stable: step.context.touchscreen,
       ...(step.context.touchscreen && control.backendNodeId !== step.backendNodeId ? { control: control.backendNodeId } : {}),
     });
-    if (step.context.touchscreen && (await readChecked(control)) === want) return;
+    if ((await readChecked(control)) === want) return;
     try {
       await primaryTap(step, at);
     } catch (cause) {

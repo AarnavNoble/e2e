@@ -131,6 +131,24 @@ describe('check()', () => {
 
     await expect(screen.getByRole('checkbox', 'Reset').check()).rejects.toThrow(/did not check it: it left the page unchecked/);
   });
+
+  it('clicks nothing when the app sets the wanted state while the check waits for the box', async () => {
+    await using context = await launchApp(oneWindow('<body><label><input type="checkbox" disabled onchange="window.saved = this.checked">Notify</label></body>'));
+    await context.app.open();
+    const { screen } = context;
+    await screen.evaluate(() => {
+      setTimeout(() => {
+        const loaded = document.querySelector('input')!;
+        loaded.checked = true;
+        loaded.disabled = false;
+      }, 300);
+    });
+
+    await screen.getByRole('checkbox', 'Notify').check();
+
+    await expect(screen.getByRole('checkbox', 'Notify')).toBeChecked();
+    expect(await screen.evaluate(() => Reflect.get(window, 'saved') ?? null)).toBeNull();
+  });
 });
 
 describe('fill()', () => {
