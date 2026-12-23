@@ -36,6 +36,22 @@ it('holds an endless animation inside a shadow root before its start while masks
   expect((await animation()).playState).toBe('running');
 });
 
+it('draws an endless CSS animation that fills backwards without the animation while masks are placed, and resumes it after', async () => {
+  await page.setContent(`<style>
+    .dot { display: inline-block; animation: blink 1.2s infinite both }
+    #second { animation-delay: -0.3s }
+    @keyframes blink { 0%, 100% { opacity: 0 } 50% { opacity: 1 } }
+  </style><span class="dot" id="first">LIVE</span><span class="dot" id="second">.</span><input type="password">`);
+  const opacities = () => page.evaluate(() => ['first', 'second'].map((id) => getComputedStyle(document.getElementById(id)!).opacity));
+  await page.evaluate(placeMasks, 'input[type=password i]');
+  expect(await opacities()).toEqual(['1', '1']);
+  await page.evaluate(removeMasks, 'input[type=password i]');
+  expect(await page.evaluate(() => document.getAnimations().map((animation) => ({ fill: animation.effect!.getTiming().fill, playState: animation.playState })))).toEqual([
+    { fill: 'both', playState: 'running' },
+    { fill: 'both', playState: 'running' },
+  ]);
+});
+
 it('resumes an endless CSS animation where it was once masks are removed, still under the page\'s animation-play-state', async () => {
   await page.setContent(`<style>
     #marquee { display: inline-block; animation: scroll 100s linear infinite }

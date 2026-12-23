@@ -10,8 +10,8 @@ export interface MaskState {
 /**
  * Paints a black box over every element `selector` matches in the document
  * and in each open shadow root, hides the text caret, and stops animations:
- * a finite one jumps to its end, an endless one holds before its start (drawn
- * without the animation unless it fills backwards), so a field an animation
+ * a finite one jumps to its end, an endless one holds before its start and
+ * delay, drawn without the animation, so a field an animation
  * moves stays under the box measured for it. A scroll-driven one keeps the
  * progress its scroller gives it. Removing the masks lets an endless one go on
  * from where it was, still under the page's `animation-play-state`.
@@ -40,7 +40,7 @@ export function placeMasks(selector: string): MaskState {
   };
   visit(document);
 
-  const held: { readonly animation: Animation; readonly time: CSSNumberish | null; readonly rate: number }[] = [];
+  const held: { readonly animation: Animation; readonly time: CSSNumberish | null; readonly rate: number; readonly fill?: { readonly effect: AnimationEffect; readonly mode: FillMode } }[] = [];
   const layer = document.createElement('div');
   const undo = (measure?: () => void): void => {
     for (const root of adopted) root.adoptedStyleSheets = root.adoptedStyleSheets.filter((sheet) => sheet !== caret);
@@ -48,8 +48,9 @@ export function placeMasks(selector: string): MaskState {
     try {
       measure?.();
     } finally {
-      for (const { animation, time, rate } of held) {
+      for (const { animation, time, rate, fill } of held) {
         try {
+          if (fill !== undefined) fill.effect.updateTiming({ fill: fill.mode });
           animation.playbackRate = rate;
           if (time !== null) animation.currentTime = time;
         } catch {
@@ -74,8 +75,15 @@ export function placeMasks(selector: string): MaskState {
           const time = animation.currentTime;
           const start = animation.startTime;
           if (animation.pending && start !== null && animation.playState !== 'paused') animation.startTime = start;
-          held.push({ animation, time, rate: animation.playbackRate });
-          animation.currentTime = -1;
+          const { effect } = animation;
+          const { delay = 0, fill = 'auto' } = effect.getTiming();
+          if (fill === 'backwards' || fill === 'both') {
+            held.push({ animation, time, rate: animation.playbackRate, fill: { effect, mode: fill } });
+            effect.updateTiming({ fill: 'none' });
+          } else {
+            held.push({ animation, time, rate: animation.playbackRate });
+          }
+          animation.currentTime = Math.min(0, delay) - 1;
           animation.playbackRate = 0;
         }
       } catch {
