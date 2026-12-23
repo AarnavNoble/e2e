@@ -296,6 +296,29 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
       });
     });
 
+    it.skipIf(!installed)('navigate to a fragment of the current page supersedes a pending slow navigation and lands on the fragment', async () => {
+      await attempt(async (browser) => {
+        await browser.shown.navigate('/');
+        let arrived!: () => void;
+        const requested = new Promise<void>((resolve) => { arrived = resolve; });
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        await browser.route('**/slow', async (route) => {
+          arrived();
+          await released;
+          await route.continue().catch(() => undefined);
+        });
+        try {
+          await inPage(browser, "location.href = '/slow'");
+          await requested;
+          await browser.shown.navigate('/#settings');
+          expect(await browser.shown.url()).toBe(`${app.url}/#settings`);
+        } finally {
+          release();
+        }
+      });
+    });
+
     it.skipIf(!installed)('back with a budget too small to finish fails with OPERATION_TIMEOUT', async () => {
       await attempt(async (browser) => {
         await browser.shown.navigate('/');
