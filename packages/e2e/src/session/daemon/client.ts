@@ -188,14 +188,16 @@ async function findDaemonHostingSession(
   return undefined;
 }
 
-export async function resolveLiveDaemon(options: {
+interface LiveDaemonOptions {
   readonly cwd: string;
   readonly version: string;
   readonly configPath?: string | undefined;
   readonly session?: string | undefined;
   readonly env: NodeJS.ProcessEnv;
   readonly signal?: AbortSignal | undefined;
-}): Promise<DaemonMeta | undefined> {
+}
+
+export async function resolveLiveDaemon(options: LiveDaemonOptions): Promise<DaemonMeta | undefined> {
   const { session, configPath, version, env, signal } = options;
   const address = sessionAddress(resolveSessionScope(options.cwd, configPath).scope, env);
   const meta = readDaemonMeta(address.meta);
@@ -219,14 +221,7 @@ export async function resolveLiveDaemon(options: {
   return undefined;
 }
 
-export async function requireLiveDaemon(options: {
-  readonly cwd: string;
-  readonly version: string;
-  readonly configPath?: string | undefined;
-  readonly session?: string | undefined;
-  readonly env: NodeJS.ProcessEnv;
-  readonly signal?: AbortSignal | undefined;
-}): Promise<DaemonMeta> {
+export async function requireLiveDaemon(options: LiveDaemonOptions): Promise<DaemonMeta> {
   const meta = await resolveLiveDaemon(options);
   if (meta === undefined) {
     throw new ConfigurationError(

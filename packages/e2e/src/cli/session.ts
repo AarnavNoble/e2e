@@ -207,19 +207,23 @@ export function runSessionList(version: string, flags: SessionListFlags, telemet
   });
 }
 
+function daemonLookupOptions(version: string, flags: SessionToolsFlags | SessionCallFlags | SessionCloseFlags, signal: AbortSignal) {
+  return {
+    cwd: process.cwd(),
+    version,
+    configPath: flags.config,
+    session: flags.session,
+    env: process.env,
+    signal,
+  };
+}
+
 export function runSessionTools(version: string, tool: string | undefined, flags: SessionToolsFlags, telemetry: Telemetry): Promise<number> {
   const json = flags.json === true;
   return runSessionCommand(json, telemetry, async (signal) => {
     requireNonEmpty('--session', flags.session);
     requireNonEmpty('tool name', tool);
-    const meta = await requireLiveDaemon({
-      cwd: process.cwd(),
-      version,
-      configPath: flags.config,
-      session: flags.session,
-      env: process.env,
-      signal,
-    });
+    const meta = await requireLiveDaemon(daemonLookupOptions(version, flags, signal));
     const reply = await sendDaemonRequest(
       meta,
       version,
@@ -267,14 +271,7 @@ export function runSessionCall(
       readStdin: () => readAllStdin(signal),
     });
 
-    const meta = await requireLiveDaemon({
-      cwd: process.cwd(),
-      version,
-      configPath: flags.config,
-      session: flags.session,
-      env: process.env,
-      signal,
-    });
+    const meta = await requireLiveDaemon(daemonLookupOptions(version, flags, signal));
 
     const reply = await sendDaemonRequest(
       meta,
@@ -357,14 +354,7 @@ export function runSessionClose(version: string, flags: SessionCloseFlags, telem
   const json = flags.json === true;
   return runSessionCommand(json, telemetry, async (signal) => {
     requireNonEmpty('--session', flags.session);
-    const meta = await resolveLiveDaemon({
-      cwd: process.cwd(),
-      version,
-      configPath: flags.config,
-      session: flags.session,
-      env: process.env,
-      signal,
-    });
+    const meta = await resolveLiveDaemon(daemonLookupOptions(version, flags, signal));
 
     if (meta === undefined) {
       if (flags.session !== undefined) {
