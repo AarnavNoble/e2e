@@ -3334,7 +3334,9 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     const svgTitleOf = (el: Element): string | null => {
       if (namespaceOf(el) !== 'http://www.w3.org/2000/svg') return null;
       for (let child = firstElChild(el); child !== null; child = nextElSibling(child)) {
-        if (namespaceOf(child) === 'http://www.w3.org/2000/svg' && tagOf(child).toLowerCase() === 'title') return textContentOf(child);
+        if (namespaceOf(child) === 'http://www.w3.org/2000/svg' && tagOf(child).toLowerCase() === 'title') {
+          return rawAccTextOf(child, new Set(), true, includeHidden || isAriaHidden(child), false);
+        }
       }
       return null;
     };

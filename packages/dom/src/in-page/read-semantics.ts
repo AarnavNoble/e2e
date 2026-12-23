@@ -1067,7 +1067,16 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const svgTitleOf = (el: Element): string | null => {
     if (!(el instanceof SVGElement)) return null;
     const title = Array.from(el.children).find((child) => child instanceof SVGTitleElement);
-    const text = (title ? textContentOf(title) : '').replace(/\s+/g, ' ').trim();
+    const name = title === undefined
+      ? ''
+      : contentNameOf(title, styleOf(title), {
+        inReference: true,
+        hiddenAllowed: isReferenceHidden(title),
+        visited: new Set(),
+        accessible: true,
+        fromContent: false,
+      });
+    const text = name.replace(/\s+/g, ' ').trim();
     return text === '' ? null : text;
   };
 

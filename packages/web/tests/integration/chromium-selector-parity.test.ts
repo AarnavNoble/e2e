@@ -342,6 +342,20 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=button[name="Go"]', ['html-title']);
   });
 
+  it('names an SVG by the aria-label of its child title, as Playwright does', async () => {
+    await setBoth(`
+      <svg role="img" width="100" height="40" data-testid="chart"><title aria-label="Average price">Avg</title><path d="M0 20H100" stroke="green"/></svg>
+    `);
+    const named = async (name: string): Promise<(string | undefined)[][]> =>
+      (await handle.locate(byRole('image', name), op)).map((node) => [node.testId, node.name]);
+    expect(await pwPage.getByRole('img', { name: 'Average price', exact: true }).getAttribute('data-testid')).toBe('chart');
+    expect(await pwPage.getByRole('img', { name: 'Avg', exact: true }).count()).toBe(0);
+    expect(await named('Average price')).toEqual([['chart', 'Average price']]);
+    expect(await named('Avg')).toEqual([]);
+    await expectSameAsPlaywright('role=img[name="Average price"s]', ['chart']);
+    await expectSameAsPlaywright('role=img[name="Avg"s]', []);
+  });
+
   it('names a row by the label of an image button inside it, not its alt, as Playwright does', async () => {
     await setBoth(`
       <table><tr data-testid="invoice"><td>Invoice</td><td><input type="image" alt="PDF" id="pdf"></td></tr></table>
