@@ -393,8 +393,9 @@ is depends on the machine and the process.
 
 ### Downloads
 
-The runner scans UTF-8 text downloads (`.txt`, `.csv`, `.json`, `.html`, or
-`.htm`) when the session knows an app secret or a [provider key](#provider-keys).
+The runner scans UTF-8 text downloads (`.css`, `.csv`, `.htm`, `.html`, `.ics`,
+`.js`, `.json`, `.jsonl`, `.log`, `.md`, `.ndjson`, `.rtf`, `.svg`, `.tsv`,
+`.txt`, `.vcf`, `.xml`, `.yaml`, or `.yml`) when the session knows an app secret or a [provider key](#provider-keys).
 When only provider keys are known, it scans files up to 16 MiB. The scan
 runs on the report's copy. The file `waitForDownload` returns is the test's
 own: it keeps the original bytes and is deleted when the test's browser

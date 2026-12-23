@@ -53,8 +53,19 @@ export function artifactFile(dir: string, relativePath: string): string {
   return absolute;
 }
 
+const TEXT_MEDIA_TYPES: ReadonlySet<string> = new Set([
+  'application/json',
+  'application/rtf',
+  'application/x-ndjson',
+  'application/xml',
+  'application/yaml',
+  'application/javascript',
+  'image/svg+xml',
+]);
+
 function isTextLike(mediaType: string): boolean {
-  return mediaType.startsWith('text/') || mediaType === 'application/json';
+  const base = mediaType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  return base.startsWith('text/') || TEXT_MEDIA_TYPES.has(base);
 }
 
 export async function writeNumberedArtifact(dir: string, relative: string, bytes: Uint8Array): Promise<string> {
@@ -132,10 +143,23 @@ const MEDIA_TYPES: Readonly<Record<string, string>> = {
   '.zip': 'application/zip',
   '.webm': 'video/webm',
   '.mp4': 'video/mp4',
-  '.txt': 'text/plain',
+  '.css': 'text/css',
   '.csv': 'text/csv',
+  '.htm': 'text/html',
+  '.html': 'text/html',
+  '.ics': 'text/calendar',
+  '.js': 'text/javascript',
   '.json': 'application/json',
   '.jsonl': 'application/x-ndjson',
-  '.html': 'text/html',
-  '.htm': 'text/html',
+  '.log': 'text/plain',
+  '.md': 'text/markdown',
+  '.ndjson': 'application/x-ndjson',
+  '.rtf': 'application/rtf',
+  '.svg': 'image/svg+xml',
+  '.tsv': 'text/tab-separated-values',
+  '.txt': 'text/plain',
+  '.vcf': 'text/vcard',
+  '.xml': 'application/xml',
+  '.yaml': 'application/yaml',
+  '.yml': 'application/yaml',
 };
