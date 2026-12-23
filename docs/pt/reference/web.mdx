@@ -193,6 +193,14 @@ web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, heigh
 [`context.setViewport`](#setviewport) mesmo assim define um tamanho.
 [Viewports](/web#viewports) mostra uma suíte em vários tamanhos.
 
+Em uma tela de alta densidade, definir depois o tamanho de uma janela do
+Chromium com `viewport: null`, por `context.setViewport` ou por uma
+substituição de `launch()` em um navegador compartilhado, pode fazer com que
+ações dentro de iframes aninhados de outro site falhem com `ACTION_FAILED`, e
+`longPress()` ou `hover()` podem agir no elemento errado. Em vez disso, defina
+`viewport` no alvo, ou inicie o contexto com `dedicatedProcess: true` e um
+tamanho.
+
 | Lança | Quando |
 | --- | --- |
 | `INVALID_CONFIG` | Um valor que não seja `null` nem `{ width, height }` em pixels inteiros, cada um com pelo menos 1, ou um tamanho com qualquer outra chave. |
@@ -214,6 +222,10 @@ web({ deviceScaleFactor: 2 }); // default: 1
   [`toHaveScreenshot`](/reference/expect#tohavescreenshot) compara; passe
   `scale: 'device'` para `toHaveScreenshot` para comparar os pixels nativos do
   dispositivo.
+- Uma janela headed do Chromium que o e2e inicia para um viewport definido abre
+  com esse fator, então, com o padrão 1, ela fica menos nítida em uma tela de
+  alta densidade, como a Retina. Definir 2 deixa a janela nítida e dobra cada lado
+  das capturas de tela salvas.
 
 | Lança | Quando |
 | --- | --- |
@@ -274,6 +286,13 @@ web({ connect: { cdpEndpoint: async () => 'ws://127.0.0.1:9222' } });
 Qualquer uma das duas funções pode retornar `{ endpoint, headers }` como um
 `CdpTarget` para autenticar o handshake do CDP. Esses cabeçalhos são separados
 de `web({ app: { headers } })`, que envia cabeçalhos ao app.
+
+O e2e não consegue definir a escala da janela de um Chromium ao qual se
+conecta, então uma divergência com `deviceScaleFactor`, cujo padrão é 1, pode
+fazer com que ações dentro de iframes aninhados de outro site falhem com
+`ACTION_FAILED` e que `longPress()` ou `hover()` ajam no elemento errado.
+Inicie esse Chromium com `--force-device-scale-factor` definido com o mesmo
+valor de `deviceScaleFactor`.
 
 ```ts
 interface WebConnectOptions {

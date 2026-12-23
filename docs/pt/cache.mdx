@@ -36,6 +36,9 @@ nenhuma mudança visível na UI.
 Sempre termine um teste com uma asserção. No modo `read-write`, o e2e só salva
 as gravações de `agent.act` no fim de um teste se uma verificação posterior
 passou. Uma verificação no fim confirma todo `agent.act` concluído antes dela.
+A exceção é um [`expect.soft`](/reference/expect#soft-assertions) que falha:
+uma verificação posterior que passa não confirma os passos que ainda não
+tinham sido verificados quando a asserção suave falhou.
 
 ```ts title="tests/cart.e2e.ts"
 import { expect, test } from 'e2e';

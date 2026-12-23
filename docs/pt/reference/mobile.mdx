@@ -1851,10 +1851,13 @@ em foco.
 - Um contêiner cujo centro está sob o teclado continua visível enquanto um
   dos filhos do contêiner aparece acima do teclado.
 - Um nó sob outra view, como um rodapé que o teclado levanta, não fica
-  oculto. Um toque nesse nó falha com `ACTION_FAILED` quando o agent-device
-  encontra a cobertura, e a mensagem nomeia a cobertura. Um toque sob o
-  teclado falha da mesma forma. Feche a cobertura, ou role o alvo até que
-  ele fique descoberto.
+  oculto. Quando o agent-device encontra a cobertura, ações de localizador
+  como `tap()` e `fill()` esperam por até `actionTimeout`, ou pelo `timeout`
+  da chamada, e rodam assim que a cobertura some (como quando uma gaveta se
+  fecha). Se a cobertura ainda estiver lá quando o tempo se esgotar, a ação
+  falha com `ACTION_FAILED`, e a mensagem nomeia a cobertura. Um toque ou
+  preenchimento sob o teclado espera da mesma forma. Se a cobertura não sumir
+  sozinha, feche-a ou role o alvo até que ele fique descoberto.
 
 ## Rolagem
 
