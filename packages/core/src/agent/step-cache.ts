@@ -4,8 +4,8 @@ import { decideTraceReplay, opensWithNavigate, type TraceReplayMissReason } from
 import { sameRoute } from '../cache/route.ts';
 import { keyContextChanges, type CacheAgentIdentity } from '../cache/identity.ts';
 import { recordedProvenance, TraceRecorder, type CompletedToolCall } from '../cache/recorder.ts';
-import { expandTrace, templateParams, templatesCollide, templateText, templateTrace, type ParamTemplate } from '../cache/template.ts';
-import { holdsSecret, jsonWords } from '../cache/tool-call.ts';
+import { expandTrace, templateParams, templateTrace, type ParamTemplate } from '../cache/template.ts';
+import { holdsSecret } from '../cache/tool-call.ts';
 import { targetLabel, type ActionTrace, type DerivedReason, type RecordedModel, type TraceEntry, type TraceTargetDescriptor } from '../cache/trace.ts';
 import { readTraceEntry } from '../cache/trace-read.ts';
 import { sleep } from '../internal/time.ts';
@@ -61,6 +61,7 @@ type EntryRead =
       readonly status: 'miss';
       readonly reason: 'retry' | 'no-entry' | 'invalid-entry';
       readonly unavailable?: true;
+      readonly detail?: string;
     };
 
 type StageOutcome = 'staged' | 'no-change' | 'skipped';
@@ -135,7 +136,6 @@ export class StepTraceSession {
       this.recorder = new TraceRecorder({
         ...this.redaction,
         maxActions: options.maxActions,
-        templates: options.templates,
       });
     }
   }
@@ -161,8 +161,7 @@ export class StepTraceSession {
 
   recordToolCall(toolName: string, completed?: CompletedToolCall, derived?: DerivedReason): void {
     if (toolName === this.toolStop?.tool) this.calledStopTool = true;
-    const spellsUnique = completed !== undefined && [...jsonWords(completed.input, { keys: false })].some((word) => typeof word === 'number' && templateText(String(word), this.options.templates) !== String(word));
-    this.recorder?.recordToolCall(toolName, spellsUnique ? undefined : completed, derived);
+    this.recorder?.recordToolCall(toolName, completed, derived);
   }
 
   get recording(): boolean {
@@ -193,7 +192,7 @@ export class StepTraceSession {
       : { status: 'miss', reason: 'retry' };
     if (read.status === 'miss') {
       if (this.recorder !== undefined) await this.captureStart();
-      this.info = this.missed(read.reason, 0);
+      this.info = this.missed(read.reason, 0, undefined, read.detail);
       const unlisted = read.reason === 'no-entry' && (await this.failIfRekeyed()) === 'unlisted';
       this.failIfStrict(read.unavailable === true || unlisted);
       return undefined;
@@ -219,6 +218,9 @@ export class StepTraceSession {
       throw new AgentError('REPLAY_MISSING', `the screen gave no accessibility tree to replay the recording of this step against, and ${STRICT_HANDS_OFF_NOTHING}`);
     }
     const reason = this.info?.reason ?? 'no-entry';
+    if (reason === 'invalid-entry' && this.info?.detail !== undefined) {
+      throw new AgentError('REPLAY_STALE', this.info.detail);
+    }
     const { toolStop } = this;
     const uncovered =
       reason === 'gap' && toolStop !== undefined
@@ -289,8 +291,8 @@ export class StepTraceSession {
     if (read.status === 'invalid') return { status: 'miss', reason: 'invalid-entry' };
     const entry = readTraceEntry(read.entry);
     if (entry === undefined) return { status: 'miss', reason: 'invalid-entry' };
-    const payload = expandTrace(entry.payload, this.options.templates);
-    if (payload === undefined) return { status: 'miss', reason: 'invalid-entry' };
+    const { trace: payload, detail } = expandTrace(entry.payload, this.options);
+    if (payload === undefined) return { status: 'miss', reason: 'invalid-entry', detail };
     return { status: 'hit', entry: { ...entry, payload } };
   }
 
@@ -344,7 +346,6 @@ export class StepTraceSession {
       outcome = await replayTrace(watched, trace, {
         ...(start?.kind === 'semantic' ? { initial: start } : {}),
         looksBeforeFree: () => !onEndRoute(screens.at(-1)),
-        templates: this.options.templates,
       });
     } finally {
       this.replayingTrace = false;
@@ -370,7 +371,7 @@ export class StepTraceSession {
     if (arrived === undefined) return { matches: false };
     const baseline = baselineScreen(screens, arrived.path);
     const baselineNodes = baseline === undefined ? undefined : redactNodesAgain(baseline.nodes, this.redaction);
-    if (!deltaEvidenced(trace, baselineNodes, inputTargets(trace))) {
+    if (!deltaEvidenced(trace, baselineNodes, inputTargets(trace), this.options.templates)) {
       const recorded = (trace.endAnchors?.length ?? 0) > 0 || (trace.goneAnchors?.length ?? 0) > 0;
       return recorded ? { matches: false, failure: 'already-showing' } : { matches: false };
     }
@@ -378,7 +379,7 @@ export class StepTraceSession {
     let mismatch: DeltaMismatch | undefined;
     const holds = (screen: SemanticScreen) => {
       if (trace.endPath !== undefined && screen.path !== undefined && !sameRoute(screen.path, trace.endPath)) return false;
-      mismatch = deltaMismatch(trace, screen.nodes, beforeNodes);
+      mismatch = deltaMismatch(trace, screen.nodes, beforeNodes, this.options.templates);
       return mismatch === undefined;
     };
     const matches = (await verifyEndState(this.host, holds, {
@@ -456,7 +457,8 @@ export class StepTraceSession {
     const { nodes: endNodes, path: endPath } = observation;
     const startNodes = redactNodesAgain(this.startNodes, this.redaction);
     const routeMoved = this.startPath !== undefined && endPath !== undefined && !sameRoute(this.startPath, endPath);
-    const delta = describeDelta(startNodes, endNodes, routeMoved);
+    const delta = describeDelta(startNodes, endNodes, routeMoved, this.options.templates);
+    if (delta.incomplete) return this.skipBinding('Too many confirmations to verify. Split the step into smaller goals.');
     if (delta.appeared.length === 0 && delta.gone.length === 0 && !routeMoved) return 'no-change';
     const trace = recorder.finalize({
       executor: this.options.executor,
@@ -472,14 +474,17 @@ export class StepTraceSession {
     });
     if (trace === undefined) return 'skipped';
     if (trace.startPath === undefined && !opensWithNavigate(trace)) return 'skipped';
-    if (templatesCollide(this.options.params, this.options.templates)) {
-      if (this.info !== undefined) this.info = { ...this.info, notRecorded: 'param-collision' };
-      return 'skipped';
-    }
-    const templated = templateTrace(trace, this.options.templates);
-    if (templated === undefined) return 'skipped';
+    const { trace: templated, detail } = templateTrace(trace, this.options, startNodes);
+    if (templated === undefined) return this.skipBinding(detail);
     this.cache.staged.push({ kind: 'write', keyHash: this.keyHash, trace: templated, step: this.options.step });
     return 'staged';
+  }
+
+  private skipBinding(detail: string): 'skipped' {
+    if (this.info !== undefined && this.options.templates.length > 0) {
+      this.info = { ...this.info, notRecorded: 'param-collision', detail: this.info.detail ?? this.reportable(detail) };
+    }
+    return 'skipped';
   }
 
   private async evict(): Promise<void> {

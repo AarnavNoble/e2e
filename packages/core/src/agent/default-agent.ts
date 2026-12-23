@@ -87,6 +87,10 @@ function createActLoop(options: BuiltInAgentOptions): StepExecutor {
         observation = await context.observe({ pixels: true });
       }
       const extra: string[] = [];
+      const { inputParams } = context.step;
+      if (inputParams?.length && context.target.verbs.has('type')) {
+        extra.push(`For listed fields, use type_param with the exact JSON Pointer as param for these fresh inputs: ${JSON.stringify(inputParams)}.`);
+      }
       const secrets = secretsLine(context);
       if (secrets !== undefined) extra.push(secrets);
       if (context.replayedPrefix !== undefined) extra.push(formatReplayedPrefix(context.replayedPrefix));

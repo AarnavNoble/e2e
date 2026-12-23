@@ -91,6 +91,40 @@ describe('describeDelta', () => {
     expect(delta.appeared[0]).toEqual({ role: 'listitem', text: 'Row 0' });
     expect(delta.appeared.at(-1)).toEqual({ role: 'listitem', text: `Row ${MAX_TRACE_ANCHORS - 1}` });
     expect(describeDelta(end, none, false).gone).toEqual(delta.appeared);
+    const inputs = [{ pointer: '/name', value: 'Row' }];
+    expect(describeDelta(none, end, false, inputs).incomplete).toBe(true);
+    const full = nodes([...list.slice(0, MAX_TRACE_ANCHORS), savedMarker]);
+    expect(describeDelta(none, full, false, inputs).incomplete).toBe(true);
+  });
+
+  it('ignores ticking announcements on both sides of a fresh fill', () => {
+    const screen = (time: string) => nodes([
+      node('sync', { role: 'alert', text: 'Last sync ' + time }),
+      node('status', { role: 'status', text: 'Viewing Alpha at ' + time }),
+    ]);
+    expect(describeDelta(screen('12:01'), screen('12:02'), false, [{ pointer: '/name', value: 'Alpha' }]))
+      .toEqual({ appeared: [], gone: [] });
+  });
+
+  it('rejects a visible error behind the same accessible success label', () => {
+    const message = (text: string) => nodes([node('s', { role: 'status', name: 'Saved', text })]);
+    const inputs = [{ pointer: '/name', value: 'Beta' }];
+    const { appeared: endAnchors } = describeDelta(none, message('Saved'), false, inputs);
+    const failed = deltaMismatch({ endAnchors }, message('Failed to save Beta'), none, inputs);
+    expect(failed?.missing).toEqual(endAnchors);
+    expect(failed?.unrecordedAlerts).toHaveLength(1);
+  });
+
+  it('keeps an empty search field scoped when a sibling form has the same field', () => {
+    const form = (name: string, value?: string) => {
+      const search = node(name, { role: 'searchbox', name: 'Search', ...(value === undefined ? {} : { value }) });
+      const legend = node(name + 'Legend', { text: name });
+      return [node(name + 'Form', { role: 'group', name, children: [legend, search] }), legend, search];
+    };
+    const start = nodes([...form('People'), ...form('Orders')]);
+    const end = nodes([...form('People', 'Alpha'), ...form('Orders')]);
+    const delta = describeDelta(start, end, false, [{ pointer: '/name', value: 'Alpha' }]);
+    expect(delta.gone).toEqual([{ role: 'searchbox', name: 'Search', within: 'People' }]);
   });
 
   it('records typed field values redacted, and never carries a secure value or secret plaintext', () => {
@@ -372,6 +406,21 @@ describe('deltaMismatch', () => {
     expect(holds([savedAnchor], [savedMarker, declined])).toBe(false);
     expect(holds([savedAnchor], [savedMarker, declined], [declined])).toBe(true);
     expect(holds([savedAnchor, { role: 'alert', text: 'Card declined' }], [savedMarker, declined])).toBe(true);
+
+    const rollback = node('r', { role: 'status', text: 'Save failed. Transaction rolled back.' });
+    const inputs = [{ pointer: '/name', value: 'Beta123456789' }];
+    const failed = node('f', { role: 'status', text: 'Failed to save Beta123456789' });
+    const mismatch = deltaMismatch({ endAnchors: [savedAnchor] }, nodes([savedMarker, rollback, failed]), none, inputs);
+    expect(mismatch?.unrecordedAlerts).toEqual([{ role: 'status', text: rollback.text }, { role: 'status', text: failed.text }]);
+
+    const created = { role: 'alert', text: 'Created Beta123456789 at 12:04:31' };
+    const current = node('a', { role: 'alert', text: 'Created Beta123456789 at 13:05:32' });
+    const stale = node('a', { role: 'alert', text: 'Created Alpha12345678 at 13:05:32' });
+    const replaced = { endAnchors: [created], goneAnchors: [{ role: 'alert', text: stale.text! }] };
+    expect(deltaMismatch(replaced, nodes([current]), nodes([stale]), inputs)).toBeUndefined();
+    expect(deltaEvidenced(replaced, nodes([current]), [], inputs)).toBe(false);
+    expect(deltaMismatch(replaced, nodes([current, stale]), nodes([stale]), inputs)?.present).toEqual(replaced.goneAnchors);
+    expect(deltaMismatch({ endAnchors: [created] }, nodes([stale]), none, inputs)?.missing).toEqual([created]);
   });
 
   it('masks volatile clock times, ISO instants, and ordinal dates as placeholders when comparing alerts', () => {
