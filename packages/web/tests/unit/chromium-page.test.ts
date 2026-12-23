@@ -3926,7 +3926,7 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('refuses direct form mutations inside hidden, zero-size, inert, modal-blocked, or focus-hidden iframes', async () => {
+  it('refuses direct form mutations inside hidden, zero-size, inert, modal-blocked, or focus-hidden iframes, also when focus swaps in a new field', async () => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(
@@ -3975,6 +3975,24 @@ describe('CdpPage regressions on real Chromium', () => {
           Object.assign(frame.style, { width: '200px', height: '100px', visibility: 'visible' });
           frame.contentDocument.querySelector('#t').addEventListener('focus', () => {
             queueMicrotask(() => { frame.style.visibility = 'hidden'; });
+          }, { once: true });
+        })()`,
+      );
+      await expect(performOnNode(own, reg, await findInFrame('#t'), { kind: 'fill', value: 'SecretValue', sensitive: true }, call(800))).rejects.toMatchObject({
+        code: 'NOT_ACTIONABLE',
+        message: expect.stringContaining('the frame it is in is not visible'),
+      });
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `(() => {
+          const frame = document.querySelector('#f');
+          frame.style.visibility = 'visible';
+          frame.contentDocument.activeElement?.blur();
+          frame.contentDocument.querySelector('#t').addEventListener('focus', (event) => {
+            const field = Object.assign(frame.contentDocument.createElement('input'), { id: 't', value: 'Ada' });
+            event.target.replaceWith(field);
+            field.focus();
+            frame.style.visibility = 'hidden';
           }, { once: true });
         })()`,
       );
