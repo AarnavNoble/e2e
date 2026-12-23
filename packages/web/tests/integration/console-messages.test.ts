@@ -165,6 +165,7 @@ describe('console messages and uncaught errors', () => {
     const date = await screen.evaluate(() => {
       const at = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
       console.log('plain', { id: 7 }, [1, 'two']);
+      console.info('Filled', { qty: 10, price: 100, get value() { return this.qty * this.price; } });
       console.log('at', at);
       console.log('pattern', /^\d+$/g);
       console.log('cache', new Map([['user', 1]]), new Set(['a', 'b']));
@@ -176,6 +177,7 @@ describe('console messages and uncaught errors', () => {
     });
 
     await expect.poll(() => texts(entries())).toEqual([
+      'Filled {qty: 10, price: 100, value: undefined}',
       `at ${date}`,
       'cache Map(1) Set(2)',
       'clicked body',
