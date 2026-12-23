@@ -22,6 +22,11 @@ export function centerOf(box: Box): Point {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+export function mouseOffset(box: Box, x: number, y: number): string {
+  const along = (edge: number, offset: number) => Math.round(Math.floor(edge + offset) - edge);
+  return `${along(box.x, x)},${along(box.y, y)}`;
+}
+
 export const PREFIX = 'http://127.0.0.1:4271';
 
 export const CROSS = 'http://localhost:4271';

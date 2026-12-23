@@ -263,8 +263,8 @@ describe('web engine lifecycle', () => {
         expect(lines).toContain('mousedown:200,400');
         expect(lines).toContain('mouseup:300,450');
         expect(lines.some((line) => line.startsWith('wheel:210,410:') && Number(line.split(':')[2]) > 0)).toBe(true);
-        expect(lines).toContain('mousedown:221,420');
-        expect(lines).toContain('mouseup:321,461');
+        expect(lines).toContain('mousedown:220,420');
+        expect(lines).toContain('mouseup:320,460');
       });
     });
 

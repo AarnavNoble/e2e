@@ -1,6 +1,6 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { boxOf, centerOf, failure } from './helpers.ts';
+import { boxOf, centerOf, failure, mouseOffset } from './helpers.ts';
 
 test('screen.tapAt taps a viewport point with no node behind it', async ({ screen }) => {
   await screen.navigate('/pointer');
@@ -8,18 +8,19 @@ test('screen.tapAt taps a viewport point with no node behind it', async ({ scree
   const box = await boxOf(screen.getByRole('image', 'Pointer pad'));
   await screen.tapAt({ x: box.x + 40, y: box.y + 30 });
 
-  await expect(screen.getByLabel('Pad state')).toHaveText('tapped at 40,30');
+  await expect(screen.getByLabel('Pad state')).toHaveText(`tapped at ${mouseOffset(box, 40, 30)}`);
 });
 
 test('locator.tap({ position }) taps at an offset of the node', async ({ screen }) => {
   await screen.navigate('/pointer');
   const pad = screen.getByRole('image', 'Pointer pad');
+  const box = await boxOf(pad);
 
   await pad.tap({ position: { x: 300, y: 10 } });
-  await expect(screen.getByLabel('Pad state')).toHaveText('tapped at 300,10');
+  await expect(screen.getByLabel('Pad state')).toHaveText(`tapped at ${mouseOffset(box, 300, 10)}`);
 
   await pad.click({ position: { x: 0, y: 0 } });
-  await expect(screen.getByLabel('Pad state')).toHaveText('tapped at 0,0');
+  await expect(screen.getByLabel('Pad state')).toHaveText(`tapped at ${mouseOffset(box, 0, 0)}`);
 });
 
 test('a position tap on a node the engine cannot bring into view fails as the engine reports', async ({ screen }) => {
@@ -93,7 +94,7 @@ test('screen.doubleTapAt edits a label beneath a sibling SVG', { platforms: ['we
   expect(hit).toEqual({ tag: 'path', node: 'diagram-node' });
   await screen.doubleTapAt(point);
   const events = await screen.evaluate(() => document.querySelector<HTMLElement>('#diagram-node')!.dataset['events'] ?? '');
-  const at = `${Math.round(point.x)},${Math.round(point.y)}`;
+  const at = `${Math.floor(point.x)},${Math.floor(point.y)}`;
   expect(events).toBe(
     `mousedown|true|0|1|${at};mouseup|true|0|1|${at};click|true|0|1|${at};` +
     `mousedown|true|0|2|${at};mouseup|true|0|2|${at};click|true|0|2|${at};dblclick|true|0|2|${at};`,

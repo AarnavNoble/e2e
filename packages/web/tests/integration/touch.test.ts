@@ -363,13 +363,14 @@ describe('web({ touchscreen })', () => {
   it('taps a viewport point and a locator position at the requested coordinates', async () => {
     await using session = await launch(touchHost);
     await session.screen.navigate('/');
-    await session.screen.tapAt({ x: 50, y: 30 });
+    await session.screen.evaluate("window.exact = [], addEventListener('touchstart', (event) => exact.push([event.touches[0].clientX, event.touches[0].clientY]))");
+    await session.screen.tapAt({ x: 49.5, y: 30.25 });
     await session.screen.getByRole('button', 'Go').tap({ position: { x: 12, y: 18 } });
     expect(await session.screen.evaluate<string[]>('window.events')).toEqual([
       'touchstart', 'touchend', 'click',
       'touchstart', 'touchend', 'click',
     ]);
-    expect(await session.screen.evaluate<[number, number][]>('window.touchPoints')).toEqual([[50, 30], [12, 18]]);
+    expect(await session.screen.evaluate<[number, number][]>('window.exact')).toEqual([[49.5, 30.25], [12, 18]]);
   });
 
   it('keeps emulating touch after context.storage.clear()', async () => {
