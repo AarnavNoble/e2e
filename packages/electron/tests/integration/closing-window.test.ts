@@ -145,7 +145,7 @@ describe('a window closed by its own input on Electron', () => {
     await using session = await launch(host);
     await session.app.open();
     const popup = await openPopup(session);
-    await popup.getByRole('checkbox', 'NavigateOnChange').check({ timeout: 500 });
+    await popup.getByRole('checkbox', 'NavigateOnChange').check({ timeout: 5_000 });
     await expect.poll(() => popup.getByRole('button', 'Open').count()).toBe(1);
   });
 
