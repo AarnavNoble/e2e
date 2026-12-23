@@ -164,6 +164,16 @@ describe('controls', () => {
     await expect(screen.getByRole('combobox', { name: 'Kind' }).selectOption('work', REFUSAL_WAIT)).rejects.toThrow('an option has the value "work": pass { value: "work" }');
   });
 
+  it('chooses an option whose label holds a nonbreaking space when the label is written with a plain one', async () => {
+    await using context = await launchApp(oneWindow(`<title>Page</title><select aria-label="Delivery"><option value="standard">Standard</option><option value="next">Next&nbsp;day</option></select>`));
+    await context.app.open();
+    const { screen } = context;
+
+    await screen.getByRole('combobox', { name: 'Delivery' }).selectOption('Next day', REFUSAL_WAIT);
+
+    await expect(screen.getByRole('combobox', { name: 'Delivery' })).toHaveValue('next');
+  });
+
   it('fills an element inside an editing host, replacing only its own text, and refuses one inside a host marked read-only', async () => {
     await using context = await launchApp(oneWindow(`<title>Page</title>
       <div id="editor" contenteditable>Before <span data-testid="part">Old</span> after</div>
