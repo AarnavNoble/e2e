@@ -1727,10 +1727,13 @@ export class CdpPage {
     const sends: Promise<unknown>[] = [];
     const wants = (key: keyof PageEmulation): boolean => only === undefined || only === key || (only === 'viewport' && key === 'deviceScaleFactor');
     if (main && wants('viewport') && viewport !== undefined) {
-      sends.push(viewport === null
-        ? session.send('Emulation.clearDeviceMetricsOverride')
-        : session.send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: deviceScaleFactor ?? 1, mobile: false, screenWidth: viewport.width, screenHeight: viewport.height }));
-      if (viewport !== null) sends.push(this.sizeWindow(viewport));
+      if (viewport === null) {
+        sends.push(session.send('Emulation.clearDeviceMetricsOverride'));
+      } else {
+        const metrics = (): Promise<unknown> => session.send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: deviceScaleFactor ?? 1, mobile: false, screenWidth: viewport.width, screenHeight: viewport.height });
+        const sized = this.sizeWindow(viewport);
+        sends.push(sized, only === undefined ? metrics() : sized.then(metrics));
+      }
     }
     if (wants('media') && media !== undefined) {
       const features: Protocol.Emulation.MediaFeature[] = [];

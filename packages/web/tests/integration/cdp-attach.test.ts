@@ -98,8 +98,10 @@ describe('web engine over CDP', () => {
       await browser.shown.navigate('/');
       const sizes = 'JSON.stringify([innerWidth, innerHeight, outerWidth, outerHeight])';
       expect(await browser.shown.evaluate(sizes)).toBe('[1280,720,1280,720]');
+      await browser.shown.evaluate('addEventListener(\'resize\', () => { window.seenOnResize = `${innerWidth}/${outerWidth}`; })');
       await browser.setViewport({ width: 1000, height: 700 });
       expect(await browser.shown.evaluate(sizes)).toBe('[1000,700,1000,700]');
+      await expect.poll(() => browser.shown.evaluate('window.seenOnResize'), { timeout: 5_000 }).toBe('1000/1000');
       await close();
     } finally {
       await worker.dispose(cleanup());
