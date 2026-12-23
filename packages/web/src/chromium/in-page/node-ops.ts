@@ -3205,9 +3205,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       if (type === 'search') return 'searchbox';
       return type === 'hidden' ? null : 'textbox';
     };
+    const rawAriaLabelledByElements: ((this: Element) => readonly Element[] | null) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'ariaLabelledByElements')?.get;
     const hasLandmarkName = (el: Element): boolean => {
       if (hasAttr(el, 'aria-label') || hasAttr(el, 'aria-labelledby')) return true;
-      const labelledBy = (el as Element & { ariaLabelledByElements?: readonly Element[] | null }).ariaLabelledByElements;
+      const labelledBy = rawAriaLabelledByElements?.call(el);
       return (labelledBy?.length ?? 0) > 0;
     };
     const nativeRoleOf = (el: Element): string | null => {
@@ -3424,7 +3425,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       return owned;
     };
     const labelledByTargetsOf = (el: Element): readonly Element[] => {
-      const reflected = (el as Element & { ariaLabelledByElements?: readonly Element[] | null }).ariaLabelledByElements;
+      const reflected = rawAriaLabelledByElements?.call(el);
       if (reflected !== undefined && reflected !== null && reflected.length > 0) return Array.from(reflected);
       const labelledBy = getAttr(el, 'aria-labelledby');
       if (!labelledBy) return [];
