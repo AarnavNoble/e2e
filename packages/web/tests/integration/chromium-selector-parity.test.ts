@@ -691,6 +691,21 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(await nameOf('clear')).toEqual(['Reset']);
   });
 
+  it('names a located control by its hidden <label>, <legend>, <figcaption>, or <caption>, as Playwright does', async () => {
+    await setBoth(`
+      <label for="email" hidden>Email</label><input id="email" data-testid="email">
+      <fieldset data-testid="billing"><legend style="display:none">Billing <span>address</span></legend><input aria-label="Street"></fieldset>
+      <fieldset title="Fallback" data-testid="shipping"><legend aria-hidden="true">Shipping</legend><input aria-label="City"></fieldset>
+      <figure data-testid="chart"><figcaption style="visibility:hidden">Revenue</figcaption><img alt="Bars" src="data:,"></figure>
+      <table data-testid="prices"><caption hidden>Prices</caption><tr><td>1</td></tr></table>
+    `);
+    const expected = [['email', 'Email'], ['billing', 'Billing address'], ['shipping', 'Shipping'], ['chart', 'Revenue'], ['prices', 'Prices']];
+    const located = (await handle.locate(rawSelector('[data-testid]'), op)).map((node) => [node.testId, node.name ?? '']);
+    const playwright = await Promise.all(expected.map(async ([id]) => [id, (await pwPage.getByTestId(id!).ariaSnapshot()).split('"')[1]]));
+    expect(playwright).toEqual(expected);
+    expect(located).toEqual(expected);
+  });
+
   it('leaves an aria-owns target inside a hidden container out of the owner name, as Playwright getByRole() does', async () => {
     await setBoth('<div role="tablist"><button role="tab" aria-owns="count" data-testid="tab">Events</button></div><div hidden><span id="count">10</span></div>');
     for (const [name, ids] of [['Events', ['tab']], ['Events10', []]] as const) {
