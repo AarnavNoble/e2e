@@ -118,6 +118,10 @@ describe('support helpers', () => {
     it('counts a row flush with an edge that has content past it as cut off, and one at a list end as inside', () => {
       expect(centringDrags({ x: 0, y: 460, width: 200, height: 40 }, list, 'points')).toHaveLength(1);
       expect(centringDrags({ x: 0, y: 460, width: 200, height: 40 }, { ...list, hiddenBelow: false }, 'points')).toEqual([]);
+
+      const dp = (px: number) => px / 2.625;
+      const listWithRoundedUpBottom = { x: 0, y: dp(283), width: dp(1080), height: dp(1925), hiddenAbove: false, hiddenBelow: true };
+      expect(centringDrags({ x: dp(42), y: dp(2091), width: dp(482), height: dp(117) }, listWithRoundedUpBottom, 'dp')).toHaveLength(1);
     });
 
     it('leaves a row a fraction of a pixel past the top of a list at its top where it is, so the list is not pulled to refresh', () => {
