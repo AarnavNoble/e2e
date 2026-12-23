@@ -829,8 +829,9 @@ export class CdpPage {
     const deadline = Date.now() + options.timeoutMs;
     for (let raceRetries = 0; ;) {
       if (this.evaluationStalled()) {
-        if (this.stallHeld()) return this.loadingTitle();
-        await this.waitFor(() => (!this.evaluationStalled() || this.stallHeld() ? true : undefined), Math.max(1, deadline - Date.now()), 'page title', options.signal);
+        const loading = this.loadingTitle();
+        if (loading !== '' || this.stallHeld()) return loading;
+        await this.waitFor(() => (!this.evaluationStalled() || this.stallHeld() || this.loadingTitle() !== '' ? true : undefined), Math.max(1, deadline - Date.now()), 'page title', options.signal);
         continue;
       }
       const stall = this.waitForStall();
@@ -2054,7 +2055,7 @@ export class CdpPage {
       if (frame !== undefined) frame.loadError = undefined;
     }
     if (event.type === 'EventSource' || event.type === 'WebSocket') return;
-    if (this.inflight.size === 0) this.changed();
+    if (this.inflight.size === 0 || this.pendingDocument?.key === key) this.changed();
     this.inflight.set(event.requestId, { sessionId: session.sessionId, frameId: event.frameId, loaderId: event.loaderId });
   }
 

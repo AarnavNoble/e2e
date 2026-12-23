@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EngineSnapshot, LocatorExpression, SemanticNode } from '@e2e-dev/core/engine';
 import { createHandleSession } from '@e2e-dev/core/lib/engine/session';
 import type { WebEngine } from '../../src/engine.ts';
-import { driverOf, call, focusOpened, openHandle, startWorker, type Driver, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
+import { driverOf, call, focusOpened, openHandle, startWorker, testPage, type Driver, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
 
 const PAGES: Readonly<Record<string, string>> = {
   '/opener': `<!doctype html><title>Opener</title><h1>Opener</h1>
@@ -181,6 +181,15 @@ describe('tabs', () => {
       await expect.poll(() => hanging.size).toBe(1);
       expect(await tabsOf(handle)).toEqual({ count: 1, focused: 0 });
       expect(await browser.shown.url()).toBe(`${url}/opener`);
+    });
+  });
+
+  it('reads the loading title of a tab waiting for a slow server at once', async () => {
+    await withAttempt(async (handle) => {
+      const waiting = hanging.size;
+      await (await testPage(handle)).evaluate(() => { location.href = '/hang'; });
+      await expect.poll(() => hanging.size).toBe(waiting + 1);
+      expect(await handle.screens.title(call({ timeoutMs: 5_000 }))).toBe(`Loading ${url}/hang`);
     });
   });
 
