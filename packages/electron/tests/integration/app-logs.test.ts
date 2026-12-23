@@ -151,6 +151,32 @@ describe('the app log', () => {
     expect(await context.screen.logs.snapshot()).toEqual([]);
   });
 
+  it('lets the app collect an object it logged, in a window or the main process, once the console history drops it', async () => {
+    await using context = await launchApp(`app.commandLine.appendSwitch('js-flags', '--expose-gc');
+      require('node:v8').setFlagsFromString('--expose-gc');
+      globalThis.collect = require('node:vm').runInNewContext('gc');
+      ${LOADED}`);
+    await context.app.open();
+    const logRecord = (): void => {
+      const record = { id: 1 };
+      console.log('record', record);
+      Reflect.set(globalThis, 'logged', new WeakRef(record));
+      for (let line = 0; line < 1000; line += 1) console.log('filler');
+      console.log('logged');
+    };
+    const collected = (): boolean => (Reflect.get(globalThis, 'logged') as WeakRef<object>).deref() === undefined;
+
+    await context.screen.evaluate(logRecord);
+    await expect.poll(async () => (await context.screen.logs.snapshot()).map(({ text }) => text)).toContain('logged');
+    await context.screen.evaluate(() => (Reflect.get(globalThis, 'gc') as () => void)());
+    expect(await context.screen.evaluate(collected)).toBe(true);
+
+    await context.app.evaluate(logRecord);
+    await expect.poll(async () => (await context.app.logs.snapshot()).map(({ text }) => text)).toContain('[main] logged');
+    await context.app.evaluate(() => (Reflect.get(globalThis, 'collect') as () => void)());
+    expect(await context.app.evaluate(collected)).toBe(true);
+  });
+
   it('leaves out what a window logs while it shows a file outside the app, and keeps the app\'s own lines', async () => {
     const outside = path.join(tempFolder(), 'outside.html');
     writeFileSync(outside, '<title>Outside</title><script>console.error("private line"); setTimeout(() => { throw new Error("private error"); });</script>');

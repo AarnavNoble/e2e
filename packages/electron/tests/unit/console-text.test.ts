@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Protocol } from 'devtools-protocol';
-import { exceptionEvent, locationOf } from '../../src/console-text.ts';
+import { consoleText, exceptionEvent, locationOf } from '../../src/console-text.ts';
 
 function frame(lineNumber: number, columnNumber: number, functionName = 'load'): Protocol.Runtime.CallFrame {
   return { functionName, scriptId: '1', url: 'file:///app/index.js', lineNumber, columnNumber };
@@ -9,6 +9,12 @@ function frame(lineNumber: number, columnNumber: number, functionName = 'load'):
 function thrown(details: Partial<Protocol.Runtime.ExceptionDetails>): Protocol.Runtime.ExceptionDetails {
   return { exceptionId: 1, text: 'Uncaught', lineNumber: 0, columnNumber: 0, ...details };
 }
+
+describe('consoleText', () => {
+  it('prints a symbol as V8 describes it, since the protocol sends it with no value', () => {
+    expect(consoleText([{ type: 'string', value: 'id' }, { type: 'symbol', description: 'Symbol(session)', objectId: '1' }])).toBe('id Symbol(session)');
+  });
+});
 
 describe('locationOf', () => {
   it('counts the top frame\'s line and column from 1', () => {

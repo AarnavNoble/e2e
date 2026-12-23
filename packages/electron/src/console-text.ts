@@ -1,14 +1,22 @@
 import type { Protocol } from 'devtools-protocol';
 import type { EngineEvent, LogLevel, LogLocation } from '@e2e-dev/core/engine';
+import type { Session } from './cdp/connection.ts';
 
 export function consoleText(args: readonly Protocol.Runtime.RemoteObject[]): string {
   return args.map(argumentText).join(' ');
+}
+
+export function releaseArguments(session: Session, args: readonly Protocol.Runtime.RemoteObject[] | undefined): void {
+  for (const arg of args ?? []) {
+    if (arg.objectId !== undefined) void session.send('Runtime.releaseObject', { objectId: arg.objectId }).catch(() => undefined);
+  }
 }
 
 function argumentText(arg: Protocol.Runtime.RemoteObject): string {
   if (arg.unserializableValue !== undefined) return arg.unserializableValue;
   if (arg.type === 'string') return String(arg.value);
   if (arg.type === 'undefined') return 'undefined';
+  if (arg.type === 'symbol') return arg.description ?? 'Symbol()';
   if (arg.type !== 'object' && arg.type !== 'function') return String(arg.value);
   if (arg.subtype === 'null') return 'null';
   const plain = arg.subtype === 'array' || (arg.subtype === undefined && arg.className === 'Object');
