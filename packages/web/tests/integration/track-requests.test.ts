@@ -94,6 +94,11 @@ function startTestServer(hits: Map<string, number>): Promise<{ server: Server; u
       response.end();
       return;
     }
+    if (pathname === '/api/prefetched') {
+      response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'max-age=60', 'content-length': '11' });
+      response.end('{"sku":"B"}');
+      return;
+    }
     if (pathname === '/api/no-content') {
       response.writeHead(204);
       response.end();
@@ -377,10 +382,10 @@ describe.each(BROWSERS)('context.trackRequests and route times on %s', (browserN
     await expect(done.response!.json()).resolves.toEqual({ released: true });
   });
 
-  it('eagerly buffers bounded response bodies across navigation and handles empty, redirect, and cut responses', async () => {
+  it('eagerly buffers bounded response bodies across navigation and handles empty, redirect, cut, and prefetched responses', async () => {
     await browser.shown.navigate('/');
     const orders = await browser.trackRequests('**/api/orders*');
-    const specials = await browser.trackRequests('**/api/{empty,no-content,redirect,cut}');
+    const specials = await browser.trackRequests('**/api/{empty,no-content,redirect,cut,prefetched}');
 
     await browser.shown.evaluate(async () => {
       await (await fetch('/api/orders?seq=nav', { method: 'POST', body: 'hello' })).text();
@@ -388,11 +393,15 @@ describe.each(BROWSERS)('context.trackRequests and route times on %s', (browserN
       await (await fetch('/api/no-content')).text();
       await (await fetch('/api/redirect')).text();
       await fetch('/api/cut').then((r) => r.text()).catch(() => undefined);
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = '/api/prefetched';
+      document.head.append(link);
       return null;
     });
 
     const orderEntry = await orders.waitFor();
-    await expect.poll(() => specials.count).toBe(4);
+    await expect.poll(() => specials.requests().filter((r) => r.state !== 'pending').length).toBe(5);
     await browser.shown.navigate('/other');
 
     await expect(orderEntry.response!.json()).resolves.toEqual({
@@ -405,11 +414,13 @@ describe.each(BROWSERS)('context.trackRequests and route times on %s', (browserN
     const noContent = specials.requests().find((r) => r.url.endsWith('/api/no-content'))!;
     const redirect = specials.requests().find((r) => r.url.endsWith('/api/redirect'))!;
     const cut = specials.requests().find((r) => r.url.endsWith('/api/cut'))!;
+    const prefetched = specials.requests().find((r) => r.url.endsWith('/api/prefetched'))!;
 
     await expect(empty.response!.text()).resolves.toBe('');
     await expect(noContent.response!.text()).resolves.toBe('');
     await expect(redirect.response!.text()).rejects.toMatchObject({ code: 'ACTION_FAILED' });
     await expect(cut.response!.text()).rejects.toMatchObject({ code: 'ACTION_FAILED' });
+    await expect(prefetched.response!.json()).resolves.toEqual({ sku: 'B' });
 
     await browser.shown.navigate('/');
     const unbuffered = await browser.trackRequests('**/api/orders*', { captureBodies: false });

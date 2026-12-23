@@ -224,13 +224,13 @@ function webResponse(url: string, status: number, statusText: string, headers: H
 
 const REFETCH_SAFE_TYPES: ReadonlySet<Protocol.Network.ResourceType> = new Set(['Font', 'Image', 'Manifest', 'Media', 'Script', 'Stylesheet', 'TextTrack']);
 
-function refetchable(request: WebRequest, sent: InFlight, response: Protocol.Network.Response): boolean {
+export function refetchable(request: WebRequest, resourceType: Protocol.Network.ResourceType | undefined, response: Protocol.Network.Response): boolean {
   if (request.method !== 'GET' || !Number(lowercaseNames(response.headers)['content-length'])) return false;
-  if (sent.resourceType !== undefined && REFETCH_SAFE_TYPES.has(sent.resourceType)) return true;
+  if (resourceType !== undefined && REFETCH_SAFE_TYPES.has(resourceType)) return true;
   return request.headers['sec-purpose']?.startsWith('prefetch') === true;
 }
 
-async function loadFromCache(session: Session, url: string, frameId: string | undefined): Promise<Buffer> {
+export async function loadFromCache(session: Session, url: string, frameId: string | undefined): Promise<Buffer> {
   const { resource } = await session.send('Network.loadNetworkResource', {
     url, ...(frameId === undefined ? {} : { frameId }), options: { disableCache: false, includeCredentials: true },
   });
@@ -699,7 +699,7 @@ export class CdpNetworkManager {
         if (finished === session) throw cause;
         return session.send('Network.getResponseBody', { requestId });
       });
-      if (result.body || fulfilled || !refetchable(request, sent, response)) return Buffer.from(result.body, result.base64Encoded ? 'base64' : 'utf8');
+      if (result.body || fulfilled || !refetchable(request, sent.resourceType, response)) return Buffer.from(result.body, result.base64Encoded ? 'base64' : 'utf8');
       return loadFromCache(session, request.url, sent.frameId);
     };
     let pending: Promise<Buffer> | undefined;

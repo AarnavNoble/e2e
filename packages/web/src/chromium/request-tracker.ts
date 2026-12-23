@@ -4,13 +4,17 @@ import { raceTimeout } from '../network-trace.ts';
 import { lowercaseNames } from '../protected-app.ts';
 import type { RequestTrackerHub, TrackedResponseSource } from '../request-tracker.ts';
 import type { Session } from './cdp/connection.ts';
-import { requestView } from './network.ts';
+import type { WebRequest } from '../browser.ts';
+import { loadFromCache, refetchable, requestView } from './network.ts';
 
 const REDIRECT_BODY = 'Response body is unavailable for redirect responses';
 
 interface Hop {
   readonly requestId: string;
   readonly session: Session;
+  readonly request: WebRequest;
+  readonly resourceType: Protocol.Network.ResourceType | undefined;
+  readonly frameId: string | undefined;
   readonly startTimestamp: number;
   readonly announcedMs: number;
   bodyBytes: number;
@@ -22,7 +26,7 @@ function elapsedMs(hop: Hop, timestamp: number): number {
   return Math.max(0, Math.round((timestamp - hop.startTimestamp) * 1000));
 }
 
-async function readBody(hop: Hop): Promise<Buffer> {
+async function readBody(hop: Hop, response: Protocol.Network.Response): Promise<Buffer> {
   const ended = await hop.ended;
   if (typeof ended === 'string') throw new Error(ended);
   const { requestId, session } = hop;
@@ -30,7 +34,8 @@ async function readBody(hop: Hop): Promise<Buffer> {
     if (ended === session) throw cause;
     return session.send('Network.getResponseBody', { requestId });
   });
-  return Buffer.from(body.body, body.base64Encoded ? 'base64' : 'utf8');
+  if (body.body || !refetchable(hop.request, hop.resourceType, response)) return Buffer.from(body.body, body.base64Encoded ? 'base64' : 'utf8');
+  return loadFromCache(session, hop.request.url, hop.frameId);
 }
 
 export class CdpRequestFeed {
@@ -50,7 +55,7 @@ export class CdpRequestFeed {
       hops.delete(requestId);
       return hop;
     };
-    session.on('Network.requestWillBeSent', ({ requestId, request, redirectResponse, type, timestamp, wallTime, initiator }) => {
+    session.on('Network.requestWillBeSent', ({ requestId, request, redirectResponse, type, frameId, timestamp, wallTime, initiator }) => {
       const previous = hops.get(requestId);
       if (previous !== undefined) {
         if (redirectResponse === undefined) return;
@@ -61,9 +66,10 @@ export class CdpRequestFeed {
       if (!hub.active || initiator.type === 'preflight' || /^data:/i.test(request.url) || isLeftOut()) return;
       let end!: Hop['end'];
       const ended = new Promise<Session | string>((resolve) => { end = resolve; });
-      const hop: Hop = { requestId, session, startTimestamp: timestamp, announcedMs: Date.now(), bodyBytes: 0, ended, end };
+      const view = requestView(request);
+      const hop: Hop = { requestId, session, request: view, resourceType: type, frameId, startTimestamp: timestamp, announcedMs: Date.now(), bodyBytes: 0, ended, end };
       hops.set(requestId, hop);
-      hub.request(hop, { request: requestView(request), resourceType: (type ?? 'Other').toLowerCase(), startedAt: new Date(wallTime * 1000).toISOString() });
+      hub.request(hop, { request: view, resourceType: (type ?? 'Other').toLowerCase(), startedAt: new Date(wallTime * 1000).toISOString() });
     });
     session.on('Network.responseReceived', ({ requestId, response, timestamp }) => {
       const hop = hops.get(requestId);
@@ -92,7 +98,7 @@ export class CdpRequestFeed {
   }
 
   private response(hop: Hop, response: Protocol.Network.Response, timestamp: number): TrackedResponseSource {
-    const read = (): Promise<Buffer> => readBody(hop);
+    const read = (): Promise<Buffer> => readBody(hop, response);
     return {
       url: response.url,
       status: response.status,
