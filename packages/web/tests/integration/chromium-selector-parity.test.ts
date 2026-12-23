@@ -513,6 +513,23 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(tree).toContain('"name":"Apples"');
   });
 
+  it('gives a located field an empty name, not its aria-placeholder or editor placeholder, though the tree shows the placeholder', async () => {
+    await setBoth(`
+      <div contenteditable="true" role="textbox" data-placeholder="Describe" data-testid="editor"><p><br></p></div>
+      <div contenteditable="true" placeholder="Reason" data-testid="ce"></div>
+      <textarea aria-placeholder="Notes" data-testid="notes"></textarea>
+      <input aria-placeholder="Reference" data-testid="ref">
+      <input placeholder="Postcode" data-testid="native">
+    `);
+    const located = (await handle.locate(rawSelector('[data-testid]'), op)).map((node) => [node.testId, node.name ?? '']);
+    const unnamed = await pwPage.getByRole('textbox', { name: '', exact: true }).evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+    expect(unnamed).toEqual(['editor', 'notes', 'ref']);
+    expect(located).toEqual([['editor', ''], ['ce', ''], ['notes', ''], ['ref', ''], ['native', 'Postcode']]);
+    const tree = JSON.stringify((await handle.observe({}, op)).root);
+    expect(tree).toContain('"name":"Describe"');
+    expect(tree).toContain('"name":"Notes"');
+  });
+
   it('leaves an aria-owns target inside a hidden container out of the owner name, as Playwright getByRole() does', async () => {
     await setBoth('<div role="tablist"><button role="tab" aria-owns="count" data-testid="tab">Events</button></div><div hidden><span id="count">10</span></div>');
     for (const [name, ids] of [['Events', ['tab']], ['Events10', []]] as const) {

@@ -157,6 +157,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     widgetValue: boolean;
     contentNames: boolean;
     hiddenNames: boolean;
+    placeholderNames: boolean;
   } =
     options.mode.kind === 'tree'
       ? {
@@ -173,6 +174,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           widgetValue: false,
           contentNames: true,
           hiddenNames: true,
+          placeholderNames: true,
         }
       : {
           attributes: null,
@@ -188,6 +190,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           widgetValue: true,
           contentNames: false,
           hiddenNames: false,
+          placeholderNames: false,
         };
 
   const memoized = <T,>(compute: (el: Element) => T): ((el: Element) => T) => {
@@ -1593,11 +1596,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (title !== null && title.trim() !== '') return title.trim();
     if (el instanceof HTMLInputElement && el.type === 'image') return 'Submit';
     if (isPlaceholderNamed(el, role)) {
-      const placeholder = accnameOnly && !isNativeTextControl(el) ? null : getAttr(el, 'placeholder');
+      const strict = accnameOnly || !projection.placeholderNames;
+      const placeholder = strict && !isNativeTextControl(el) ? null : getAttr(el, 'placeholder');
       if (placeholder !== null && placeholder.trim() !== '') return placeholder.trim();
       const ariaPlaceholder = getAttr(el, 'aria-placeholder');
-      if (!accnameOnly && ariaPlaceholder !== null && ariaPlaceholder.trim() !== '') return ariaPlaceholder.trim();
-      if (!accnameOnly && isEditingHost(el)) return editorPlaceholderOf(el);
+      if (!strict && ariaPlaceholder !== null && ariaPlaceholder.trim() !== '') return ariaPlaceholder.trim();
+      if (!strict && isEditingHost(el)) return editorPlaceholderOf(el);
     }
     return null;
   };
@@ -2486,10 +2490,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
     const needsRoleName = (el: Element, role: string): boolean => {
       if (prohibitsName(role)) return true;
-      if (isPlaceholderNamed(el, role)) {
-        if (hasAttribute.call(el, 'aria-placeholder') || (!isNativeTextControl(el) && hasAttribute.call(el, 'placeholder'))) return true;
-        if (isEditingHost(el) && editorPlaceholderOf(el) !== null) return true;
-      }
       if (associatedLabels(el).some(needsAccname)) return true;
       const caption = namingChildOf(el);
       if (caption !== undefined && needsAccname(caption)) return true;
