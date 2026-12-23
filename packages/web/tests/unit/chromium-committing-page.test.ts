@@ -35,6 +35,7 @@ const DEFAULT_REPLIES: Readonly<Record<string, object>> = {
 
 async function attachScriptedPage(
   reply: (command: Command, count: number, emit: (message: object) => void) => Reply | 'defer' | undefined,
+  options: { readonly remote?: boolean } = {},
 ) {
   let receive: (message: unknown) => void = () => undefined;
   const counts = new Map<string, number>();
@@ -60,7 +61,7 @@ async function attachScriptedPage(
     close() {},
   };
   const connection = new Connection(transport);
-  const page = await CdpPage.attach({ connection, targetId: 'T1', sessionId: 'S1' });
+  const page = await CdpPage.attach({ connection, targetId: 'T1', sessionId: 'S1', ...options });
   return { page, counts, connection };
 }
 
@@ -403,5 +404,21 @@ describe('readDocument CDP transfer', () => {
     } finally {
       connection.close();
     }
+  });
+});
+
+describe('CdpPage navigation the browser fails without a reason', () => {
+  const url = 'http://127.0.0.1:1/';
+  const failing = (command: Command) => command.method === 'Page.navigate' ? { result: { frameId: 'F1', loaderId: 'L2', errorText: 'Navigation failed' } } : undefined;
+
+  it('asks the host why only for a local browser and a request no route aborted', async () => {
+    const local = await attachScriptedPage(failing);
+    const remote = await attachScriptedPage(failing, { remote: true });
+    const options = { timeoutMs: 5_000, appUnreachable: true };
+    await expect(local.page.navigate(url, options)).rejects.toMatchObject({ code: 'APP_UNREACHABLE', message: 'ECONNREFUSED' });
+    await expect(remote.page.navigate(url, options)).rejects.toThrow(`Navigation failed at ${url}`);
+    await expect(local.page.navigate(url, { ...options, checkRouteAbort: () => url })).rejects.toMatchObject({ code: 'ACTION_FAILED', message: expect.stringContaining('a route aborted') });
+    local.connection.close();
+    remote.connection.close();
   });
 });

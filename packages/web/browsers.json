@@ -1,0 +1,69 @@
+{
+  "chromium": {
+    "version": "161.0.8219.4"
+  },
+  "firefox": {
+    "darwin-arm64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-firefox-macos-arm64-2312f185daa3.tar.gz",
+      "sha256": "57f7b07766c61e0e45cd42805da5e951bce56354de520c21a1d205c7b8aa7190",
+      "executable": "e2e-browser-cdp-firefox-macos-arm64-2312f185daa3/e2e-browser-cdp"
+    },
+    "linux-x64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-firefox-linux-x64-2312f185daa3.tar.gz",
+      "sha256": "6fb472df48931a3f2cc70cf7a92c904025a00a2f455e1b6a8ff6452a5a520127",
+      "executable": "e2e-browser-cdp-firefox-linux-x64-2312f185daa3/e2e-browser-cdp"
+    },
+    "linux-arm64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-firefox-linux-arm64-2312f185daa3.tar.gz",
+      "sha256": "115131ac52541c7b22d5bc27c5e6c10d2903d679f595f2c4581bed3d763325e3",
+      "executable": "e2e-browser-cdp-firefox-linux-arm64-2312f185daa3/e2e-browser-cdp"
+    },
+    "win32-x64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-firefox-windows-x64-2312f185daa3.zip",
+      "sha256": "4c4449f10511e18c823b3bde328fe57606ff95bc551b690a048136a77c7adf40",
+      "executable": "e2e-browser-cdp-firefox-windows-x64-2312f185daa3/e2e-cdp.exe"
+    },
+    "win32-arm64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-firefox-windows-x64-2312f185daa3.zip",
+      "sha256": "4c4449f10511e18c823b3bde328fe57606ff95bc551b690a048136a77c7adf40",
+      "executable": "e2e-browser-cdp-firefox-windows-x64-2312f185daa3/e2e-cdp.exe"
+    }
+  },
+  "webkit": {
+    "darwin-arm64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-webkit-macos-arm64-2312f185daa3.tar.gz",
+      "sha256": "16ad49dab87245556626a16ba0bf364708008ae199517641617ffb944e9e2754",
+      "executable": "e2e-browser-cdp-webkit-macos-arm64-2312f185daa3/e2e-browser-cdp"
+    },
+    "linux-x64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-webkit-linux-x64-2312f185daa3.tar.gz",
+      "sha256": "127a6345235aa7822a8fa1157c0ab673e4b5918057d858ca78ae2e95006c0597",
+      "executable": "e2e-browser-cdp-webkit-linux-x64-2312f185daa3/e2e-browser-cdp"
+    },
+    "linux-arm64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-webkit-linux-arm64-2312f185daa3.tar.gz",
+      "sha256": "693b78e821b44e9d1c0e160fc38ab7d0de48d87b20075bbaeace0060ed3db0e9",
+      "executable": "e2e-browser-cdp-webkit-linux-arm64-2312f185daa3/e2e-browser-cdp"
+    },
+    "win32-x64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-webkit-windows-x64-2312f185daa3.zip",
+      "sha256": "dcb13e82773939d0fba5a6595f20479545af8a103f39c57b811496d8c12693ee",
+      "executable": "e2e-browser-cdp-webkit-win-x64-2312f185daa3/e2e-cdp.exe"
+    },
+    "win32-arm64": {
+      "version": "v0.5.7",
+      "url": "https://downloads.e2e.com/browser/releases/v0.5.7/e2e-browser-cdp-webkit-windows-x64-2312f185daa3.zip",
+      "sha256": "dcb13e82773939d0fba5a6595f20479545af8a103f39c57b811496d8c12693ee",
+      "executable": "e2e-browser-cdp-webkit-win-x64-2312f185daa3/e2e-cdp.exe"
+    }
+  }
+}

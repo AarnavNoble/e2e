@@ -364,18 +364,16 @@ const PAGE_READ = `function (readSemantics, options, selectors, base64, enterFra
     }
   }
   if (document.documentElement === null) {
-    const empty = encodeJsonTransfer({ nodes: [], ids: [], truncated: false, href: location.href, title: '', viewport: { width: innerWidth, height: innerHeight }, scroll: { x: scrollX, y: scrollY }, selected: {}, invalid }, base64);
-    if (!enterFrames) return empty;
-    return typeof empty === 'string' ? empty : JSON.stringify(empty);
+    return encodeJsonTransfer({ nodes: [], ids: [], truncated: false, href: location.href, title: '', viewport: { width: innerWidth, height: innerHeight }, scroll: { x: scrollX, y: scrollY }, selected: {}, invalid }, base64);
   }
   const read = readSemantics(document.documentElement, { ...options, registry: registryKey, keep });
   const listed = new Set(read.ids);
   const selected = Object.create(null);
   for (const selector in matched) selected[selector] = matched[selector].map((element) => element[REF_KEY]).filter((id) => listed.has(id));
   const registry = globalThis[Symbol.for(registryKey)];
-  // Where a locator counts each listed element inside a shadow root, as Playwright's selectors walk them: a root's own
+  // Where a locator counts each listed element inside a shadow root, as selectors walk them: a root's own
   // elements first, then each shadow root its elements host, in their order, the same way. A closed root, which
-  // Playwright never enters, comes after all of those, in the order the read meets them. Only a locator read pays for it.
+  // selectors never enter, comes after all of those, in the order the read meets them. Only a locator read pays for it.
   const closedRoots = globalThis[Symbol.for(${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)})];
   let textMatches;
   if (Array.isArray(textPatterns) && textPatterns.length > 0) {
@@ -547,7 +545,7 @@ const PAGE_READ = `function (readSemantics, options, selectors, base64, enterFra
         if (roots === undefined) return [];
         return roots.slice().sort((a, b) => (a.host.compareDocumentPosition(b.host) & 4 ? -1 : 1));
       };
-      // Collect every closed shadow root in host document order (DFS), matching Playwright's closedRootsUnder.
+      // Collect every closed shadow root in host document order (DFS).
       const closedList = [];
       const collectClosed = (above) => {
         for (const root of sortRoots(above)) {
@@ -600,9 +598,10 @@ const PAGE_READ = `function (readSemantics, options, selectors, base64, enterFra
     const at = read.nodes[index].frame;
     if (at !== undefined) frames[at] = registry?.get(read.ids[index])?.deref() ?? null;
   }
-  const payload = typeof sent === 'string' ? sent : JSON.stringify(data);
-  return frames.length === 0 ? payload : [payload, ...frames];
+  return frames.length === 0 ? sent : [sent, ...frames];
 }`;
+
+type DocumentData = JsonTransfer<Omit<DocumentRead, 'frameIds'>>;
 
 export async function readDocument(page: CdpPage, frameId: string, settings: ReadSettings, request: ReadRequest): Promise<DocumentRead> {
   const frame = page.frame(frameId);
@@ -627,7 +626,7 @@ export async function readDocument(page: CdpPage, frameId: string, settings: Rea
   if (!enterFrames) {
     const value: unknown = (await page.callFunction(frameId, PAGE_READ, args, { readSemantics: true })).value;
     if (value == null) throw stale('the page answered the read with no data');
-    return { ...decodeJsonTransfer(value as JsonTransfer<Omit<DocumentRead, 'frameIds'>>), frameIds: [] };
+    return { ...decodeJsonTransfer(value as DocumentData), frameIds: [] };
   }
   const objectGroup = newObjectGroup();
   let releaseGroup = true;
@@ -635,18 +634,21 @@ export async function readDocument(page: CdpPage, frameId: string, settings: Rea
     const answer = await page.callFunction(frameId, PAGE_READ, args, { returnByValue: false, objectGroup, readSemantics: true });
     if (typeof answer.value === 'string') {
       releaseGroup = false;
-      return { ...decodeJsonTransfer(answer.value as JsonTransfer<Omit<DocumentRead, 'frameIds'>>), frameIds: [] };
+      return { ...decodeJsonTransfer(answer.value as DocumentData), frameIds: [] };
     }
     if (answer.objectId === undefined) throw stale('the page answered the read with no data');
+    const copy = (objectId: string) => page.callOn<DocumentData>(frameId, objectId, 'function () { return this; }');
+    if (answer.subtype !== 'array') return { ...decodeJsonTransfer(await copy(answer.objectId)), frameIds: [] };
     const { result: properties } = await session.send('Runtime.getProperties', { objectId: answer.objectId, ownProperties: true });
     const items = new Map<number, { readonly value?: unknown; readonly objectId?: string | undefined }>();
     for (const property of properties) {
       if (!/^\d+$/.test(property.name) || property.value === undefined) continue;
       items.set(Number(property.name), property.value);
     }
-    const first = items.get(0)?.value;
-    if (typeof first !== 'string') throw stale('the page answered the read with no data');
-    const data = decodeJsonTransfer(first as JsonTransfer<Omit<DocumentRead, 'frameIds'>>);
+    const first = items.get(0);
+    const sent = first?.objectId === undefined ? first?.value : await copy(first.objectId);
+    if (sent == null) throw stale('the page answered the read with no data');
+    const data = decodeJsonTransfer(sent as DocumentData);
     const frameIds = await Promise.all(
       Array.from({ length: Math.max(0, items.size - 1) }, async (_, index) => {
         const objectId = items.get(index + 1)?.objectId;

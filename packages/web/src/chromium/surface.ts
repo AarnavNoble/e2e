@@ -42,6 +42,7 @@ import {
 } from '@e2e-dev/core/engine';
 import type { AppOpenOptions } from '@e2e-dev/core';
 import type { BrowserMembers } from '../browser.ts';
+import { BROWSER_TITLES, type BrowserName } from '../browser-connection.ts';
 import type { ClockCall } from '../clock.ts';
 import { DialogRouter } from '../dialogs.ts';
 import type { WebExtension } from '../fixtures.ts';
@@ -49,7 +50,7 @@ import type { WebMedia } from '../media.ts';
 import { withConnectionBudget, withOperationDeadline, type ConnectionBudget, type OperationBound } from '../operation-budget.ts';
 import { contextSettings, isPersistent, persistentContextLimit, type WebLaunchOptions } from '../options.ts';
 import { navigationEvent, urlResolver } from '../page-members.ts';
-import { grantedPermissions, grantPermissions } from '../permissions.ts';
+import { grantedPermissions, grantPermissions, requireConnectedPermissions } from '../permissions.ts';
 import { RefIds } from '../refs.ts';
 import { RouteLimit, routePatternsEqual, toRoutePattern } from '../route-pattern.ts';
 import { ProviderVideo } from '../provider-video.ts';
@@ -80,6 +81,7 @@ import { attachPersistentChromium, recoveryFailed, verifyRecoveredPage, type Cdp
 import { chromiumScreensOf } from './screens.ts';
 import { exportStorageState, importStorageState } from './storage.ts';
 import { releaseTarget, TargetRouter } from './targets.ts';
+import { UploadStaging } from './uploads.ts';
 import { VideoRecorder } from './video.ts';
 import { ChromiumConnection } from './shared-browser.ts';
 import type { ChromiumPersistentBinding, ChromiumWorker } from './worker.ts';
@@ -115,6 +117,7 @@ const PERMISSION_TYPES: Readonly<Record<string, Protocol.Browser.PermissionType>
   'local-fonts': 'localFonts',
   'local-network-access': 'localNetworkAccess',
   'screen-wake-lock': 'wakeLockScreen',
+  'persistent-storage': 'durableStorage',
 };
 
 const NEWER_PERMISSION_TYPES: Readonly<Record<string, readonly Protocol.Browser.PermissionType[]>> = {
@@ -146,6 +149,7 @@ interface Binding {
   readonly origins: Set<string>;
   readonly network: CdpNetworkManager;
   readonly downloads: CdpDownloadManager;
+  readonly uploads: UploadStaging | undefined;
   readonly sessions: Map<string, string>;
   readonly infos: Map<string, Protocol.Target.TargetInfo>;
   readonly waiters: Map<string, (sessionId: string) => void>;
@@ -181,12 +185,14 @@ interface AttemptRecording {
   abandon(signal: AbortSignal): Promise<void>;
 }
 
+export const WEB_SURFACE = Symbol('e2e.web.surface');
+
 function providerRecording(video: ProviderVideo): AttemptRecording {
   return {
-    arm: (_session, signal) => video.arm(null, signal),
-    pageOpened: () => video.pageOpened(),
-    pageClosing: () => video.pageClosing(),
-    pageClosed: () => video.pageClosed(),
+    arm: (_session, signal) => video.arm(signal),
+    pageOpened: async () => undefined,
+    pageClosing: async () => undefined,
+    pageClosed: async () => undefined,
     stop: (signal) => video.stop(signal),
     abandon: (signal) => video.abandon(signal),
   };
@@ -480,6 +486,13 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
 
   private async bind(browser: LaunchedChromium, contextId: string, commandContextId: string | undefined, identity: CdpPersistentIdentity | undefined): Promise<Binding> {
     const { connection } = browser;
+    if (this.settings.touchscreen && browser.browser !== 'chromium') {
+      throw new ConfigurationError('UNSUPPORTED_CAPABILITY', `web({ touchscreen: true }) is only supported on Chromium, and the connected browser is ${BROWSER_TITLES[browser.browser]}`);
+    }
+    if (this.settings.timezoneId !== undefined && browser.browser === 'webkit') {
+      throw new ConfigurationError('UNSUPPORTED_CAPABILITY', 'web({ timezoneId }) is not supported on WebKit, and the connected browser is WebKit');
+    }
+    requireConnectedPermissions(browser.browser, this.worker.app.permissions);
     const resolveUrl = urlResolver(this.worker.app);
     const network = new CdpNetworkManager({
       resolveUrl,
@@ -494,6 +507,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     const pages = new Map<string, CdpPage>();
     const downloads = new CdpDownloadManager(connection, commandContextId, {
       dir: this.dir,
+      downloadRoot: browser.downloadRoot,
       downloads: this.worker.leases?.downloads(() => this.leaseInUse()),
       unserved: this.unservedDownloads(),
       emit: this.emit,
@@ -507,6 +521,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       origins: new Set(),
       network,
       downloads,
+      uploads: browser.downloadRoot === undefined ? undefined : new UploadStaging(browser.downloadRoot),
       sessions: new Map(),
       infos: new Map(),
       waiters: new Map(),
@@ -526,6 +541,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       await this.grant(binding);
     } catch (cause) {
       for (const off of binding.offs) off();
+      await downloads.dispose();
       throw cause;
     }
     return binding;
@@ -539,7 +555,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
 
   private async grant(binding: Binding): Promise<void> {
     const { permissions } = this.worker.app;
-    const granted = grantedPermissions('chromium', permissions);
+    const granted = grantedPermissions(binding.browser.browser, permissions);
     if (granted.length === 0) return;
     const { root } = binding.browser.connection;
     const context = binding.commandContextId === undefined ? {} : { browserContextId: binding.commandContextId };
@@ -558,7 +574,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       clearPermissions: async () => {
         await root.send('Browser.resetPermissions', context);
       },
-    }, granted, permissions === 'all');
+    }, granted, permissions === 'all', PERMISSION_TYPES);
   }
 
   private async release(binding: Binding): Promise<void> {
@@ -566,14 +582,19 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       for (const off of binding.offs) off();
       void this.networkTrace.flush(AbortSignal.abort());
       await Promise.allSettled([...binding.pages.values()].map((page) =>
-        withTimeout(binding.network.detachSession(page.session), 2_000, () => new Error('Chromium did not detach the session in time'))));
+        withTimeout(binding.network.detachSession(page.session), 2_000, () => new Error('the browser did not detach the session in time'))));
     } finally {
-      if (binding.commandContextId === undefined) {
-        await binding.browser.close();
-      } else {
-        await binding.browser.connection.root.send('Target.disposeBrowserContext', { browserContextId: binding.commandContextId }).catch((cause: unknown) => {
-          if (binding.browser.isConnected()) throw cause;
-        });
+      try {
+        if (binding.commandContextId === undefined) {
+          await binding.browser.close();
+        } else {
+          await binding.browser.connection.root.send('Target.disposeBrowserContext', { browserContextId: binding.commandContextId }).catch((cause: unknown) => {
+            if (binding.browser.isConnected()) throw cause;
+          });
+        }
+      } finally {
+        await binding.downloads.dispose();
+        await binding.uploads?.dispose();
       }
     }
   }
@@ -585,8 +606,8 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       const session = connection.session(sessionId);
       installCdpAppLog(session, targetInfo.targetId, (entry) => {
         if (entry.type === 'console') this.emit(entry);
-      }, this.pageLogs, { ownNavigation: () => false, testPage: () => undefined });
-      const override = userAgentOverride(this.settings.userAgent, this.settings.locale);
+      }, this.pageLogs, { browser: binding.browser.browser, ownNavigation: () => false, testPage: () => undefined });
+      const override = userAgentOverride(binding.browser.browser, this.settings.userAgent ?? binding.browser.userAgent, this.settings.locale);
       if (override !== undefined) void session.send('Emulation.setUserAgentOverride', override).catch(() => undefined);
       const { timezoneId } = this.settings;
       if (timezoneId !== undefined) void session.send('Emulation.setTimezoneOverride', { timezoneId }).catch(() => undefined);
@@ -673,6 +694,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     options: { popupUrl?: string; runInitScriptsNow?: boolean; recovered?: boolean; viewport?: ViewportSize; childSettleDeadline?: number; childSettleSignal?: AbortSignal } = {},
   ): Promise<CdpPage> {
     const { settings } = this;
+    const userAgent = settings.userAgent ?? binding.browser.userAgent;
     const viewport = this.viewport === null ? null : (options.viewport ?? this.viewport);
     const page = await CdpPage.attach({
       connection: binding.browser.connection,
@@ -688,7 +710,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       ...(viewport === null && this.persistent ? {} : { viewport }),
       ...(settings.deviceScaleFactor === undefined ? {} : { deviceScaleFactor: settings.deviceScaleFactor }),
       ...(Object.keys(this.media).length === 0 ? {} : { media: this.media }),
-      ...(settings.userAgent === undefined ? {} : { userAgent: settings.userAgent }),
+      ...(userAgent === undefined ? {} : { userAgent }),
       ...(settings.locale === undefined ? {} : { locale: settings.locale }),
       ...(settings.timezoneId === undefined ? {} : { timezoneId: settings.timezoneId }),
       ...(settings.touchscreen ? { touchscreen: true } : {}),
@@ -705,6 +727,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   private async sessionStarted(binding: Binding, targetId: string, session: Session, info: ChildSessionInfo, popupUrl: string | undefined): Promise<void> {
     if (info.type !== 'page' && info.type !== 'iframe' && info.type !== 'worker') return;
     installCdpAppLog(session, targetId, this.emit, this.pageLogs, {
+      browser: binding.browser.browser,
       ownNavigation: (id) => this.navigates(id),
       testPage: () => this.shown?.page.targetId,
       page: () => binding.pages.get(targetId),
@@ -785,6 +808,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   }
 
   private current(): Binding {
+    if (this.disposed) throw invalidState('the context this browser belongs to has closed');
     if (this.failure !== undefined) throw this.failure;
     if (this.binding === undefined) throw invalidState('the context this browser belongs to has closed');
     return this.binding;
@@ -1246,7 +1270,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
 
   async info(call: EngineCall): Promise<Readonly<Record<string, string>>> {
     const binding = this.binding;
-    const facts: Record<string, string> = binding === undefined ? {} : { browser: `chromium ${binding.browser.version}` };
+    const facts: Record<string, string> = binding === undefined ? {} : { browser: `${binding.browser.browser} ${binding.browser.version}` };
     const page = this.shownTab()?.page;
     if (page === undefined || page.isClosed()) return facts;
     const budget = { signal: AbortSignal.any([call.signal, AbortSignal.timeout(ENVIRONMENT_TIMEOUT_MS)]), timeoutMs: ENVIRONMENT_TIMEOUT_MS };
@@ -1261,6 +1285,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   extend(step: EngineStepFactory): WebExtension {
     const resolveUrl = urlResolver(this.worker.app);
     const { members, metadata } = createChromiumBrowser(this, step, resolveUrl);
+    Object.defineProperty(members, WEB_SURFACE, { value: this });
     return {
       context: members,
       metadata,
@@ -1269,8 +1294,29 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     };
   }
 
-  browserIdentity(): { name: 'chromium'; version: string } {
-    return { name: 'chromium', version: this.current().browser.version };
+  get closed(): AbortSignal {
+    return this.lifetime.signal;
+  }
+
+  requirePageSession(): Session {
+    return this.target(undefined).page.session;
+  }
+
+  requireTargetId(): string {
+    return this.target(undefined).page.targetId;
+  }
+
+  requireBrowserSession(): Session {
+    return this.current().browser.connection.root;
+  }
+
+  requireContextId(): string {
+    return this.current().contextId;
+  }
+
+  browserIdentity(): { name: BrowserName; version: string } {
+    const { browser, version } = this.current().browser;
+    return { name: browser, version };
   }
 
   projectPath(file: string): string {
@@ -1428,7 +1474,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       'navigation',
       async (current) => {
         if (current.screenId === undefined || current.screenId === FIRST_SCREEN) await this.reopenLocalContext(current.signal);
-        await this.navigating(current, (page, checkRouteAbort) => page.navigate(resolved, { waitUntil, settleScripts, timeoutMs: current.timeoutMs, signal: current.signal, checkRouteAbort, appUnreachable: true }), { openPage: true, settleScripts });
+        await this.navigating(current, (page, checkRouteAbort) => page.navigate(resolved, { waitUntil, settleScripts, timeoutMs: current.timeoutMs, signal: current.signal, checkRouteAbort, appUnreachable: !this.offline }), { openPage: true, settleScripts });
       },
       translateCdpError,
       'full',
@@ -1665,10 +1711,12 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   perform(ref: NodeRef, action: LocatorAction, operation: EngineCall): Promise<void> {
     return this.acted(operation, this.input(operation, action.kind, async (tab, current) => {
       if ((action.kind === 'swipe' || action.kind === 'scrollTo') && ref.id === 'root') tab.requireObservation();
+      const uploads = this.binding?.uploads;
       try {
         await performOnNode(tab.page, tab.refs, ref, action, current, {
           remote: this.worker.remote,
           touchscreen: this.worker.settings.touchscreen,
+          ...(uploads === undefined ? {} : { stageUpload: (paths) => uploads.stage(paths) }),
         });
       } catch (cause) {
         if (action.kind === 'check' || action.kind === 'uncheck') throw cause;

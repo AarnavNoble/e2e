@@ -4,6 +4,7 @@ import { callAborted, EngineError, raceAbort, sleep, TestError, withTimeout } fr
 import { isolatedReaderScripts, READER_INIT_SCRIPTS, readSemanticsFunction, REGISTRY_KEY, SECURE_FIELD_SELECTOR, unreachableReason } from '@e2e-dev/dom';
 import type { ClockCall } from '../clock.ts';
 import { drawnRatio, readFrame, type FrameRead } from '../frame-transform.ts';
+import { browserOfProduct, type BrowserName } from '../browser-connection.ts';
 import type { WebMedia } from '../media.ts';
 import { invalidState } from '../support.ts';
 import { ProtocolError, type Connection, type Session } from './cdp/connection.ts';
@@ -13,6 +14,7 @@ import { closedWhileAttaching, isDisconnectedError, isNavigationRaceError, pageC
 import { clockControl } from './in-page/clock.ts';
 import { mayAffectGeometry, nodeOp, type NodeOps, type Readiness, type ScrollAlign } from './in-page/node-ops.ts';
 import { withOwnBuiltins } from './own-builtins.ts';
+import { connectionProblem } from './reachability.ts';
 
 export const WORLD_NAME = '__e2e_web__';
 
@@ -29,6 +31,9 @@ const CONTEXT_WAIT_MS = 10_000;
 const TITLE_TIMEOUT_MS = 1_000;
 
 const STALLED = Symbol('stalled');
+
+const UNSPECIFIED_FAILURE = 'Navigation failed';
+const CONNECTION_PROBE_MS = 2_000;
 
 const COMMITTING_PAGE = /Not attached to an active page/;
 const COMMIT_RETRY_MS = 10;
@@ -461,6 +466,7 @@ const PLATFORM_FONTS: Readonly<Record<'linux' | 'mac' | 'win', FontFamilies>> = 
 };
 
 interface BrowserPlatformInfo {
+  readonly browser: BrowserName;
   readonly fonts: FontFamilies | undefined;
   readonly isMac: boolean;
   readonly headless: boolean;
@@ -469,17 +475,22 @@ interface BrowserPlatformInfo {
 
 const browserPlatformInfo = new WeakMap<Connection, Promise<BrowserPlatformInfo>>();
 
+export function usesIsolatedEngine(version: { readonly product?: string }): boolean {
+  return !('moliVersion' in version) && !/^webkit\//i.test(version.product ?? '');
+}
+
 function browserInfoFor(connection: Connection): Promise<BrowserPlatformInfo> {
   let info = browserPlatformInfo.get(connection);
   if (info === undefined) {
     info = connection.root.send('Browser.getVersion').then((version) => {
       const { userAgent } = version;
+      const browser = browserOfProduct(version.product);
       const isMac = userAgent.includes('Macintosh');
-      const isolatedEngine = !('moliVersion' in version);
-      if (!userAgent.includes('HeadlessChrome')) return { fonts: undefined, isMac, headless: false, isolatedEngine };
-      if (userAgent.includes('Windows')) return { fonts: PLATFORM_FONTS.win, isMac, headless: true, isolatedEngine };
-      return { fonts: isMac ? PLATFORM_FONTS.mac : PLATFORM_FONTS.linux, isMac, headless: true, isolatedEngine };
-    }, () => ({ fonts: undefined, isMac: process.platform === 'darwin', headless: false, isolatedEngine: true }));
+      const isolatedEngine = usesIsolatedEngine(version);
+      if (!userAgent.includes('HeadlessChrome')) return { browser, fonts: undefined, isMac, headless: false, isolatedEngine };
+      if (userAgent.includes('Windows')) return { browser, fonts: PLATFORM_FONTS.win, isMac, headless: true, isolatedEngine };
+      return { browser, fonts: isMac ? PLATFORM_FONTS.mac : PLATFORM_FONTS.linux, isMac, headless: true, isolatedEngine };
+    }, () => ({ browser: 'chromium', fonts: undefined, isMac: process.platform === 'darwin', headless: false, isolatedEngine: true }));
     browserPlatformInfo.set(connection, info);
   }
   return info;
@@ -575,12 +586,12 @@ function buildUserAgentMetadata(userAgent: string): Protocol.Emulation.UserAgent
   return { mobile: false, model: '', architecture, platform, platformVersion };
 }
 
-export function userAgentOverride(userAgent: string | undefined, locale: string | undefined): Protocol.Emulation.SetUserAgentOverrideRequest | undefined {
+export function userAgentOverride(browser: BrowserName, userAgent: string | undefined, locale: string | undefined): Protocol.Emulation.SetUserAgentOverrideRequest | undefined {
   if (userAgent === undefined && locale === undefined) return undefined;
   return {
     userAgent: userAgent ?? '',
     ...(locale === undefined ? {} : { acceptLanguage: locale }),
-    ...(userAgent === undefined ? {} : { userAgentMetadata: buildUserAgentMetadata(userAgent) }),
+    ...(userAgent === undefined || browser !== 'chromium' ? {} : { userAgentMetadata: buildUserAgentMetadata(userAgent) }),
   };
 }
 
@@ -606,7 +617,9 @@ export class CdpPage {
   readonly mouse: Mouse;
   readonly touchscreen: Touchscreen;
   readonly held: HeldInput;
+  readonly browser: BrowserName;
   readonly isolatedEngine: boolean;
+  private readonly remote: boolean;
   private mainFrameId: string;
   private readonly frameStates = new Map<string, FrameState>();
   private readonly sessions = new Map<string, { readonly session: Session; readonly info: ChildSessionInfo; readonly offs: (() => void)[] }>();
@@ -646,16 +659,18 @@ export class CdpPage {
   private readonly crashedSessions = new WeakSet<Session>();
   private frameChangeCount = 0;
 
-  private constructor(options: CdpPageOptions, session: Session, browserIsMac: boolean, isolatedEngine: boolean) {
+  private constructor(options: CdpPageOptions, session: Session, { browser, isMac, isolatedEngine }: BrowserPlatformInfo) {
     this.connection = options.connection;
     this.targetId = options.targetId;
     this.browserContextId = options.browserContextId;
     this.session = session;
     this.held = options.held ?? new HeldInput();
+    this.browser = browser;
     this.isolatedEngine = isolatedEngine;
-    this.keyboard = new Keyboard(session, this.held, browserIsMac);
+    this.remote = options.remote === true;
+    this.keyboard = new Keyboard(session, this.held, isMac && browser !== 'firefox');
     this.mouse = new Mouse(session, this.keyboard, this.held, this.createDragProbe());
-    this.touchscreen = new Touchscreen(session, this.keyboard, this.mouse, options.remote === true);
+    this.touchscreen = new Touchscreen(session, this.keyboard, this.mouse, this.remote);
     this.mainFrameId = options.targetId;
     this.initScripts = (options.initScripts ?? []).map(initScript);
     this.runInitScriptsNow = options.runInitScriptsNow === true;
@@ -676,13 +691,13 @@ export class CdpPage {
 
   static async attach(options: CdpPageOptions): Promise<CdpPage> {
     const { connection } = options;
-    const [{ isMac, isolatedEngine }, sessionId] = await Promise.all([
+    const [info, sessionId] = await Promise.all([
       browserInfoFor(connection),
       options.sessionId === undefined
         ? connection.root.send('Target.attachToTarget', { targetId: options.targetId, flatten: true }).then((res) => res.sessionId)
         : Promise.resolve(options.sessionId),
     ]);
-    const page = new CdpPage(options, connection.session(sessionId), isMac, isolatedEngine);
+    const page = new CdpPage(options, connection.session(sessionId), info);
     page.watchRoot();
     try {
       await page.setUpSession(page.session, { targetId: options.targetId, type: 'page', url: '' }, true, page.recovering);
@@ -1545,6 +1560,17 @@ export class CdpPage {
     return failure;
   }
 
+  private async unspecifiedNavigationFailure(url: string, options: NavigateOptions, deadline: number): Promise<Error> {
+    const failure = (errorText = UNSPECIFIED_FAILURE): Error => this.navigationFailure(errorText, url, options);
+    if (options.appUnreachable !== true || this.remote || options.checkRouteAbort?.() !== undefined) return failure();
+    const timeout = AbortSignal.timeout(Math.min(CONNECTION_PROBE_MS, Math.max(1, deadline - Date.now())));
+    const problem = await connectionProblem(url, options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]));
+    if (options.signal?.aborted) return callAborted(options.signal, 'navigation');
+    if (problem === undefined) return failure();
+    const cause = failure(`${UNSPECIFIED_FAILURE} (${problem.code})`);
+    return problem.unreachable && cause instanceof NavigationError ? new EngineError('APP_UNREACHABLE', problem.code, { retryable: false, cause }) : cause;
+  }
+
   async navigate(url: string, options: NavigateOptions): Promise<void> {
     const deadline = Date.now() + options.timeoutMs;
     const frame = this.live(this.mainFrameId);
@@ -1560,7 +1586,9 @@ export class CdpPage {
       this.pendingErrorNavigation = answer.errorText !== 'net::ERR_ABORTED' && answer.loaderId !== undefined
         ? { beforeCommit }
         : undefined;
-      throw this.navigationFailure(answer.errorText, url, options);
+      throw answer.errorText === UNSPECIFIED_FAILURE
+        ? await this.unspecifiedNavigationFailure(url, options, deadline)
+        : this.navigationFailure(answer.errorText, url, options);
     }
     this.pendingErrorNavigation = undefined;
     if (answer.loaderId === undefined) {
@@ -1852,7 +1880,7 @@ export class CdpPage {
       if (media.reducedMotion !== undefined) features.push({ name: 'prefers-reduced-motion', value: media.reducedMotion });
       sends.push(session.send('Emulation.setEmulatedMedia', { features }));
     }
-    const override = userAgentOverride(userAgent, locale);
+    const override = userAgentOverride(this.browser, userAgent, locale);
     if ((wants('userAgent') || wants('locale')) && override !== undefined) sends.push(session.send('Emulation.setUserAgentOverride', override));
     if (wants('locale') && locale !== undefined) {
       sends.push(
@@ -1879,7 +1907,7 @@ export class CdpPage {
 
   private workerEmulationCommands(session: Session, only?: keyof PageEmulation): Promise<unknown>[] {
     if (only !== undefined && only !== 'userAgent' && only !== 'locale') return [];
-    const override = userAgentOverride(this.emulation.userAgent, this.emulation.locale);
+    const override = userAgentOverride(this.browser, this.emulation.userAgent, this.emulation.locale);
     return override === undefined ? [] : [session.send('Emulation.setUserAgentOverride', override).catch(() => undefined)];
   }
 

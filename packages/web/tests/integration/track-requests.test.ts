@@ -1,8 +1,6 @@
-import { existsSync } from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
-import { firefox } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestError } from '@e2e-dev/core/engine';
 import type { RequestTracker } from '../../src/request-tracker.ts';
@@ -193,9 +191,7 @@ function startTestServer(hits: Map<string, number>): Promise<{ server: Server; u
   });
 }
 
-const BROWSERS = ['chromium', ...(existsSync(firefox.executablePath()) ? ['firefox' as const] : [])] as const;
-
-describe.each(BROWSERS)('context.trackRequests and route times on %s', (browserName) => {
+describe('context.trackRequests and route times', () => {
   let server: Server;
   let origin: string;
   let worker: AnyWorker;
@@ -215,7 +211,7 @@ describe.each(BROWSERS)('context.trackRequests and route times on %s', (browserN
     const started = await startTestServer(hits);
     server = started.server;
     origin = started.url;
-    ({ worker } = await startWorker({ browser: browserName, app: { url: `${origin}/` } }));
+    ({ worker } = await startWorker({ app: { url: `${origin}/` } }));
   });
 
   afterAll(async () => {
@@ -486,7 +482,7 @@ describe.each(BROWSERS)('context.trackRequests and route times on %s', (browserN
     expect(abortEntry.error).toBeDefined();
   });
 
-  it.runIf(browserName === 'chromium')('reports a request the Content Security Policy blocked as failed with error "csp"', async () => {
+  it('reports a request the Content Security Policy blocked as failed with error "csp"', async () => {
     const pixels = await browser.trackRequests('**/pixel.png');
     await browser.shown.navigate('/csp');
     const entry = await pixels.waitFor();
@@ -512,7 +508,7 @@ describe.each(BROWSERS)('context.trackRequests and route times on %s', (browserN
     expect(entry.durationMs).toBeGreaterThanOrEqual(0);
   });
 
-  it.skipIf(browserName === 'firefox')('fails pending page and child-frame requests that a navigation cancels', async () => {
+  it('fails pending page and child-frame requests that a navigation cancels', async () => {
     await browser.shown.navigate('/');
     const tracker = await browser.trackRequests('**/api/held');
     await browser.shown.evaluate(async () => {

@@ -11,13 +11,14 @@ import { browserApp, type BrowserApp } from '@e2e-dev/dom';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BROWSER_TITLES } from './browser-connection.ts';
 import type { WebExtension } from './fixtures.ts';
 import { contextSettings, isPlainObject, persistentMode, type WebAppBaseOptions, type WebLaunchOptions, type WebOptions } from './options.ts';
 import type { WebResource } from './provider.ts';
 import { validatePermissions } from './permissions.ts';
 import { DEFAULT_VIEWPORT } from './support.ts';
 import { ChromiumWorker } from './chromium/worker.ts';
-import { doctorWeb, prepareWeb, WebWorker, type WebSettings } from './worker.ts';
+import { doctorWeb, prepareWeb, type WebSettings } from './worker.ts';
 
 export const MISSING_APP_MESSAGE =
   "web() needs app.url or app.service in its options, such as web({ app: { url: 'http://localhost:3000' } }). If app is set in the target, move it into web().";
@@ -39,7 +40,6 @@ export type ResolvedWebApp = BrowserApp & Pick<WebAppBaseOptions, 'permissions'>
 
 export function defineWebEngine(settings: WebSettings, options: WebOptions): Engine<WebResource, 'web', WebExtension, WebLaunchOptions> {
   const { destination, username, basicAuth, permissions } = validateWebApp(options, settings);
-  const Worker = settings.browserName === 'chromium' ? ChromiumWorker : WebWorker;
   return defineEngine({
     name: 'web',
     version: ownVersion(),
@@ -79,7 +79,7 @@ export function defineWebEngine(settings: WebSettings, options: WebOptions): Eng
         throw new ConfigurationError('INVALID_CONFIG', 'app.basicAuth.password is undefined or empty; set the value it reads, such as an environment variable, before running this target');
       }
       const app = typeof destination === 'string' ? serviceApp(destination, startOptions.services) : destination;
-      return Worker.start(settings, startOptions, { ...app, basicAuth, permissions });
+      return ChromiumWorker.start(settings, startOptions, { ...app, basicAuth, permissions });
     },
   });
 }
@@ -180,6 +180,12 @@ function validateFileApp(settings: WebSettings): void {
     throw new ConfigurationError(
       'INVALID_CONFIG',
       `${where}, and web({ connect }) attaches to a browser that may run on another machine, with another disk; serve the app over http(s), or let the engine launch the browser`,
+    );
+  }
+  if (settings.browserName !== 'chromium') {
+    throw new ConfigurationError(
+      'UNSUPPORTED_CAPABILITY',
+      `${where}, which only Chromium can: ${BROWSER_TITLES[settings.browserName]} opens http(s) URLs only. Serve the app over http(s), or use browser: 'chromium'`,
     );
   }
   if (settings.headers !== undefined) {
