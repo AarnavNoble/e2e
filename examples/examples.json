@@ -2617,6 +2617,32 @@
           "ios"
         ]
       }
+    },
+    {
+      "slug": "humanless-email",
+      "title": "Isolate browser tests with Humanless agent identities",
+      "shortTitle": "Humanless",
+      "description": "Provision email and TOTP for each test, check identity expiry and verify the demo sends a signup challenge.",
+      "source": "community",
+      "repository": "https://github.com/usehumanless/integrations/tree/a1c47579d03895b4f75dd344a3d565d571d91c07/e2e",
+      "author": {
+        "name": "Humanless",
+        "github": "usehumanless"
+      },
+      "license": "MIT",
+      "licenseUrl": "https://github.com/usehumanless/integrations/blob/a1c47579d03895b4f75dd344a3d565d571d91c07/LICENSE",
+      "tags": {
+        "framework": [
+          "nodejs"
+        ],
+        "useCase": [
+          "email",
+          "test-isolation"
+        ],
+        "platform": [
+          "web"
+        ]
+      }
     }
   ]
 }
