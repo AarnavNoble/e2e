@@ -95,6 +95,12 @@ electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
 
 - O binário de um app empacotado, ou o seu próprio binário do Electron. Um
   caminho relativo é resolvido a partir da raiz do projeto.
+- Sem `app.appPath`, esse caminho nomeia o app, então cada sistema operacional
+  mantém as próprias gravações, a menos que você defina a
+  [`appIdentity`](/reference/config#appidentity) do alvo. Mesmo com ela, os
+  passos gravados em uma janela `file:` só são reproduzidos onde o app está no
+  mesmo caminho. Já uma URL `app://` igual em todos os sistemas operacionais
+  corresponde em qualquer um deles.
 - No macOS, indique o binário dentro do bundle, não o diretório `.app`.
 - No Windows, indique o `.exe` do app, não a pasta do app nem um atalho. Um
   app instalado por um instalador Squirrel (`electron-winstaller`, o padrão

@@ -425,12 +425,11 @@ export default {
   dispositivo que reserva.
 - Sem `bundleId`, o bundle id ou pacote instalado passa a ser o app que o
   teste inicia.
-- Gravações e sessões salvas usam como chave a
-  [`identity`](/reference/config#appidentity) do alvo, depois `bundleId`, depois
-  o `appPath` normalizado. Defina uma `identity` de alvo quando o caminho do
-  build ou o bundle id muda a cada build (uma versão no nome do arquivo, um
-  sufixo de bundle id por branch), para que as gravações sobrevivam à mudança
-  de nome. Essa identidade também nomeia o app na localização de um passo.
+- Por padrão, `bundleId` (ou `appPath` a partir da raiz do projeto) nomeia o
+  app para as gravações e as sessões salvas. Defina a
+  [`appIdentity`](/reference/config#appidentity) do alvo quando esse nome muda
+  entre builds, como em nomes de arquivo com versão ou bundle ids por branch,
+  para que as gravações continuem sendo reproduzidas.
 
 | Lança | Quando |
 | --- | --- |
@@ -567,7 +566,7 @@ próxima tentativa espera que eles terminem.
 | `locate` | Toda consulta de `screen`. Consultas por texto e por rótulo respondem com a correspondência mais interna. No Android, uma consulta por test id, seja uma string ou uma RegExp, também corresponde a um resource id sem o prefixo `<package>:id/`, para qualquer pacote menos o `android` do framework, quando nada na tela corresponde ao id completo. `screen.locator('id=…')` é o seletor do agent-device e recebe o id completo. |
 | `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` abre um link no app fixado. `openApp` inicia o app ou o traz para o primeiro plano. Com `{ restart: true }`, inicia um processo novo. `closeApp` encerra o app e mantém o armazenamento dele. `reset` limpa o armazenamento. |
 | `artifacts` | Capturas de tela com dados ocultados em `screenshots/NNN-<label>.png`; uma captura de tela que não pode ter os dados ocultados falha em vez de ser salva. Vídeo, quando o [modo de vídeo](/reference/config#video) da tentativa grava, como `video/video.mp4`, ou a gravação do próprio provedor de dispositivos. |
-| `location` | `<bundle id> / <screen title>`, a âncora do cache de replay. O iOS usa o título da barra de navegação. Sem barra de navegação, o iOS usa o primeiro título desenhado apenas se ele começar no terço superior da tela. O Android usa o título da toolbar. |
+| `location` | `app / <screen title>` para o app em teste, `<bundle id> / <screen title>` para qualquer outro app. Os replays se ancoram nesse valor. O iOS usa o título da barra de navegação ou, sem ela, o primeiro título que começa no terço superior da tela. O Android usa o título da toolbar. |
 | `storage` | Embutido nos dispositivos locais suportados. Provedores hospedados ativam o recurso com `DeviceProvider.storage` (`get`, `set`, `clear`). |
 
 ### Armazenamento de sessão
@@ -1864,13 +1863,11 @@ gravação foi encerrada.
 
 ## Cache de replay em um dispositivo
 
-O cache de replay se ancora na [`location`](#capabilities) que um dispositivo
-informa, `<bundle id> / <screen title>`. Um passo gravado em
-`com.apple.Preferences / General` só é reproduzido quando o app Settings está
-de novo em General. Quando a árvore de um simulador é lida pelo serviço de
-acessibilidade, como no [Revyl](/integrations/revyl), ela não tem barra de
-navegação, e o título da tela é o primeiro título desenhado, quando esse
-título começa no terço superior da tela.
+Cada passo em cache se ancora na [`location`](#capabilities) do dispositivo e
+só é reproduzido na tela em que você o gravou. Por exemplo, um passo de
+`app / General` só é reproduzido quando o seu app está de novo em General. Nos
+simuladores do [Revyl](/integrations/revyl), não há barra de navegação, então
+o título da tela vem, em vez disso, do primeiro título no topo da tela.
 
 ```ts
 await screen.getByText('General').tap();
@@ -1884,10 +1881,9 @@ await agent.act('Open About and read the iOS version');
 - Troque de app entre os passos.
 - Um passo gravado depois de [`screen.navigate(url)`](#navigate) é reproduzido
   quando o link leva de novo à mesma tela.
-- Com uma [`identity`](/reference/config#appidentity) de alvo, a localização
-  nomeia o app em teste por essa identidade em vez do bundle id, então uma gravação é
-  reproduzida em um build com outro bundle id, como `com.example.app.pr123`.
-  Qualquer outro app mantém o próprio bundle id.
+- Para reproduzir uma gravação em um build com outro bundle id, como
+  `com.example.app.pr123`, defina a mesma
+  [`appIdentity`](/reference/config#appidentity) de alvo para os dois builds.
 
 ## Relacionados
 

@@ -403,9 +403,9 @@ o nome padrão. O cache também usa o app, as configurações efetivas da engine
 nome do agente, a instrução, os params e a ocorrência dentro do contexto.
 
 Para fazer o replay de uma gravação local em um host de preview, passe os mesmos
-valores de [`identity` e `environment`](/reference/core#appidentity) para
+valores de [`appIdentity` e `environment`](/reference/core#appidentity) para
 `launch()` ou `prepare()` nos dois hosts, por exemplo
-`{ identity: 'shop', environment: 'test' }`. Defina `cache: 'read-only'` no
+`{ appIdentity: 'shop', environment: 'test' }`. Defina `cache: 'read-only'` no
 preview para que ele não possa substituir nem apagar a gravação compartilhada.
 
 As gravações são salvas quando o contexto fecha, se uma verificação que passou,

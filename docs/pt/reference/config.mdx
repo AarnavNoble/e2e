@@ -584,7 +584,7 @@ targets: [
 | --- | --- | --- |
 | [`name`](#name) | `string` | a plataforma |
 | [`engine`](#engine) | `Engine` | obrigatório |
-| [`identity`](#appidentity) | `string` | a origem e o caminho do app, ou `service:<name>` |
+| [`appIdentity`](#appidentity) | `string` | o nome que a engine dá ao app |
 | [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` |
 | [`needs`](#needs) | `ServiceNeeds` | `{}` |
 | [`trace`](#trace) | `RecordingMode` | o `trace` da configuração |
@@ -621,25 +621,34 @@ engine: web({ browser: 'firefox', app: { url: 'http://localhost:3000' } }),
 
 Cada alvo usa a plataforma que a engine dele declara.
 
-#### `identity`
+#### `appIdentity`
 
-A identidade estável que compõe a chave das entradas do cache de replay e das
-sessões salvas.
+`appIdentity` nomeia o app em teste. O e2e reutiliza gravações e sessões salvas
+só para o mesmo app.
 
 ```ts
-identity: 'checkout-web', // default: derived from the engine's app
+appIdentity: 'checkout-web', // default: the engine's name for the app
 ```
 
-Sem ela, as entradas usam como chave o app da engine: a origem e o caminho base
-da URL, `service:<name>` para um [app servido](#a-served-app), ou o `bundleId`
-ou o `appPath` de um app nativo. Defina um valor estável para manter as
-entradas entre URLs de preview, URLs `file:`, caminhos de build que mudam ou
-bundle ids por branch. Em um alvo de dispositivo, ela também nomeia o app no
-[local de replay](/reference/mobile#the-app-under-test) de um passo.
+Sem ela, a engine nomeia o app:
+
+| App | Padrão |
+| --- | --- |
+| `web()` com uma URL | a origem e o caminho base da URL |
+| `web()` com uma URL `file:` | o caminho do arquivo a partir da raiz do projeto, ou a URL dele quando o arquivo está fora do projeto |
+| `web()` com um [serviço](#a-served-app) | `service:<name>` |
+| `mobile()`, `desktop()` | `bundleId`, senão `appPath` a partir da raiz do projeto |
+| `electron()` | `appPath`, senão `executablePath`, a partir da raiz do projeto |
+
+- Defina `appIdentity` quando o padrão varia para um mesmo app, como com URLs
+  de preview, caminhos de build com versão ou bundle ids por branch.
+- [`e2e merge-reports`](/reference/cli#e2e-merge-reports) e
+  [`--since-last-run`](/reference/cli#since-last-run) também comparam a
+  `appIdentity` e ignoram a URL por trás dela.
 
 <Note>
-Apps diferentes precisam ter identidades diferentes. Uma identidade
-compartilhada reproduz gravações de um app no outro.
+Dê a cada app um nome próprio. Dois apps com a mesma `appIdentity` reproduzem
+as gravações um do outro.
 </Note>
 
 #### `environment`
@@ -738,11 +747,12 @@ app que não consegue controlar.
   dizer”.
 
 <Note>
-As grafias antigas falham ao carregar a configuração com `INVALID_CONFIG`: uma
-chave `app` no alvo (mova `app.identity` e `app.environment` para o alvo,
-`app.command` para um serviço [`server()`](#server), e o resto para o `app` da
-engine), o `command` ou o `readyUrl` de um alvo (declare o processo como um
-serviço `server()`), `app` ou `url` no nível superior, e `web({ url })`.
+Chaves de configuração antigas falham no carregamento com `INVALID_CONFIG`: um
+`app` ou `url` no nível superior, `web({ url })`, o `command` ou o `readyUrl`
+de um alvo, e o `app` de um alvo. Mova `command`, `readyUrl` ou `app.command`
+para um serviço [`server()`](#server). Mova `app.identity` para `appIdentity`,
+`app.environment` para `environment`, e o resto do `app` do alvo para o `app`
+da engine.
 </Note>
 
 <Fold>
@@ -903,7 +913,7 @@ type LaunchArguments = readonly string[] | Readonly<Record<string, LaunchArgumen
   [Argumentos de inicialização e permissões](/reference/mobile#launch-arguments-and-permissions)
   mostra cada tipo de valor no iOS e no Android.
 - Argumentos que escolhem um modo de build mudam o que o app é. Dê a cada
-  modo a sua própria `identity`.
+  modo a sua própria `appIdentity`.
 
 | Lança | Quando |
 | --- | --- |

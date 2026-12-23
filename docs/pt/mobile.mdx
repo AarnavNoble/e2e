@@ -109,8 +109,8 @@ engine: mobile({
 - Comece cada teste com `app.open()`, que aplica os argumentos de inicialização
   e as permissões.
 - Argumentos que selecionam um modo de build mudam o que o app é. Dê a cada
-  modo sua própria `identity` de alvo para que as gravações de cada um fiquem
-  separadas.
+  modo sua própria `appIdentity` de alvo para que as gravações de cada um
+  fiquem separadas.
 
 Para que um teste inicie o app com opções próprias, passe-as para `app.open()`.
 Cada opção que ele passa substitui o valor inteiro do alvo:
@@ -757,7 +757,7 @@ mobile({
   ocupar.
 - O cache de replay não usa o dispositivo como chave, então gravações feitas
   localmente são reproduzidas em dispositivos hospedados com o mesmo nome de
-  alvo e a mesma `identity`.
+  alvo e a mesma `appIdentity`.
 - Dispositivos reservados fazem o aquecimento em paralelo, antes de começar a
   contagem de tempo dos testes.
 
@@ -1005,7 +1005,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` salva uma sessão, `session:` a restaura | Simuladores iOS locais (contêiner do app, App Groups, preferências, keychain de todo o simulador) e emuladores ou dispositivos Android locais (`/data/data/<package>` via `run-as` para builds depuráveis, ou root em emuladores Google APIs), além de qualquer `DeviceProvider` que implemente `storage`. Exige um `app.bundleId` no formato DNS reverso instalado antes. O backend local embutido não suporta dispositivos iOS físicos (um `DeviceProvider` com `storage` define o próprio suporte a dispositivos); provedores hospedados sem `storage` não conseguem salvar sessões. |
 | Entrada de segredos | `type_secret` e `screen.getByLabel(...).fill(secret)` preenchem segredos declarados em campos seguros |
 | `--video` grava um screencast WebM | `--video` grava um MP4 da tela do dispositivo (`videoTouches: true` mostra os toques), ou mantém a gravação do próprio provedor de dispositivos |
-| O cache se ancora no caminho da página | O cache se ancora em `<bundle id> / <screen title>`. O iOS usa o título da barra de navegação ou, quando não há barra, o [primeiro título no topo](/reference/mobile#replay-cache-on-a-device). O Android usa o título da toolbar |
+| O cache se ancora no caminho da página | O cache se ancora no app e no título da tela, como `app / Settings`. O iOS usa a barra de navegação ou o [primeiro título no topo](/reference/mobile#capabilities), e o Android usa a toolbar |
 
 ### Limitações conhecidas de dispositivos
 

@@ -922,10 +922,13 @@ testes rodam.
 - Sem registro, com um arquivo que não é um registro, ou com o registro de
   outra configuração, todos os testes rodam. Outra configuração é outro
   arquivo de configuração, ou um cujo digest de configuração
-  (`run.configDigest` no relatório) difere, o que nem toda opção muda.
+  (`run.project.digest` no relatório) difere, o que nem toda opção muda.
 - Um teste cuja árvore é a árvore de trabalho como ela está fica de fora. O
   relatório e o resumo nomeiam `since-last-run` como o filtro que o deixou de
   fora. Uma execução que fica sem nenhum teste passa.
+- `--since-last-run` compara os apps só pela
+  [`appIdentity`](/reference/config#appidentity). A flag deixa de fora um teste
+  que passou com a mesma `appIdentity`, mesmo que a URL tenha mudado.
 - Todo outro teste selecionado roda: um que passou com outros arquivos, não
   passou, não foi alcançado ou é novo. Então, depois de qualquer edição, todo
   teste que tinha passado antes dela roda de novo.
@@ -1084,7 +1087,7 @@ execução (`usage.modelCachedTokens`).
 | `list` | Progresso no terminal, falhas com trechos de código e um resumo da execução. Em um TTY, o progresso ao vivo mostra o passo atual do agente, os turnos do modelo, as chamadas de ferramenta e trechos do raciocínio; quando o stdout não é um terminal (com pipe, redirecionada, na maioria das CIs), cada teste é impresso ao terminar. A saída termina com o arquivo e a linha de cada teste que falhou, a primeira linha do erro e a página de trace, quando uma foi escrita. |
 | `dot` | Uma marca por resultado de teste selecionado, seguida dos detalhes das falhas e de um resumo da execução. Veja [`dot`](/reference/reporters#dot) para as marcas, as cores e a quebra de linha. Com `dot,json`, toda a saída do terminal vai para o stderr. |
 | `line` | Uma linha de progresso, substituída no lugar em um TTY e impressa a cada teste concluído nos outros casos. Uma falha é impressa quando acontece, e o resumo da execução vem em seguida. Veja [`line`](/reference/reporters#line). Com `line,json`, toda a saída do terminal vai para o stderr. |
-| `json` | O documento do relatório no stdout, e nada mais ali, então `e2e run --reporter json \| jq` funciona. É o documento `<output>/report.json`, descrito por `schema/report-v1.schema.json` no pacote. O formato só muda junto com o campo `schemaVersion` (`report-1` hoje). |
+| `json` | O documento do relatório no stdout, e nada mais ali, então `e2e run --reporter json \| jq` funciona. É o documento `<output>/report.json`, descrito por `schema/report-v1.schema.json` no pacote. O `schemaVersion` dele é `report-1`. O changelog lista toda mudança incompatível no formato do relatório. |
 | `junit` | `junit.xml` ao lado do relatório. Um `<testsuite>` por arquivo, um `<testcase>` por par teste-alvo, com o nome `title > path [target]`. Um erro da classe de teste é um `<failure>`, qualquer outro um `<error>`, e um teste pulado um `<skipped>` com o motivo. Um teste interrompido não chegou a um veredito, então é um `<skipped>` cuja mensagem começa com `interrupted:`. Um teste que um [filtro de testes](/filters) deixou de fora é um `<skipped>` cuja mensagem começa com `left out by filter <name>:`; os outros testes que a execução não selecionou não são listados. Os erros no nível da execução formam uma suíte `run`. |
 | `markdown` | `summary.md` ao lado do relatório: contagens, custo, erros e detalhes das falhas, cada um nomeando a página de trace dele quando uma foi mantida. Execuções de exploração mostram os achados. O [`@e2e-dev/github`](/github) usa esse resumo nos comentários de pull request. |
 | `ctrf` | `ctrf.json` ao lado do relatório, no [Common Test Report Format](https://ctrf.io) 0.3.0: um teste por caso de teste do `junit` fora da suíte `run`, com as tentativas anteriores, os passos e os anexos dele. Os erros no nível da execução ficam em `results.errors`, nunca contados como testes. Veja [`ctrf`](/reference/reporters#ctrf). |
@@ -1972,28 +1975,17 @@ os ambientes deles e os apps contra os quais rodaram, e a seleção de testes e
 de agentes. Shards sem reexecução que
 têm testes para rodar precisam ter o mesmo número de repetições. Um shard sem
 commit registrado pode ser mesclado com shards que concordam em um commit.
-Digests de configuração ou metadados de engine diferentes geram um aviso. Um
-shard ausente faz a mesclagem falhar. Um shard que ainda deve resultados
-depois de uma reexecução exige o relatório combinado correspondente.
+Valores de `run.project.digest` ou metadados de engine diferentes geram um
+aviso. O que entra em `run.project.digest` pode mudar em qualquer release,
+então não dependa dele em scripts. Um shard ausente faz a mesclagem falhar. Um
+shard que ainda deve resultados depois de uma reexecução exige o relatório
+combinado correspondente.
 
-Os shards rodaram o mesmo app quando cada alvo tem a mesma identidade
-(`appIdentity`) e a mesma impressão digital do app (`appFingerprint`) em
-todos os shards que o rodaram. A impressão digital cobre o que a engine
-controlou:
-
-- Um [app web servido](/reference/config#a-served-app) em um host de loopback
-  é comparado sem a porta, então shards cujo `server()` escolheu portas livres
-  diferentes são mesclados. Em outro host, a comparação usa a URL inteira,
-  então shards que rodaram contra deploys de preview diferentes fazem a
-  mesclagem falhar. Dê a cada deploy a própria `identity` de alvo para manter
-  as gravações deles separadas também.
-- Um app `file:`, um `app.appPath` nativo ou um `executablePath` de um
-  Electron empacotado (quando `app.appPath` é omitido) dentro do projeto é
-  comparado pelo caminho a partir da raiz do projeto, então checkouts em
-  diretórios diferentes são mesclados. Caminhos fora do projeto são
-  comparados como foram dados.
-- Os outros apps comparam as configurações de app da engine, como a URL ou o
-  `bundleId`.
+Cada alvo precisa ter a mesma
+[`appIdentity`](/reference/config#appidentity) em todos os shards que o
+rodaram, ou a mesclagem falha. Shards com a mesma `appIdentity` são mesclados
+mesmo quando rodaram contra URLs diferentes, então dê a cada deploy a própria
+`appIdentity` para manter os resultados deles separados.
 
 | Flag | Significado |
 | --- | --- |

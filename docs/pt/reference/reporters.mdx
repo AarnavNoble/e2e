@@ -621,7 +621,7 @@ reporter `json` não as inclui.
 - Um relatório de [`e2e merge-reports`](/reference/cli#e2e-merge-reports) não
   tem `run.shard`. O `run.merge` dele contém `shardDurationMs`, a soma das
   durações dos shards de origem, e `shards`, em ordem crescente de índice.
-  Cada entrada traz `index`, `id`, `status`, `exitCode` e `configDigest` de
+  Cada entrada traz `index`, `id`, `status`, `exitCode` e `projectDigest` de
   um shard de origem, mais `ci`, `changes`, `filters` e
   [`systemLoad`](#system-load) quando esse shard os tinha. O `run.ci` do
   próprio relatório mesclado é a execução de CI do job que rodou

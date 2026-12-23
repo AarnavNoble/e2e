@@ -63,7 +63,7 @@ export default {
   targets: [
     {
       engine: web({ app: appUrl ? { url: appUrl, headers } : { service: 'app', headers } }),
-      identity: 'my-app',
+      appIdentity: 'my-app',
       environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
     },
   ],
@@ -182,10 +182,9 @@ Veja [Deployment Checks](https://vercel.com/docs/deployment-checks#adding-github
 ## Reaproveite as gravações do agente
 
 Faça commit de [`.e2e/cache`](/cache#commit-the-replay-cache) para reproduzir
-na CI os passos `agent.act` gravados. O `identity` fixo e o ambiente
-`test` do alvo permitem que execuções locais e de preview compartilhem
-gravações entre URLs. A produção usa entradas de cache próprias porque o
-ambiente dela é diferente.
+na CI os passos `agent.act` gravados. A `appIdentity` fixa e o ambiente `test`
+permitem que execuções locais e de preview compartilhem gravações entre URLs.
+A produção mantém as próprias gravações porque usa um ambiente diferente.
 
 Por padrão, a CI lê as gravações e chama o modelo em um cache miss.
 `agent.assert`, `agent.waitFor` e `agent.extract` sempre rodam ao vivo, então

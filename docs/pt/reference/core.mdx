@@ -66,7 +66,7 @@ await using context = await launch(web({ app: { url: 'https://shop.example.com' 
 | --- | --- | --- |
 | `name` | `string` | sem nome |
 | `overrides` | objeto específico da engine | padrões da engine |
-| [`identity`](#appidentity) | `string` | a identidade de app da engine |
+| [`appIdentity`](#appidentity) | `string` | o nome que a engine dá ao app |
 | [`environment`](#appidentity) | `'test' \| 'staging' \| 'production'` | `'test'` |
 | [`services`](#services) | `Record<string, object>` | - |
 | `secrets` | `SecretsConfig` | - |
@@ -144,29 +144,24 @@ próprio handler de `SIGINT` e feche cada contexto com `await using` ou em um
 | `SESSION_MISMATCH` | `storage` é um `Blob` que este processo leu em outra engine, outra versão de engine ou outro app. |
 | `SESSION_EXPIRED` | `storage` é um `Blob` que este processo leu e cujo armazenamento expirou. |
 | `SESSION_INVALID` | `storage` não contém nenhum armazenamento escrito pela engine. |
-| `INVALID_CONFIG` | Uma `identity` vazia, um `environment` desconhecido, `overrides` que a engine recusa, ou nenhuma entrada em `services` para o `app: { service }` de uma engine. A própria factory da engine lança `INVALID_CONFIG` para um app que ela não consegue controlar, como `web()` sem `app.url` ou `app.service`. |
+| `INVALID_CONFIG` | Uma `appIdentity` vazia, um `environment` desconhecido, `overrides` que a engine recusa, ou nenhuma entrada em `services` para o `app: { service }` de uma engine. A própria factory da engine lança `INVALID_CONFIG` para um app que ela não consegue controlar, como `web()` sem `app.url` ou `app.service`. |
 
 <a id="app" />
 <a id="appidentity" />
 
-##### `identity` e `environment`
+##### `appIdentity` e `environment`
 
 A factory da engine recebe o app: `web({ app: { url } })`,
 `mobile({ platform, app: { bundleId } })` ou `desktop({ app: { appPath } })`.
 Veja [web](/reference/web), [mobile](/reference/mobile) e
 [desktop](/reference/desktop) para os campos de `app` de cada engine.
 
-`identity` nomeia o app para as gravações de replay e o armazenamento. Sem
-ela, um contexto usa como chave o app que a engine recebe: a origem e o
-caminho base de uma URL de `web()`, então uma nova URL de preview começa com
-o cache vazio; `service:<name>` para `web({ app: { service } })`; ou, para um
-app de dispositivo ou de desktop, o `bundleId` dele, senão o `appPath`
-normalizado. Defina `identity` quando essa chave muda a cada execução, como
-uma versão no nome do arquivo do build, ou quando um mesmo `bundleId` nomeia
-builds que você quer gravados em separado. Uma engine sem identidade de app e
-sem URL usa como chave só a engine e o `environment`. `environment` mantém
-separadas as gravações de `test`, `staging` e `production`, e o padrão é
-`test`.
+`appIdentity` nomeia o app em teste. O core reutiliza gravações e armazenamento
+só para o mesmo app. Sem ela, a engine
+[nomeia o app](/reference/config#appidentity). Defina `appIdentity` quando esse
+nome muda entre execuções, ou quando você quer gravações separadas para builds
+que compartilham um `bundleId`. `environment` tem `test` como padrão e mantém
+separadas as gravações de `test`, `staging` e `production`.
 
 <a id="services" />
 
@@ -258,8 +253,8 @@ await using bob = await launch(browser, { name: 'bob', overrides: { locale: 'de-
 
 `launch(browser, client)` aceita só `name`, `storage`, `signal` e `overrides`
 (`ContextOptions`). Passe todas as outras [opções de inicialização](#launch),
-incluindo `identity`, `services`, `agents` e `headed`, uma só vez para `prepare()`
-(`PrepareOptions`).
+incluindo `appIdentity`, `services`, `agents` e `headed`, uma só vez para
+`prepare()` (`PrepareOptions`).
 A primeira inicialização resolve essas configurações para todos os clientes.
 Para mudá-las, prepare outra engine.
 

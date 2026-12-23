@@ -41,8 +41,8 @@ test('orders in dark mode', async ({ screen, context }) => {
 `web(options)` recebe o app em teste em `app` e define como a engine o
 controla. Os campos de `app` estão documentados na seção
 [O app em teste](/reference/config#the-app-under-test). Um serviço
-[`server()`](/reference/config#server) inicia o app, e a `identity` e o
-`environment` do app continuam no alvo.
+[`server()`](/reference/config#server) inicia o app, e a `appIdentity` e
+o `environment` do app continuam no alvo.
 
 ```ts
 web({ app: { url: 'http://localhost:3000' }, viewport: { width: 390, height: 844 }, locale: 'de-DE' });
@@ -647,6 +647,9 @@ mesmo contexto do navegador. `app.close()` fecha todas as abas e mantém o
 contexto: cookies, armazenamento, rotas, handlers de diálogo e scripts de
 inicialização. `screen.navigate()` ou `app.open()` então reabre a mesma
 `screen`. Veja [`app`](/reference/app).
+
+Depois que um Chromium local cai, `app.open()` ou `screen.navigate()` inicia um
+navegador novo, com os cookies e o armazenamento do navegador vazios.
 
 ```ts
 await app.open();

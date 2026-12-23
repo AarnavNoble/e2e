@@ -92,7 +92,7 @@ de um túnel. Por exemplo, um preview da Vercel aceita um cabeçalho de bypass d
 proteção:
 
 ```ts title="Target fragment"
-identity: 'storefront',
+appIdentity: 'storefront',
 engine: web({
   app: {
     url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
@@ -108,8 +108,8 @@ O navegador envia `app.headers` apenas em requisições que começam na origem d
 origem. Para incluir outra origem, como um host de API atrás da mesma
 proteção, liste-a em `app.credentialOrigins` (veja
 [credenciais de requisição](/reference/security#request-credentials)). Para o
-ngrok, use `'ngrok-skip-browser-warning': '1'`. Definir a `identity` do alvo
-mantém as chaves do cache de replay estáveis quando as URLs de preview mudam.
+ngrok, use `'ngrok-skip-browser-warning': '1'`. Defina a `appIdentity` do
+alvo para reutilizar as gravações quando as URLs de preview mudarem.
 
 <Note>
 Definir `app.headers` desativa o cache HTTP do navegador e bloqueia service

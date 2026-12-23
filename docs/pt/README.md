@@ -457,6 +457,5 @@ translation moves or goes with it in the same change.
 | logical unit (of the viewport) | unidade lógica |
 | coast (content moving on after a swipe) | seguir por inércia, rolagem por inércia |
 | session daemon (`e2e session`) | daemon de sessão |
-| `identity` (target config key) | a `identity` (feminino) |
-| app fingerprint (`appFingerprint`) | impressão digital do app |
+| `appIdentity` (target key; engine method) | a `appIdentity` do alvo (feminino); o método `appIdentity` da engine |
 | served app (a `server()` service) | app servido |

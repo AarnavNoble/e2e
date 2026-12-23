@@ -34,6 +34,7 @@ export function kiosk(options: { host: string }): KioskEngine {
     name: 'kiosk',
     version: '1.0.0',
     platform: 'kiosk',
+    appIdentity: () => 'kiosk',
     async start({ signal }) {
       const client = await connect(options.host, { signal });
       return {
@@ -155,12 +156,12 @@ literal no tipo de retorno da factory.
 ### Engine
 
 O corpo de um alvo: fatos estáticos, a preparação da execução e `start`. Todo
-membro exceto `name`, `version` e `platform` é opcional. Uma engine sem
-`start` abre handles que não declaram nada além de `dispose`, para testes que
-não controlam nenhuma UI:
+membro exceto `name`, `version`, `platform` e `appIdentity` é opcional. Uma
+engine sem `start` abre handles que não declaram nada além de `dispose`, para
+testes que não controlam nenhuma UI:
 
 ```ts
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none', appIdentity: () => 'empty' });
 ```
 
 | Membro | Tipo |
@@ -168,9 +169,7 @@ const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' }
 | `name` | `string` |
 | `version` | `string` |
 | `platform` | `string` |
-| `appIdentity` | `string` |
-| `appFingerprint` | `string` |
-| `reportAppFingerprint` | método |
+| [`appIdentity`](#app-identity) | método |
 | `service` | `string` |
 | `redactions` | `() => { name: string; values: string[] }[]` |
 | `validateOverrides` | método |
@@ -184,9 +183,7 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
   readonly name: string;
   readonly version: string;
   readonly platform: Platform;
-  readonly appIdentity?: string;
-  readonly appFingerprint?: string;
-  reportAppFingerprint?(options: { projectRoot: string; services?: Readonly<Record<string, unknown>> }): string;
+  appIdentity(options: { readonly projectRoot: string }): string;
   readonly service?: string;
   redactions?(): readonly { readonly name: string; readonly values: readonly string[] }[];
   validateOverrides?(overrides: Options): void;
@@ -204,9 +201,6 @@ Os membros sem seção própria:
 | `name` | Aparece nos diagnósticos. |
 | `version` | Registrada nos relatórios e nas sessões. Fica fora da chave do cache de replay, então um trace em cache é reproduzido entre versões e encontra os nós de novo. Uma sessão salva nunca é restaurada entre versões da engine. |
 | `platform` | O rótulo da plataforma: `web`, `ios`, `android` ou um rótulo próprio da engine. Os testes filtram por ele com `platforms`, o leem como `context.platform`, e os pacotes de ferramentas têm o escopo definido por ele; o harness não atribui significado a nenhum valor. Um alvo herda esse rótulo. |
-| `appIdentity` | Um nome estável e não secreto para o app, como um bundle ID. As entradas do cache de replay e das sessões salvas usam como chave a `identity` do alvo (ou a de `launch()`), depois este valor, depois o `baseUrl` do handle. Uma `identity` declarada chega a `start` como [`identity`](#start). |
-| `appFingerprint` | Um digest SHA-256 em hexadecimal minúsculo das configurações não secretas do app, como uma URL ou um caminho de build. Gere-o com [`canonicalDigest`](#app-identity), deixe as credenciais de fora e retorne o mesmo valor em todo processo de worker. |
-| `reportAppFingerprint` | Uma impressão digital opcional registrada nos relatórios para a [mesclagem de shards](/reference/cli#e2e-merge-reports) quando `appFingerprint` difere entre shards de um mesmo app (por exemplo, um app servido em uma porta livre) ou coincide entre apps diferentes. Recebe `projectRoot` e `services`. O padrão é `appFingerprint`. |
 | `service` | O nome de um [serviço](/reference/config#services) do runner de que a engine precisa. Uma execução o inicia antes de chamar `start`, que recebe o valor dele em `services`. Retorne um tipo literal (ou estenda `EngineService`) para que `defineConfig` verifique o nome. |
 | `redactions` | As credenciais que a engine guarda, como uma chave de acesso de um provedor, cada valor com pelo menos 6 caracteres. O runner as lê quando a configuração carrega ou quando `launch()` começa, então retorne valores que a factory já tem. Ele as substitui por `<secret:NAME>` na saída, nos relatórios e nas sessões. Elas nunca viram segredos preenchíveis. |
 | `validateOverrides` | Valida os `overrides` por cliente antes de um launch iniciar ou reutilizar um runtime. Lance `INVALID_CONFIG` para substituições que a engine não consegue respeitar, sem mudar os padrões do runtime. |
@@ -730,7 +724,6 @@ async start({ resource, signal, onEvent }) {
 
 ```ts
 export interface EngineStartOptions<Resource> {
-  readonly identity?: string | undefined;
   readonly services?: Readonly<Record<string, unknown>> | undefined;
   readonly overrides?: object | undefined;
   readonly getReservedResources?: (signal: AbortSignal) => Promise<readonly string[]>;
@@ -748,7 +741,6 @@ export interface EngineRuntime<Extension extends EngineExtension = EngineExtensi
 
 | Campo | Descrição |
 | --- | --- |
-| `identity` | A `identity` declarada no alvo ou passada para `launch()`, se houver. |
 | `projectRoot` | O diretório a partir do qual os caminhos relativos da configuração são resolvidos, como em [`provision`](#provision). |
 | `services` | Os valores dos serviços do runner disponíveis para o alvo, indexados por nome. |
 | `overrides` | As configurações de um runtime dedicado. Os runtimes compartilhados usam os padrões da engine. |
@@ -1487,20 +1479,19 @@ export function parseKey(key: string): ParsedKey | undefined;
 
 A factory da engine recebe o app em teste, o verifica ao ser chamada e lança
 `INVALID_CONFIG` para campos ausentes ou não suportados. O alvo mantém
-`identity` (passada para [`start`](#start)), `environment` e `needs`. Para um
-app que o runner inicia como um serviço [`server()`](/reference/config#server),
-declare o nome dele em `service` e leia a `url` dele em `services`, dentro de
-`start`, como `web({ app: { service } })` faz.
+`appIdentity`, `environment` e `needs`. Para um app que o runner inicia como um
+serviço [`server()`](/reference/config#server), declare o nome dele em
+`service` e leia a `url` dele em `services`, dentro de `start`, como
+`web({ app: { service } })` faz.
 
 ```ts
-import { canonicalDigest, defineEngine, normalizeBaseUrl } from '@e2e-dev/core/engine';
+import { defineEngine, normalizeBaseUrl } from '@e2e-dev/core/engine';
 
 export function kiosk(options: { host: string; app: { url: string } }): KioskEngine {
   const base = normalizeBaseUrl(options.app.url);
   return defineEngine({
     // ...
-    appIdentity: base.origin + base.basePath,
-    appFingerprint: canonicalDigest({ url: base.href }),
+    appIdentity: () => base.origin + base.basePath,
     async start({ signal }) {
       const client = await connect(options.host, { signal });
       return {
@@ -1519,12 +1510,9 @@ export function kiosk(options: { host: string; app: { url: string } }): KioskEng
   recuse uma chave desconhecida nela.
 - Um handle que abre URLs declara `baseUrl`, normalmente a URL do app. O core
   usa a origem dessa URL para rotular rotas e registrar caminhos da mesma
-  origem nos replays. As entradas do cache de replay e das sessões salvas
-  usam como chave a `identity` do alvo, depois o `appIdentity` da engine,
-  depois a origem e o caminho base de `baseUrl`. Sem nenhum desses, a chave é
-  só o alvo, a engine e o ambiente. A própria engine resolve as URLs de
-  `navigate` com [`resolveNavigationUrl`](#resolvenavigationurl), que permite
-  qualquer URL `http:` ou `https:` e `about:blank`.
+  origem nos replays. A própria engine resolve as URLs de `navigate` com
+  [`resolveNavigationUrl`](#resolvenavigationurl), que permite qualquer URL
+  `http:` ou `https:` e `about:blank`.
 - Com um esquema `file:`, o `baseUrl` restringe a navegação `file:` a
   arquivos dentro do diretório desse arquivo (nunca fora dele nem para um
   diretório). Se a própria página for para um documento local `file:` fora
@@ -1553,24 +1541,31 @@ export function kiosk(options: { host: string; app: { url: string } }): KioskEng
   [`validateRedactionValue`](#validateredactionvalue) na factory para
   rejeitar uma credencial curta demais para ser ocultada.
 
-#### Funções auxiliares de identidade do app
+#### Identidade do app
 
-`canonicalDigest(value)` gera o hash de um valor JSON na forma canônica da
-RFC 8785 e retorna o hexadecimal SHA-256 em minúsculas que `appFingerprint`
-recebe. `portableAppPath(appPath, projectRoot?)` normaliza um caminho de build
-do mesmo jeito em toda máquina, para `appIdentity` ou `reportAppFingerprint`:
-barras invertidas viram `/`, os segmentos `.` e `..` são resolvidos e uma
-barra final é removida. Sem `projectRoot`, um caminho absoluto continua
-absoluto e um relativo não é resolvido em relação ao diretório de trabalho.
-Com `projectRoot`, um caminho dentro do projeto passa a ser relativo a
-`projectRoot`, para que `reportAppFingerprint` coincida entre checkouts em
-diretórios diferentes, enquanto caminhos de fora ficam como foram passados.
+`appIdentity({ projectRoot })` retorna um nome para o app em teste. O core
+reutiliza gravações, sessões salvas e armazenamento só para o mesmo app, e as
+[mesclagens de shards](/reference/cli#e2e-merge-reports) comparam esse nome.
+Quando um alvo, `launch()` ou `prepare()` define `appIdentity`, esse valor
+substitui o da engine.
+
+- Retorne o mesmo valor em todo processo e em todo checkout, como um bundle
+  ID, a origem e o caminho de uma URL ou `service:<name>`. Retorne uma
+  constante como `'empty'` quando a engine não controla nenhum app.
+- Os relatórios mostram esse valor, então deixe de fora credenciais, query
+  strings e fragmentos.
+- Para um app nomeado por um caminho, retorne
+  `portableAppPath(appPath, projectRoot)`. A função torna os caminhos dentro
+  do projeto relativos a `projectRoot`, para que checkouts em diretórios
+  diferentes cheguem ao mesmo nome, e mantém os caminhos fora do projeto como
+  foram passados.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_CONFIG`, do harness | A engine não tem o método `appIdentity`, ou ele retorna algo que não seja uma string não vazia. Chamar `launch()` ou `prepare()` diretamente lança `INVALID_ARGUMENT` quando o método está ausente. |
 
 ```ts
-export function canonicalDigest(value: unknown): string;
-export function portableAppPath(appPath: string, projectRoot?: string): string;
-export function portableAppPath(appPath: undefined, projectRoot?: string): undefined;
-export function portableAppPath(appPath: string | undefined, projectRoot?: string): string | undefined;
+export function portableAppPath(appPath: string, projectRoot: string): string;
 ```
 
 `AppPermissionState` é exportado por `e2e/engine`, e `LaunchArgumentValue` e
@@ -2028,14 +2023,11 @@ const { url } = resolveNavigationUrl('/cart', base);
 #### Funções auxiliares de site
 
 `siteOf` retorna o site de um hostname, o domínio registrável dele, e
-`sameSite` diz se uma URL está em um site, como o do app. `isLoopbackHost` diz
-se um hostname é esta máquina (`localhost`, `*.localhost`, `127.0.0.0/8` ou
-`::1`), onde HTTP simples é permitido e uma porta pode mudar entre execuções.
+`sameSite` diz se uma URL está em um site, como o do app.
 
 ```ts
 export function siteOf(hostname: string): string;
 export function sameSite(url: string | URL, site: string): boolean;
-export function isLoopbackHost(hostname: string): boolean;
 ```
 
 #### `pollCondition`

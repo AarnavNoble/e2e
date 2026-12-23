@@ -128,6 +128,7 @@ const empty = defineEngine({
   name: 'empty',
   version: '1.0.0',
   platform: 'none',
+  appIdentity: () => 'empty',
   async start() {
     return {
       async launch() {

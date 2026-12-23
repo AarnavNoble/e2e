@@ -488,7 +488,7 @@ As entradas do cache reproduzem ações sem um modelo e não são assinadas.
 | Entradas de ferramentas | Antes de chamar `execute`, o e2e confere a entrada armazenada com o `inputSchema` da ferramenta e passa essa entrada sem mudanças. Quem edita uma entrada do cache pode escolher qualquer entrada que o schema aceite, e, quando o agente assume, a saída da ferramenta chega a ele. Revise mudanças em entradas do cache commitadas como código de teste. |
 | Preenchimentos de segredo | Armazenam um nome e autorizam o preenchimento de novo no replay. |
 | Agente | Uma entrada gravada por um agente nunca é reproduzida para outro. |
-| Tela inicial | Uma entrada que não começa com uma navegação só é reproduzida na rota onde foi gravada: o mesmo caminho e a mesma query string, com os ids gerados ignorados. Uma rota na própria origem do app corresponde em qualquer deploy que compartilhe a `identity` do alvo. Uma rota em outra origem mantém essa origem. Veja [Cache](/cache). |
+| Tela inicial | Uma entrada que não começa com uma navegação só é reproduzida na rota onde foi gravada: o mesmo caminho e a mesma query string, com os ids gerados ignorados. Uma rota na própria origem do app corresponde em qualquer deploy que compartilhe a `appIdentity` do alvo. Uma rota em outra origem mantém essa origem. Veja [Cache](/cache). |
 | CI | Um modo de cache que você não definiu vira `read-only`, a menos que você configure um `cache.store`. |
 | Git | `e2e init` ignora `.e2e/cache/`. Se você [fizer commit das gravações](/cache#commit-the-replay-cache), revise as ações e os valores digitados delas. |
 | `cache.store` | Recebe toda entrada gravada e fornece toda entrada reproduzida. O que volta é validado de novo. |

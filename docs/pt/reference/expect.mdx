@@ -612,7 +612,8 @@ expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 - Arrays e objetos simples são comparados pelo conteúdo, `Date` pelo instante,
   `RegExp` pelo padrão e pelas flags, `Map` e `Set` pelas entradas. Cada
   entrada precisa corresponder a uma entrada distinta da outra coleção, em
-  qualquer ordem.
+  qualquer ordem. Uma subclasse de `Map` ou `Set` pode ser igual ao tipo base
+  dela quando as entradas correspondem.
 - Uma propriedade cujo valor é `undefined` é tratada como ausente, e um array
   esparso é igual a um array que contém `undefined`.
 - Tipos de classe não são comparados: uma instância de classe é igual a um
