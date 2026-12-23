@@ -580,6 +580,7 @@ export class TargetExecutor implements SerialHost {
     };
     let timedOut = false;
     const bodyPolls = new PollScope('the test body');
+    const soft = new SoftFailures(steps);
     let lastVerifiedAtFailure = -1;
     let verifiedAtAppError: number | undefined;
     let implicatesUnconfirmed = false;
@@ -837,7 +838,6 @@ export class TargetExecutor implements SerialHost {
           readScreen: (signal: AbortSignal) => readHeldScreen(session, { signal, timeoutMs: this.config.actionTimeout, origin: 'test' }, screens),
         });
       }
-      const soft = new SoftFailures();
       publishAttempt(
         {
           attemptId,
@@ -1015,6 +1015,7 @@ export class TargetExecutor implements SerialHost {
           : {
               lastVerifiedStepIndex: failure === undefined ? steps.lastVerifiedStepIndex : lastVerifiedAtFailure,
               implicatesUnconfirmed: failure === undefined || implicatesUnconfirmed,
+              survived: soft.survived,
             };
       const writes = await contextRecordings.settle(settlement);
       for (const step of record.steps) {

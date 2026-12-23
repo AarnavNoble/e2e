@@ -1,16 +1,32 @@
+import type { SurvivedFailure } from '@e2e-dev/core/lib/cache/context';
 import { classifyError, E2EError, TestError } from '@e2e-dev/core/lib/internal/errors';
 import { leftRunning } from '@e2e-dev/core/lib/run/operation-scope';
+import type { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { currentAttempt } from './attempt.ts';
 
 const KEPT_CODES: ReadonlySet<string> = new Set(['ASSERTION_FAILED', 'LOCATOR_AMBIGUOUS']);
 
 export class SoftFailures {
+  readonly survived: SurvivedFailure[] = [];
   private readonly failures: E2EError[] = [];
+  private readonly steps: StepRecorder | undefined;
   private open = true;
+
+  constructor(steps?: StepRecorder) {
+    this.steps = steps;
+  }
 
   keep(error: E2EError): boolean {
     if (!this.open || !KEPT_CODES.has(error.code)) return false;
     this.failures.push(error);
+    if (this.steps !== undefined) {
+      this.survived.push({
+        lastVerifiedStepIndex: this.steps.lastVerifiedStepIndex,
+        completedAgents: this.steps.completedAgentSteps,
+        failedStepIndex: -1,
+        implicates: true,
+      });
+    }
     return true;
   }
 
