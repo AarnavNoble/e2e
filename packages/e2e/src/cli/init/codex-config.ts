@@ -68,9 +68,8 @@ function setLaunchValue(text: string, keys: readonly string[], value: string | r
     insertion = `${container.body.length > 0 ? ', ' : ''}${assignment}`;
   } else {
     offset = container.type === 'TOMLTable'
-      ? text.indexOf('\n', container.key.range[1]) + 1
+      ? text.indexOf('\n', container.key.range[1]) + 1 || text.length
       : root.body.find((node) => node.type === 'TOMLTable')?.range[0] ?? text.length;
-    if (offset === 0) offset = text.length;
     insertion = `${offset > 0 && text[offset - 1] !== '\n' ? newline : ''}${assignment}${newline}`;
   }
   return text.slice(0, offset) + insertion + text.slice(offset);

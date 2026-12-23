@@ -106,6 +106,7 @@ describe('planMcpRegistration', () => {
     '# My settings\nmcp_servers.e2e.env.APP_ENV = "staging"\n',
     '# My settings\n[mcp_servers.e2e.env]\nAPP_ENV = "staging"\n',
     '# My settings\r\n[mcp_servers.e2e]\r\ncommand = "e2e" # launch\r\n',
+    '[mcp_servers.other]\ncommand = "other"\n',
   ])('preserves Codex settings and comments when repairing or adding a server: %s', (original) => {
     mkdirSync(path.join(dir, '.codex'));
     writeFileSync(path.join(dir, '.codex/config.toml'), original);
