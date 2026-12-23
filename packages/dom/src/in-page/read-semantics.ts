@@ -656,10 +656,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     }
   };
 
+  const SVG_METADATA_TAGS: ReadonlySet<string> = new Set(['title', 'desc', 'metadata']);
+
   const foreignTextOf = (node: Element, inRun: boolean, before: string): string => {
     if (isUnrendered(node)) return '';
     if (node instanceof HTMLElement) return isInlineLevel(styleOf(node)!) ? shadowTextOf(node) : `\n${shadowTextOf(node)}\n`;
     const svg = node.namespaceURI === 'http://www.w3.org/2000/svg';
+    if (svg && SVG_METADATA_TAGS.has(localOf(node))) return '';
     const starts = svg && !inRun && localOf(node) === 'text';
     const run = inRun || starts || !svg;
     const style = styleOf(node);
