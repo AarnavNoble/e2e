@@ -14,7 +14,7 @@ test(
     await expect(rows.first()).toHaveText('Row 1');
     await expect(claim).toBeHidden();
 
-    await viewport.scrollUntilVisible(claim, { timeout: SCROLL_TIMEOUT_MS });
+    await viewport.scrollUntilVisible(claim, { distance: 0.9, timeout: SCROLL_TIMEOUT_MS });
 
     await expect(rows.filter({ hasText: 'Golden Row' })).toHaveText(/^Row 4322/);
     await expect(rows.filter({ hasText: 'Row 1' })).toHaveCount(0);
