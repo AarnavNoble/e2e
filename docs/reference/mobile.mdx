@@ -329,14 +329,43 @@ readonly transition?: number | undefined;
 mobile({ platform: 'ios', transition: 800 }); // default: 500
 ```
 
-The wait, in milliseconds, before acting on a control that just appeared or
-moved. Raise it for slower transitions.
+How long, in milliseconds, a test step may wait after the last action for the
+screen to finish changing before acting on a control. Raise it for slower
+transitions, or set it to `0` to turn off transition waits. Setting `0` does
+not turn off the 2-second checks after Android launch or gestures below.
 
-- An unmoved control is acted on at once only when keyboard visibility is
-  unchanged. Opening or closing the keyboard also uses the remaining budget.
+- Once `transition` milliseconds have passed since the last action, a test acts
+  on a control right away, unless one of the 2-second checks below applies.
+- Within `transition`, a test acts right away only when the screen and the
+  control stay in the same place and keyboard visibility stays unchanged. Text
+  changes in place, such as a counter or status label, and changes inside the
+  keyboard don't count as a screen change. Because a transition can start
+  shortly after a tap, back-to-back actions wait about 100 ms after the
+  previous action and check the screen again before acting.
+- When the screen changes, such as on a pushed screen, a sheet, a dismissed
+  alert, or the keyboard opening or closing, the action waits out the rest of
+  `transition` and checks the screen again before acting. That applies even to
+  a control that stayed in place, like a tab bar button.
+- `fill`, `clear`, and swipes on a control always check the screen fresh before
+  acting.
 - On iOS, `focus()` and `pressSequentially()` can wait for the remaining
   transition time while focus settles, including on the same text field when
   it has not moved.
+- On Android, the first action on a control after `app.open()` or
+  `screen.navigate()` waits up to about 2 seconds for the screen to stop moving, then
+  goes ahead on the latest screen state if it is still moving. Any other action
+  first, including `fill`, `clear`, a screen swipe, or a point tap, skips this
+  check.
+- After a gesture that can leave the screen scrolling, the next action on a
+  control runs the same check for up to about 2 seconds. This applies after
+  `screen.swipe({ direction })`, `screen.swipe({ from, to })`,
+  `locator.swipe({ direction })`, `screen.scrollUntilVisible()`,
+  `locator.scrollIntoView()` when it scrolled, and `tap({ position })`,
+  `click({ position })`, or locator screenshots when they scrolled the target
+  into view. `screen.scrollTo()` and `locator.scrollTo()` don't trigger this
+  check.
+- Agent steps such as `agent.act()` skip `transition` waits and use
+  [`settle`](#settle) instead.
 - A screen swipe in a test waits out the remaining budget. Inside
   `screen.scrollUntilVisible()`, repeat swipes cap that wait at 500 ms. Later
   taps still use `transition`.
@@ -347,7 +376,10 @@ moved. Raise it for slower transitions.
   blind point actions wait between them even on a still screen.
 - A point placed from a read after the last action goes out at once: a
   percentage (it reads the viewport), `tap({ position })`, `click({ position })`,
-  and a replayed `tap_at` or `swipe_at`.
+  and a replayed `tap_at` or `swipe_at`. Point actions wait out `transition`
+  unless a screen read started after the last action.
+  `screen.keyboard.isShown()` doesn't count as a read, and point actions don't
+  compare layouts.
 - The wait counts against the action's timeout. A timeout too short for the
   rest of the budget, or for a swipe's `duration` after it, fails with
   `ACTION_FAILED` and sends nothing.

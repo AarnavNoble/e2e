@@ -12,6 +12,7 @@ export interface ProjectedNode {
   readonly raw: RawNode;
   readonly node: SemanticNode;
   readonly parent: ProjectedNode | undefined;
+  readonly onKeyboard: boolean;
 }
 
 export interface ProjectedSnapshot {
@@ -501,6 +502,7 @@ export function projectSnapshot(
       kind,
       raw: source,
       parent,
+      onKeyboard,
       get node(): SemanticNode {
         return projected.node as SemanticNode;
       },

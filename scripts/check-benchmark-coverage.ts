@@ -5,7 +5,7 @@ import { mobileNames, mobileProblems, unreadableMobileNames, unreadableWebSlugs,
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-const MOBILE_WITHOUT_AGENT = ['Control Inventory', 'Tap After Scroll'];
+const MOBILE_WITHOUT_AGENT = ['Control Inventory', 'Tap After Scroll', 'Stack Transitions'];
 
 const webDir = join(ROOT, 'apps', 'web-benchmark');
 const mobileDir = join(ROOT, 'apps', 'mobile-benchmark');

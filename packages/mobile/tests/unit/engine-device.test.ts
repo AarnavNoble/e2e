@@ -854,6 +854,7 @@ describe('context device members', () => {
       expect(h.fake.lastArgs('interactions.press')).toEqual({ ref: '@e11' });
     }
     h.fake.respond('command.lockScreen', () => ({ action: 'lock-screen', state: 'unlocked', message: 'Screen is unlocked' }));
+    await sleep(100);
     await device.clipboard();
     expect(await device.isLocked()).toBe(false);
     const startedAt = Date.now();
