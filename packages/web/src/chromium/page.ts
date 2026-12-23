@@ -1287,12 +1287,14 @@ export class CdpPage {
     const offRequested = this.session.on('Page.frameRequestedNavigation', ({ frameId, disposition }) => {
       if (frameId === this.mainFrameId && disposition === 'currentTab') started = true;
     });
-    const offStopped = this.session.on('Page.frameStoppedLoading', ({ frameId }) => {
+    const landed = ({ frameId }: { frameId: string }): void => {
       if (frameId === this.mainFrameId && started) {
         stopped = true;
         this.changed();
       }
-    });
+    };
+    const offStopped = this.session.on('Page.frameStoppedLoading', landed);
+    const offWithin = this.session.on('Page.navigatedWithinDocument', landed);
     const offDialogOpened = this.session.on('Page.javascriptDialogOpening', ({ type }) => {
       beforeUnload = type === 'beforeunload';
       if (this.openDialogs.at(-1)?.decided === false) endFlush();
@@ -1338,6 +1340,7 @@ export class CdpPage {
       offStarted();
       offRequested();
       offStopped();
+      offWithin();
       offDialogOpened();
       offDialogClosed();
     }
