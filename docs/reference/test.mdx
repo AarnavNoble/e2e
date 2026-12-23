@@ -1156,16 +1156,16 @@ fixtures](#your-own-fixtures) are set up before the first `beforeEach`.
 #### `services`
 
 Values yielded by the config's [`services`](/reference/config#services), keyed
-by name. Each worker or `e2e mcp` session receives a copy of the data. Each
-yielded function becomes an async function that calls the original in the
-process that started the services (the runner or the `e2e mcp` server) and
-resolves to a copy of the result.
+by name. Each worker or live session (`e2e mcp` or `e2e session`) receives a
+copy of the data. Each yielded function becomes an async function that calls the
+original in the process that started the services (the runner, the `e2e mcp`
+server, or the `e2e session` daemon) and resolves to a copy of the result.
 
 ```ts
-import { expect, test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest, expect } from 'e2e';
+import config from '../e2e.config.ts';
 
-const test = base.extend<{}, {}, typeof config>();
+const test = createTest(config);
 
 test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
@@ -1184,9 +1184,11 @@ test('signing up sends one welcome email', async ({ screen, services }) => {
 All workers share one instance of each service, so a test can observe state
 created by other tests.
 
-A service with [`autoStart: false`](/reference/config#services) is only
-available on targets that list it in [`needs`](/reference/config#needs), and
-reads as `undefined` on all other targets.
+A service with [`autoStart: false`](/reference/config#autostart) is only
+available on targets that open it with
+[`app: { service }`](/reference/config#a-served-app) or list it in
+[`needs`](/reference/config#needs), and reads as `undefined` on all other
+targets.
 
 ```ts
 test('charges a card', { targets: ['shop'] }, async ({ services }) => {

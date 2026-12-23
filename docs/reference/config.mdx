@@ -1783,10 +1783,11 @@ const seed = defineService({
 
 One instance of each service is shared across all workers. The values are
 available in tests through the [`services` fixture](/reference/test#services),
-in a [`server()`](#server) `env` function, and in a
-[`tools`](#tools) function. In a run or a session, `launch({ target })` gives
-the destination engine only the started services visible to that target.
-It starts no additional services. See [Services](/services) for a full example.
+in the `args` and `env` functions of a [`server()`](#server) that lists them in
+`needs`, and in a [`tools`](#tools) function. In a run or a session,
+`launch({ target })` gives the destination engine only the started services
+visible to that target. It starts no additional services. See
+[Services](/services) for a full example.
 
 | Throws | When |
 | --- | --- |
@@ -1810,9 +1811,21 @@ Whether every run starts the service.
 const api = defineService({ autoStart: false, async *start() { /* ... */ } }); // default: true
 ```
 
-With `false`, a run starts the service only when a selected target names it,
-so a config can hold a backend only its mobile targets use. Its value in
-tests, `env` functions, and tools is then typed `| undefined`.
+With `false`, a run starts the service only when a target running tests names
+it in its engine's [`app: { service }`](#a-served-app) or [`needs`](#needs), or
+when another service that starts lists it in `needs`. A config can then hold a
+backend only its mobile targets use.
+
+Its value is typed `| undefined` except where something always requires it:
+
+- In tests, it's defined on a target that requires it with `app: { service }`
+  or `needs`.
+- In `start`, and in the `args` and `env` functions of [`server()`](#server),
+  it's defined when `needs` always lists it. A conditional
+  `needs: enabled ? { api } : {}` keeps `| undefined`.
+- In [`tools`](#tools) functions, it's defined when TypeScript knows every entry
+  of `targets` and each one requires the service. A conditional list, like
+  `targets: ci ? [shop, blog] : [shop]`, keeps `| undefined`.
 
 <a id="command" />
 <a id="readyurl" />

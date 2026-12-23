@@ -6,7 +6,7 @@ export default defineConfig({
   projectId: 'dev.example.signup',
   services: {
     email,
-    // The app under test, started after email so its env can point at it.
+    // needs starts email first, so the app's env can point at it.
     app: server({
       executable: 'node',
       args: ['app/server.mjs'],
