@@ -3366,6 +3366,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         const btnTitle = getAttr(el, 'title');
         return btnTitle === null ? '' : btnTitle.trim();
       }
+      const output = outputTextOf(el, presentational, visited);
+      if (output !== null) return output;
       if (embedded) {
         const native = nativeControlTextOf(el, visited);
         if (native !== null) return native;
@@ -3519,6 +3521,12 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     ]);
     const PLACEHOLDER_INPUT_TYPES = new Set(['text', 'password', 'number', 'search', 'tel', 'email', 'url']);
     const NATIVE_CONTROL_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'METER', 'PROGRESS']);
+    const outputTextOf = (el: Element, presentational: boolean, visited: Set<Element>): string | null => {
+      if (presentational || tagOf(el) !== 'OUTPUT' || labelledByTargetsOf(el).length > 0) return null;
+      const labels = labelsOf(el);
+      if (labels.length === 0) return getAttr(el, 'title') ?? '';
+      return labels.map((label) => normalizeText(rawAccTextOf(label, visited, false, includeHidden || isAriaHidden(label), false))).filter(Boolean).join(' ');
+    };
     const nativeControlTextOf = (el: Element, visited: Set<Element>): string | null => {
       if (isPresentationalRole(implicitRoleOf(el))) return null;
       const labels = labelsOf(el);
