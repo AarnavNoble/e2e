@@ -588,7 +588,8 @@ expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 - Primitives compare with `Object.is`, so `NaN` equals `NaN` and `0` does not
   equal `-0`.
 - Arrays and plain objects compare by their contents, `Date` by time,
-  `RegExp` by source and flags, `Map` and `Set` by their entries. Each entry must match
+  `RegExp` by source and flags, `ArrayBuffer` by its bytes, `DataView` by the
+  bytes in its view, `Map` and `Set` by their entries. Each entry must match
   a distinct entry in the other collection, in any order. A `Map` or `Set`
   subclass can equal its base type when their entries match.
 - A property whose value is `undefined` is treated as absent, and a sparse
@@ -629,6 +630,8 @@ expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, {
   element, each element again as a subset.
 - A `RegExp` in `expected` matches another `RegExp` with the same source
   and flags. To test a string, use `expect.stringMatching(/^paid$/)`.
+- An `ArrayBuffer` or `DataView` in `expected` matches the same type with the
+  same bytes, not `null` or another object.
 - Both sides must be objects; a primitive on either side is refused.
 
 #### `toBeTruthy` and `toBeFalsy`

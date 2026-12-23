@@ -4,6 +4,7 @@ import { testPattern } from '@e2e-dev/core/lib/internal/regexp';
 import type { ThrowExpectation } from '../types/expect.ts';
 import { format, isError } from './format.ts';
 import { collectionEquality } from './collection-equality.ts';
+import { arrayBufferEquality } from './array-buffer-equality.ts';
 import { vitestExpect } from './vitest-expect.ts';
 
 function messageOf(value: unknown): string {
@@ -26,7 +27,7 @@ function sameError(wanted: Messaged, got: Messaged): boolean {
     if (wantedCause == null || gotCause == null) return wantedCause == null && gotCause == null;
     if (!isError(wantedCause) || !isError(gotCause)) {
       const { equals, iterableEquality } = vitestExpect();
-      return equals(wantedCause, gotCause, [collectionEquality, iterableEquality]);
+      return equals(wantedCause, gotCause, [collectionEquality, iterableEquality, arrayBufferEquality]);
     }
     const against = compared.get(wantedCause) ?? new Set();
     if (against.has(gotCause)) return true;
@@ -80,6 +81,6 @@ export function matchesThrown(thrown: unknown, expected: ThrowExpectation | unde
   if (types.isRegExp(expected)) return testPattern(expected.source, expected.flags, messageOf(thrown));
   if (typeof expected === 'function') return isInstance('toThrow', thrown, expected);
   const { isAsymmetric, iterableEquality } = vitestExpect();
-  if (isAsymmetric(expected)) return expected.asymmetricMatch(thrown, [collectionEquality, iterableEquality]);
+  if (isAsymmetric(expected)) return expected.asymmetricMatch(thrown, [collectionEquality, iterableEquality, arrayBufferEquality]);
   return hasMessage(expected) && sameError(expected, hasMessage(thrown) ? thrown : { message: messageOf(thrown) });
 }

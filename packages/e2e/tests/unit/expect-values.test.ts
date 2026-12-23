@@ -34,6 +34,14 @@ function refuses(fn: () => void, message: string): void {
   vexpect(fn).toThrow(vexpect.objectContaining({ code: 'INVALID_ARGUMENT', message }));
 }
 
+function bytes(...values: number[]): ArrayBuffer {
+  return new Uint8Array(values).buffer;
+}
+
+function view(values: number[], offset = 0, length = values.length): DataView {
+  return new DataView(new Uint8Array(values).buffer, offset, length);
+}
+
 describe('value matchers', () => {
   it('toBe uses Object.is, and a message opens the failure text, negated too', () => {
     e2eExpect(Number.NaN).toBe(Number.NaN);
@@ -48,6 +56,22 @@ describe('value matchers', () => {
     failsWith(() => e2eExpect({ a: 1 }).toEqual({ a: 2 }), /to equal/);
     failsWith(() => e2eExpect(new Map([['k', 1]])).toEqual(new Map([['k', 2]])), /'k' => 1.*to equal.*'k' => 2/);
     failsWith(() => e2eExpect(new Set([1])).toEqual(new Set([2])), /Set\(1\) \{ 1 \}.*to equal.*Set\(1\) \{ 2 \}/);
+  });
+
+  it('toEqual compares ArrayBuffer contents and DataView bytes', () => {
+    e2eExpect({ body: bytes(1, 2) }).toEqual({ body: bytes(1, 2) });
+    e2eExpect({ body: view([9, 1, 2], 1, 2) }).toEqual({ body: view([1, 2]) });
+    e2eExpect(bytes(1, 2)).not.toEqual(bytes(1, 3));
+    e2eExpect(bytes(1, 2)).not.toEqual(bytes(1, 2, 3));
+    e2eExpect(view([1, 2])).not.toEqual(view([1, 3]));
+    e2eExpect(bytes(1, 2)).not.toEqual(view([1, 2]));
+    e2eExpect(runInNewContext('new Uint8Array([1, 2]).buffer') as ArrayBuffer).toEqual(bytes(1, 2));
+    e2eExpect(runInNewContext('new Uint8Array([1, 2]).buffer') as ArrayBuffer).not.toEqual(bytes(1, 3));
+    e2eExpect(runInNewContext('new DataView(new Uint8Array([1, 2]).buffer)') as DataView).not.toEqual(view([1, 3]));
+    failsWith(() => e2eExpect(bytes(1, 2)).toEqual(bytes(1, 3)), /to equal/);
+    failsWith(() => e2eExpect(bytes(1, 2)).toEqual(bytes(1, 2, 3)), /to equal/);
+    failsWith(() => e2eExpect(view([1, 2])).toEqual(view([1, 3])), /to equal/);
+    failsWith(() => e2eExpect(bytes(1, 2)).not.toEqual(bytes(1, 2)), /not to equal/);
   });
 
   it('truthy, falsy, null, undefined, and defined', () => {
@@ -209,7 +233,7 @@ describe('value matchers', () => {
     e2eExpect({ href: 'https://shop.test/cart' }).not.toMatchObject({ href: new URL('https://shop.test/cart') });
   });
 
-  it('toMatchObject compares a keyless Date, boxed number or boolean, URLSearchParams, Headers or FormData as toEqual does', () => {
+  it('toMatchObject compares a keyless Date, boxed number or boolean, URLSearchParams, Headers, FormData, ArrayBuffer or DataView as toEqual does', () => {
     const form = (name: string): FormData => { const data = new FormData(); data.set('name', name); return data; };
     const pairs: [same: () => object, other: object][] = [
       [() => runInNewContext('new Date(0)') as Date, new Date(1)],
@@ -218,12 +242,17 @@ describe('value matchers', () => {
       [() => new URLSearchParams('page=2'), new URLSearchParams('page=3')],
       [() => new Headers({ accept: 'text/html' }), new Headers({ accept: 'text/plain' })],
       [() => form('Ada'), form('Bob')],
+      [() => bytes(1, 2), bytes(1, 3)],
+      [() => view([1, 2]), view([1, 3])],
     ];
     for (const [same, other] of pairs) {
       e2eExpect({ value: same(), extra: 1 }).toMatchObject({ value: same() });
+      e2eExpect({ value: other }).not.toMatchObject({ value: same() });
       e2eExpect({ byKey: new Map([['a', other]]) }).not.toMatchObject({ byKey: new Map([['a', same()]]) });
       e2eExpect({ list: [null] }).not.toMatchObject({ list: [same()] });
     }
+    e2eExpect({ body: bytes(1, 2) }).not.toMatchObject({ body: bytes(1, 2, 3) });
+    e2eExpect({ body: view([1, 2]) }).not.toMatchObject({ body: view([1, 2, 3]) });
     e2eExpect({ query: { page: '2' } }).not.toMatchObject({ query: new URLSearchParams('page=2') });
     e2eExpect({ tag: 1, extra: true }).toMatchObject(Object.assign(new Number(3), { tag: 1 }));
     e2eExpect({ value: { other: 1 } }).toMatchObject({ value: {} });
@@ -255,6 +284,13 @@ describe('value matchers', () => {
     failsWith(() => e2eExpect(user).not.toHaveProperty('name', 'Ada'), /not to equal "Ada"/);
     failsWith(() => e2eExpect(user).toHaveProperty(''), /dotted path/);
     failsWith(() => e2eExpect(null).toHaveProperty('a'), /to have property "a"/);
+    const buffers = { body: bytes(1, 2), view: view([1, 2]) };
+    e2eExpect(buffers).toHaveProperty('body', bytes(1, 2));
+    e2eExpect(buffers).toHaveProperty('view', view([1, 2]));
+    e2eExpect(buffers).not.toHaveProperty('body', bytes(1, 3));
+    e2eExpect(buffers).not.toHaveProperty('view', view([1, 3]));
+    failsWith(() => e2eExpect(buffers).toHaveProperty('body', bytes(1, 3)), /to equal/);
+    failsWith(() => e2eExpect(buffers).toHaveProperty('body', bytes(1, 2, 3)), /to equal/);
   });
 
   it('toHaveProperty reads a primitive on the path through its wrapper, as Jest does', () => {

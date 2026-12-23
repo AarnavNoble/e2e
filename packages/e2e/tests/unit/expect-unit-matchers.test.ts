@@ -395,6 +395,15 @@ describe('toContainEqual', () => {
   it('finds an item by toEqual rules, stopping at the first match', () => {
     e2eExpect(new Set([{ sku: 'a' }])).toContainEqual({ sku: 'a' });
     e2eExpect([{ sku: 'a', qty: 2 }]).toContainEqual(e2eExpect.objectContaining({ sku: 'a' }));
+    const buffer = new Uint8Array([1, 2]).buffer;
+    const other = new Uint8Array([1, 3]).buffer;
+    e2eExpect([buffer, { sku: 'b' }]).toContainEqual(new Uint8Array([1, 2]).buffer);
+    e2eExpect(new Set([buffer])).not.toContainEqual(other);
+    e2eExpect([new DataView(buffer)]).toContainEqual(new DataView(new Uint8Array([1, 2]).buffer));
+    e2eExpect([new DataView(buffer)]).not.toContainEqual(new DataView(other));
+    e2eExpect([buffer]).toContain(new Uint8Array([1, 2]).buffer);
+    e2eExpect([buffer]).not.toContain(other);
+    failsWith(() => e2eExpect([buffer]).toContainEqual(other), 'expected [{}] to contain an item equal to {}');
     function* forever(): Generator<{ sku: string }> {
       yield { sku: 'a' };
       for (;;) yield { sku: 'b' };
@@ -507,6 +516,8 @@ describe('toThrow', () => {
     };
     e2eExpect(throwing(401)).not.toThrow(new Error('o', { cause: '401' }));
     e2eExpect(throwing({ message: 'declined', status: 401 })).not.toThrow(new Error('o', { cause: { message: 'declined', status: 503 } }));
+    e2eExpect(throwing(new Uint8Array([1, 2]).buffer)).toThrow(new Error('o', { cause: new Uint8Array([1, 2]).buffer }));
+    e2eExpect(throwing(new Uint8Array([1, 2]).buffer)).not.toThrow(new Error('o', { cause: new Uint8Array([1, 3]).buffer }));
     e2eExpect(throwing(null)).toThrow(new Error('o'));
     e2eExpect(throwing(undefined)).toThrow(new Error('o', { cause: null }));
     e2eExpect(() => {
@@ -547,6 +558,11 @@ describe('toThrow', () => {
       throw Object.assign(new Error('no'), { code: 'E_DECLINED' });
     };
     e2eExpect(coded).toThrow(e2eExpect.objectContaining({ code: 'E_DECLINED' }));
+    const withBuffer = (): never => {
+      throw { bytes: new Uint8Array([1, 2]).buffer };
+    };
+    e2eExpect(withBuffer).toThrow(e2eExpect.objectContaining({ bytes: new Uint8Array([1, 2]).buffer }));
+    e2eExpect(withBuffer).not.toThrow(e2eExpect.objectContaining({ bytes: new Uint8Array([1, 3]).buffer }));
     failsWith(
       () => e2eExpect(coded).toThrow(e2eExpect.objectContaining({ code: 'E_OTHER' })),
       'expected the function to throw a value matching ObjectContaining {"code":"E_OTHER"}, but it threw [Error: no] {"code":"E_DECLINED"}',

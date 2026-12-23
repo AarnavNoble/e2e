@@ -18,6 +18,7 @@ import { anySignal, checkOptions, retry, track } from './retry.ts';
 import { describeExpected, isInstance, matchesThrown } from './thrown.ts';
 import { isOkStatus } from '../run/http-status.ts';
 import { collectionEquality } from './collection-equality.ts';
+import { arrayBufferEquality } from './array-buffer-equality.ts';
 import { vitestExpect } from './vitest-expect.ts';
 
 function fail(message: string): never {
@@ -27,12 +28,13 @@ function fail(message: string): never {
 function keylessEquality(actual: unknown, expected: unknown): boolean | undefined {
   const { equals, iterableEquality } = vitestExpect();
   if (types.isRegExp(expected) || expected instanceof URL) return equals(actual, expected);
-  return isKeylessValue(expected) ? equals(actual, expected, [iterableEquality]) : undefined;
+  return isKeylessValue(expected) ? equals(actual, expected, [iterableEquality, arrayBufferEquality]) : undefined;
 }
 
 function isKeylessValue(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
   const builtIn = types.isDate(value) || types.isNumberObject(value) || types.isBooleanObject(value)
+    || types.isArrayBuffer(value) || types.isDataView(value)
     || value instanceof URLSearchParams
     || (typeof Headers === 'function' && value instanceof Headers)
     || (typeof FormData === 'function' && value instanceof FormData);
@@ -109,14 +111,14 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   toEqual(expected: unknown): void {
     const { equals, iterableEquality } = vitestExpect();
     this.check(
-      equals(this.actual, expected, [collectionEquality, iterableEquality]),
+      equals(this.actual, expected, [collectionEquality, iterableEquality, arrayBufferEquality]),
       () => `expected ${format(this.actual)} to equal ${format(expected)}`,
       () => `expected ${format(this.actual)} not to equal ${format(expected)}`,
     );
   }
 
   toStrictEqual(expected: unknown): void {
-    const { arrayBufferEquality, equals, iterableEquality, sparseArrayEquality, typeEquality } = vitestExpect();
+    const { equals, iterableEquality, sparseArrayEquality, typeEquality } = vitestExpect();
     this.check(
       equals(this.actual, expected, [collectionEquality, iterableEquality, typeEquality, sparseArrayEquality, arrayBufferEquality], true),
       () => `expected ${formatStrict(this.actual)} to strictly equal ${formatStrict(expected)}`,
@@ -134,7 +136,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     }
     const { equals, iterableEquality, subsetEquality } = vitestExpect();
     this.check(
-      equals(actual, expected, [collectionEquality, iterableEquality, keylessEquality, subsetEquality]),
+      equals(actual, expected, [collectionEquality, iterableEquality, arrayBufferEquality, keylessEquality, subsetEquality]),
       () => `expected ${format(actual)} to match object ${format(expected)}`,
       () => `expected ${format(actual)} not to match object ${format(expected)}`,
     );
@@ -216,7 +218,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     }
     const [value] = expected;
     const { equals, iterableEquality } = vitestExpect();
-    const matches = found.present && equals(found.value, value, [collectionEquality, iterableEquality]);
+    const matches = found.present && equals(found.value, value, [collectionEquality, iterableEquality, arrayBufferEquality]);
     if (found.privateCause) {
       this.check(
         matches,
@@ -448,7 +450,7 @@ function collectionOf(value: unknown): Iterable<unknown> | undefined {
 function hasEqualItem(collection: Iterable<unknown>, expected: unknown): boolean {
   const { equals, iterableEquality } = vitestExpect();
   for (const item of collection) {
-    if (equals(item, expected, [collectionEquality, iterableEquality])) return true;
+    if (equals(item, expected, [collectionEquality, iterableEquality, arrayBufferEquality])) return true;
   }
   return false;
 }
