@@ -421,6 +421,20 @@ describe('Chromium CDP selector and role-query parity', () => {
     }
   });
 
+  it('leaves text that content-visibility: hidden or a closed <details> does not render out of a role name, as Playwright does', async () => {
+    await setBoth(`
+      <button data-testid="appointments">Appointments <span style="content-visibility: hidden; display: inline-block"><span>Loading</span></span></button>
+      <details id="copay"><summary>Copay</summary><p>Due on arrival</p></details>
+      <button aria-labelledby="edit-copay copay" data-testid="edit"><span id="edit-copay">Edit</span></button>
+      <details id="fee"><summary>Fee</summary>Due on arrival</details>
+      <button aria-labelledby="edit-fee fee" data-testid="edit-fee"><span id="edit-fee">Edit</span></button>
+    `);
+    for (const [name, ids] of [['Appointments', ['appointments']], ['Edit Copay', ['edit']], ['Edit Fee', ['edit-fee']]] as const) {
+      expect(await pwPage.getByRole('button', { name, exact: true }).evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))).toEqual(ids);
+      expect((await handle.locate(byRole('button', name), op)).map((node) => node.testId)).toEqual(ids);
+    }
+  });
+
   it('aligns anchored regex text matching and shadow-root text suppression', async () => {
     await setBoth(
       '<button data-testid="outer">Save <span>or <b data-testid="deep">Save</b> as</span></button><div id="shadow-text" data-testid="shadow-text-host"></div>',
