@@ -1595,6 +1595,36 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it.each([
+    ['at its leading checkbox, not at the link the line ends with', '<label id="consent"><input id="tos" type="checkbox"> I agree to the <a href="#terms">Terms of Service and Privacy Policy</a></label>'],
+    ['past a visually hidden checkbox', '<label id="consent"><input id="tos" type="checkbox" style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)"> Remember me</label>'],
+    ['past a floated link that comes first', '<label id="consent"><a href="#terms" style="float:right">Terms</a><input id="tos" type="checkbox"> I agree</label>'],
+    ['past a hidden leading decoration', '<label id="consent"><span style="display:inline-block;width:48px;height:48px;visibility:hidden"></span><input id="tos" type="checkbox"> Remember me</label>'],
+  ])('taps and unchecks a consent label %s', async (_, html) => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = ${JSON.stringify(html)}`);
+      const consent = (await onlyNode(own, '#consent')).ref;
+      await performOnNode(own, registry, consent, { kind: 'tap' }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `[location.hash, document.querySelector('#tos').checked]`)).toEqual(['', true]);
+      await performOnNode(own, registry, consent, { kind: 'uncheck' }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `[location.hash, document.querySelector('#tos').checked]`)).toEqual(['', false]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('taps a fixed inline link at its visible text when its leading icon is clipped offscreen', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = ${JSON.stringify('<div style="position:fixed;top:0;left:-40px;white-space:nowrap"><a id="more" href="#more"><span style="display:inline-block;width:30px;height:16px"></span> Read more</a></div>')}`);
+      await performOnNode(own, registry, (await onlyNode(own, '#more')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld(own.mainFrame, 'location.hash')).toBe('#more');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('cancels a touch tap whose lift the browser refuses, and fails the tap', async () => {
     const own = await tab('/plain');
     try {

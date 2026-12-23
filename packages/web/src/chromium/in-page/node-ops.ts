@@ -310,6 +310,39 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     for (const rect of rects) if (rect.width > 0 && rect.height > 0) return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
     return null;
   };
+  const replacedTags = new Set(['img', 'video', 'audio', 'canvas', 'iframe', 'embed', 'object', 'input', 'textarea', 'select', 'button', 'meter', 'progress']);
+  const contentArea = (element: Element, keep: (rect: DOMRect) => boolean): ReturnType<typeof firstArea> => {
+    const own = (): ReturnType<typeof firstArea> => firstArea(Array.from(clientRectsOf(element)).filter(keep));
+    if (!isHtmlEl(element) || replacedTags.has(tagOf(element).toLowerCase()) || getComputedStyle(element).display !== 'inline') return own();
+    const doc = ownerDocOf(element);
+    const visit = (container: Element | ShadowRoot): ReturnType<typeof firstArea> => {
+      const assigned = container instanceof HTMLSlotElement ? container.assignedNodes() : [];
+      const nodes: readonly Node[] = assigned.length > 0 ? assigned : Array.from(childNodesOf(container));
+      for (const child of nodes) {
+        if (child.nodeType === 3) {
+          const parent = (child as Text).assignedSlot ?? child.parentElement;
+          if (parent !== null && getComputedStyle(parent).visibility !== 'visible') continue;
+          const range = doc.createRange();
+          range.selectNode(child);
+          const box = firstArea(Array.from(range.getClientRects()).filter(keep));
+          if (box !== null) return box;
+          continue;
+        }
+        if (!(child instanceof Element)) continue;
+        const { display, position, float, visibility } = getComputedStyle(child);
+        if (display === 'none' || float !== 'none' || position === 'absolute' || position === 'fixed') continue;
+        const box = display === 'contents' || visibility !== 'visible' ? visit(shadowOf(child) ?? child) : contentArea(child, keep);
+        if (box !== null) return box;
+      }
+      return null;
+    };
+    return visit(shadowOf(element) ?? element) ?? own();
+  };
+  const firstContentArea = (element: Element): ReturnType<typeof firstArea> => {
+    const width = viewWidth();
+    const height = viewHeight();
+    return contentArea(element, (rect) => rect.x < width && rect.y < height && rect.x + rect.width > 0 && rect.y + rect.height > 0) ?? contentArea(element, () => true);
+  };
   const contentsBox = (element: Element): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null => {
     const style = getComputedStyle(element);
     if (clientRectsOf(element).length > 0 || style.display !== 'contents') return null;
@@ -1143,7 +1176,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return intersection(live());
     },
     box() {
-      return firstArea(Array.from(clientRectsOf(live())));
+      return firstContentArea(live());
     },
     watchPointer() {
       const element = live();
