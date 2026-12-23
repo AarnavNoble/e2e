@@ -315,6 +315,16 @@ const PAGES: Readonly<Record<string, string>> = {
       start = null;
     });
   </script></body>`,
+  '/resize-column': `<!doctype html><body><style>header { display: flex } header > div { width: 120px; position: relative } i { position: absolute; right: 0; top: 0; height: 100%; width: 6px } #grip { width: 16px }</style><header><div id="item">Item<i id="grip"></i></div><div>Qty<i id="next"></i></div></header><script>
+    const grip = document.querySelector('#grip');
+    const item = document.querySelector('#item');
+    grip.addEventListener('pointerdown', (down) => {
+      const width = item.offsetWidth;
+      grip.setPointerCapture(down.pointerId);
+      grip.onpointermove = (event) => { item.style.width = width + event.clientX - down.clientX + 'px'; };
+      grip.onpointerup = () => { grip.onpointermove = null; };
+    });
+  </script></body>`,
   '/axis-lock-below': `<!doctype html><body style="margin:0;height:3000px"><div id="task" style="position:absolute;left:20px;top:20px;width:120px;height:80px">Report</div><img id="photo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'/%3E" style="position:absolute;left:20px;top:120px;-webkit-user-drag:none"><div id="note" style="position:absolute;left:600px;top:700px;width:120px;height:80px">Memo</div><div id="slot" style="position:absolute;left:600px;top:1600px;width:120px;height:80px">Friday</div><output></output><script>
     addEventListener('pointerdown', (down) => {
       let axis = '';
@@ -1622,6 +1632,16 @@ describe('CdpPage regressions on real Chromium', () => {
       const done = await onlyNode(own, '#done');
       await performOnNode(own, registry, draft.ref, { kind: 'dragTo', target: done.ref }, call(3_000));
       expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('output').value`)).toBe('Done');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('drags a pointer dragTo to where the target was before the first move inside the source moved it', async () => {
+    const own = await tab('/resize-column');
+    try {
+      await performOnNode(own, registry, (await onlyNode(own, '#grip')).ref, { kind: 'dragTo', target: (await onlyNode(own, '#next')).ref }, call(3_000));
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, `document.querySelector('#item').getBoundingClientRect().width`)).toBe(245);
     } finally {
       await own.close();
     }

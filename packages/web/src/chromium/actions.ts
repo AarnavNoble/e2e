@@ -820,6 +820,7 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   };
   const inViewport = (found: ActionableTarget): Box | null => (found.ownBox === null ? null : { ...found.ownBox, x: found.ownBox.x + found.point.x - found.local.x, y: found.ownBox.y + found.point.y - found.local.y });
   let scrolled = false;
+  let htmlDrag = true;
   let unscrolled: ViewportPoint | undefined;
   await pointerDrag(
     page,
@@ -851,7 +852,8 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
       const visibleWithoutScroll = view.ratio >= 1 && (inMainFrame || offset?.hit === true);
       scrolled = !visibleWithoutScroll;
       unscrolled = localCenter === undefined || offset === undefined ? undefined : { x: localCenter.x + offset.x - source.point.x, y: localCenter.y + offset.y - source.point.y };
-      if (scrolled && await op(step, 'startsHtmlDrag', source.local.x, source.local.y).catch(() => true)) {
+      htmlDrag = await op(step, 'startsHtmlDrag', source.local.x, source.local.y).catch(() => true);
+      if (scrolled && htmlDrag) {
         const viewport = await page.viewportSize();
         const stepToward = (origin: number, delta: number, limit: number): number => {
           const away = origin >= 10 ? -1 : 1;
@@ -882,6 +884,7 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
       },
       confirm: async () => {
         if (before === undefined) return target();
+        if (!htmlDrag) return before.found.point;
         const { node, found } = before;
         const still = await op(node, 'hitTest', found.local.x, found.local.y).catch(() => undefined);
         if (still === undefined) return target();
