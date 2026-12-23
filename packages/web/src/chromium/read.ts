@@ -244,6 +244,7 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
   const getFirstElementChild = Object.getOwnPropertyDescriptor(Element.prototype, 'firstElementChild')?.get;
   const getNextElementSibling = Object.getOwnPropertyDescriptor(Element.prototype, 'nextElementSibling')?.get;
   const getShadowRoot = Object.getOwnPropertyDescriptor(Element.prototype, 'shadowRoot')?.get;
+  const getInputValue = typeof HTMLInputElement === 'function' ? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.get : undefined;
   const rawGetAttribute = Element.prototype.getAttribute;
   const getRootNodeFn = nodeProto ? Object.getOwnPropertyDescriptor(nodeProto, 'getRootNode')?.value : undefined;
   const nodeTypeOf = (node) => (getNodeType ? getNodeType.call(node) : node.nodeType);
@@ -271,7 +272,7 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
       return full;
     }
     if (name === 'INPUT' && (root.type === 'submit' || root.type === 'button' || root.type === 'reset')) {
-      full = root.value;
+      full = getInputValue ? getInputValue.call(root) : root.value;
     } else {
       for (let child = firstChildOf(root); child !== null; child = nextSiblingOf(child)) {
         if (nodeTypeOf(child) === 3) full += child.nodeValue || '';

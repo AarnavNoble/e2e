@@ -1874,8 +1874,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
   const rawMatches = Element.prototype.matches;
   const rawChecked: ((this: HTMLInputElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.get;
   const rawSelected: ((this: HTMLOptionElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'selected')?.get;
+  const rawInputValue: ((this: HTMLInputElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.get;
   const checkedOf = (input: HTMLInputElement): boolean => (rawChecked !== undefined ? rawChecked.call(input) : input.checked);
   const selectedOf = (option: HTMLOptionElement): boolean => (rawSelected !== undefined ? rawSelected.call(option) : option.selected);
+  const inputValueOf = (input: HTMLInputElement): string => (rawInputValue !== undefined ? rawInputValue.call(input) : input.value);
   const nodeTypeOf = (node: Node): number => (rawNodeType !== undefined ? rawNodeType.call(node) : node.nodeType);
   const firstElChild = (node: QueryRoot | Element): Element | null => (nodeTypeOf(node) === 1 && rawFirstElementChild !== undefined ? rawFirstElementChild.call(node as Element) : node.firstElementChild);
   const nextElSibling = (el: Element): Element | null => (rawNextElementSibling !== undefined ? rawNextElementSibling.call(el) : el.nextElementSibling);
@@ -2178,7 +2180,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         return full;
       }
       if (el instanceof HTMLInputElement && (el.type === 'submit' || el.type === 'button' || el.type === 'reset')) {
-        full = el.value;
+        full = inputValueOf(el);
         textCache.set(root, full);
         return full;
       }
@@ -2218,7 +2220,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       const el = node as Element;
       if (skipForText(el)) return [];
       if (el instanceof HTMLInputElement && (el.type === 'submit' || el.type === 'button' || el.type === 'reset')) {
-        return [el.value];
+        return [inputValueOf(el)];
       }
     }
     const runs: string[] = [];
@@ -3343,7 +3345,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         return getAttr(el, 'alt') ?? getAttr(el, 'title') ?? '';
       }
       if (el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit' || el.type === 'reset')) {
-        if (el.value.trim() !== '') return el.value.trim();
+        const value = inputValueOf(el).trim();
+        if (value !== '') return value;
         if (el.type === 'submit') return 'Submit';
         if (el.type === 'reset') return 'Reset';
         const btnTitle = getAttr(el, 'title');
@@ -3534,7 +3537,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       if (isHtmlNs && local === 'input') {
         const input = el as Partial<HTMLInputElement>;
         if (input.type === 'button' || input.type === 'submit' || input.type === 'reset') {
-          if (typeof input.value === 'string' && input.value.trim() !== '') return normalizeText(input.value);
+          const value = inputValueOf(el as HTMLInputElement);
+          if (value.trim() !== '') return normalizeText(value);
           if (input.type === 'submit') return 'Submit';
           if (input.type === 'reset') return 'Reset';
           const btnTitle = getAttr(el, 'title');

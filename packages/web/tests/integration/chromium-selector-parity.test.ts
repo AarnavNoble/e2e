@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { LocatorExpression } from '@e2e-dev/core/engine';
+import type { LocatorExpression, TextPattern } from '@e2e-dev/core/engine';
 import { call, openHandle, startWorker, testPage, type AnySurface, type AnyWorker, type OpenedHandle } from '../helpers/harness.ts';
 import { querySelectorAllDeep, queryXPath } from '../../src/chromium/in-page/node-ops.ts';
 
@@ -173,6 +173,24 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(await rawIds('role=checkbox[checked=true]')).toEqual([]);
     expect(await pwPage.locator('role=option[selected=true]').count()).toBe(1);
     expect(await rawIds('role=option[selected=true]')).toEqual(['pro']);
+  });
+
+  it('reads a button input\'s text from its native value, not a value getter the page defines on it, as Playwright does', async () => {
+    await setBoth('<input type="button" value="Visa ending 1234" data-key="pm_1" data-testid="visa">', () => {
+      const visa = document.querySelector<HTMLInputElement>('[data-testid=visa]')!;
+      Object.defineProperty(visa, 'value', { configurable: true, get: () => visa.dataset['key'] });
+    });
+    const byHasText = (hasText: TextPattern): LocatorExpression => ({ kind: 'filter', source: byRole('button'), hasText });
+    expect(await pwPage.getByText('Visa ending 1234', { exact: true }).count()).toBe(1);
+    expect((await handle.locate({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Visa ending 1234', exact: true } } }, op)).map((node) => node.testId)).toEqual(['visa']);
+    expect(await pwPage.getByRole('button').filter({ hasText: /Visa/ }).count()).toBe(1);
+    expect((await handle.locate(byHasText({ kind: 'regexp', source: 'Visa', flags: '' }), op)).map((node) => node.testId)).toEqual(['visa']);
+    expect(await pwPage.getByRole('button').filter({ hasText: 'pm_1' }).count()).toBe(0);
+    expect(await handle.locate(byHasText({ kind: 'string', value: 'pm_1', exact: false }), op)).toEqual([]);
+    for (const selector of ['text="Visa ending 1234"', 'role=button[name="Visa ending 1234"]']) {
+      expect(await pwPage.locator(selector).count(), selector).toBe(1);
+      expect(await rawIds(selector), selector).toEqual(['visa']);
+    }
   });
 
   it('finds a native optgroup by the name its label attribute gives, as Playwright does', async () => {
