@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createAgentDeviceClient } from 'agent-device';
+import { AppError, createAgentDeviceClient } from 'agent-device';
 import { describe, expect, it, vi } from 'vitest';
 import { centringDrags, InputBudget, sanitizeFilename, screenLocation, swipeDrags } from '../../src/support.ts';
 
@@ -35,6 +35,19 @@ describe('support helpers', () => {
       })).toThrow('no target');
       await vi.advanceTimersByTimeAsync(100);
       await expect(refused.send(async () => undefined)).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+
+      const covered = (sent: 'no' | 'unknown') => () => Promise.reject(new AppError('COMMAND_FAILED', 'covered', { reason: 'target_covered', dispatched: sent }));
+      const unsent = new InputBudget('press', 100, (pending) => pending, new AbortController().signal);
+      await expect(unsent.send(covered('no'))).rejects.toMatchObject({ code: 'COMMAND_FAILED' });
+      const unknown = new InputBudget('press', 100, (pending) => pending, new AbortController().signal);
+      await expect(unknown.send(covered('unknown'))).rejects.toMatchObject({ code: 'COMMAND_FAILED' });
+      const partial = new InputBudget('press', 100, (pending) => pending, new AbortController().signal);
+      await partial.send(async () => undefined);
+      await expect(partial.send(covered('no'))).rejects.toMatchObject({ code: 'COMMAND_FAILED' });
+      expect(partial.hasSent).toBe(true);
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(unsent.send(async () => undefined)).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+      await expect(unknown.send(async () => undefined)).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
 
       let held = false;
       await expect(new InputBudget('longPress', 2_000, (pending) => pending, new AbortController().signal).send(async () => (held = true), 3_000)).rejects.toMatchObject({

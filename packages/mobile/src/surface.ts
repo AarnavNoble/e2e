@@ -7,6 +7,7 @@ import type { LaunchArguments } from '@e2e-dev/core';
 import {
   Deadline,
   EngineError,
+  isTimeoutReason,
   OperationQueue,
   raceAbort,
   rejectUnknownKeys,
@@ -36,7 +37,7 @@ import {
 } from '@e2e-dev/core/engine';
 import { obj } from './objects.ts';
 import type { MobileAppDeclaration } from './app.ts';
-import { appNotInstalled, daemonRequestSent, densityUnknown, isAppNotRunning, isDensityUnknown, isIncompleteAndroidCapture, isNoActiveRecording, isNoSession, isProviderRefusal, isSessionAlreadyActive, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr, translateError } from './errors.ts';
+import { afterCover, appNotInstalled, daemonRequestSent, densityUnknown, isAppNotRunning, isCoveredRefusal, isDensityUnknown, isIncompleteAndroidCapture, isNoActiveRecording, isNoSession, isProviderRefusal, isSessionAlreadyActive, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr, translateError } from './errors.ts';
 import { pointerInteraction, DEFAULT_LONG_PRESS_MS, MAX_TAP_COUNT } from './actions.ts';
 import { resolveExpression } from './locate.ts';
 import { stopProviderRecording, type ProviderRecording } from './provider-recording.ts';
@@ -215,6 +216,7 @@ interface NodeBinding {
   readonly ordinal: number;
   readonly lookalikes: number;
   readonly read: ScreenRead;
+  readonly locatedBy: LocatorExpression | undefined;
 }
 
 interface Lookalikes {
@@ -231,6 +233,8 @@ const SAME_SCREEN_READ_MS = 100;
 const STEADY_MS = 2_000;
 
 const STEADY_POLL_MS = 100;
+
+const COVER_POLL_MS = 100;
 
 const CHECKED_POLL_MS = 100;
 const CHECKED_MARGIN_MS = 50;
@@ -401,6 +405,10 @@ function depthBelow(entry: ProjectedNode, ancestor: ProjectedNode): number {
     if (current === ancestor) return hops;
   }
   return hops;
+}
+
+function coverMoved(entry: NodeBinding): EngineError {
+  return new EngineError('NODE_STALE', `node ${entry.id} changed while the action waited for its cover to go; re-resolve`, { retryable: true });
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -1700,7 +1708,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const projected = this.project(raw);
     this.traceScreen(raw, projected);
     const matches = resolveExpression(expression, projected.index, this.options.platform);
-    for (const entry of matches) this.located.set(entry.id, this.bind(entry, projected));
+    for (const entry of matches) this.located.set(entry.id, { ...this.bind(entry, projected), locatedBy: expression });
     for (const oldest of this.located.keys()) {
       if (this.located.size <= MAX_LOCATED_REFS) break;
       this.located.delete(oldest);
@@ -1801,6 +1809,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       lookalikes: place?.group.length ?? 0,
       refsGeneration: snapshot.refsGeneration,
       read: snapshot.read,
+      locatedBy: undefined,
     };
   }
 
@@ -1836,6 +1845,30 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       }
     }
     return best;
+  }
+
+  private onlyMatch(locatedBy: LocatorExpression, original: NodeBinding, index: readonly ProjectedNode[], keyed: boolean): ProjectedNode {
+    const matches = resolveExpression(locatedBy, index, this.options.platform);
+    const [found] = matches;
+    if (matches.length !== 1 || found === undefined) throw coverMoved(original);
+    if (keyed && !typesIntoNode({ node: found.node, takesText: mayTakeText(found.node) })) {
+      throw notActionable(`node ${original.id} stopped taking keys while it waited for its cover to go, so the key would reach whichever field has focus; nothing was sent`);
+    }
+    if (found.node.role !== original.node.role) throw coverMoved(original);
+    return found;
+  }
+
+  private dropTarget(ref: NodeRef, retrying: boolean): NodeBinding {
+    const entry = this.resolveRef(ref);
+    if (!retrying) return this.current(entry);
+    const latest = this.latestScreen;
+    if (latest === undefined || entry.locatedBy === undefined) throw coverMoved(entry);
+    return this.bind(this.onlyMatch(entry.locatedBy, entry, latest.index, false), latest);
+  }
+
+  private retriesCover(cause: unknown, operation: EngineCall, input: InputBudget, nextTryMs: number): boolean {
+    if (operation.origin !== 'test' || !isCoveredRefusal(cause) || input.hasSent) return false;
+    return input.remainingMs() > COVER_POLL_MS + nextTryMs;
   }
 
   private async waitOutTransition(operation: EngineCall, budget: InputBudget, interval = this.transitionMs): Promise<void> {
@@ -1887,19 +1920,33 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     if (operation.origin === 'test') this.skippedStabilizationAt = Date.now();
   }
 
-  private async settled(entry: NodeBinding, operation: EngineCall, budget: InputBudget, input: boolean, read: boolean): Promise<NodeBinding> {
+  private async settled(
+    entry: NodeBinding,
+    operation: EngineCall,
+    budget: InputBudget,
+    input: boolean,
+    read: boolean,
+    pick?: (index: readonly ProjectedNode[]) => ProjectedNode | undefined,
+  ): Promise<NodeBinding> {
     let current = entry;
     let fresh = !read;
     for (;;) {
       const wait = this.transitionWait(current);
       if (wait === 0 && fresh) return current;
       await this.waitOutTransition(operation, budget, wait);
-      current = await this.relocated(current, operation, budget, input);
+      current = await this.relocated(current, operation, budget, input, pick);
       fresh = true;
     }
   }
 
-  private async steadied(entry: NodeBinding, operation: EngineCall, budget: InputBudget, input: boolean, deadline: number): Promise<NodeBinding> {
+  private async steadied(
+    entry: NodeBinding,
+    operation: EngineCall,
+    budget: InputBudget,
+    input: boolean,
+    deadline: number,
+    pick?: (index: readonly ProjectedNode[]) => ProjectedNode | undefined,
+  ): Promise<NodeBinding> {
     let current = entry;
     for (;;) {
       const startsAt = Date.now() + STEADY_POLL_MS;
@@ -1909,7 +1956,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       }
       await this.timed('wait.stability', sleep(STEADY_POLL_MS, operation.signal));
       if (operation.signal.aborted) throw new EngineError('CANCELLED', 'stability wait cancelled', { retryable: false });
-      const next = await this.relocated(current, operation, budget, input);
+      const next = await this.relocated(current, operation, budget, input, pick);
       const steady =
         current.read.complete &&
         next.read.complete &&
@@ -1920,14 +1967,26 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     }
   }
 
-  private relocated(entry: NodeBinding, operation: EngineCall, budget: InputBudget, input = false): Promise<NodeBinding> {
-    return this.timed('relocate', this.refreshBinding(entry, operation, budget, input));
+  private relocated(
+    entry: NodeBinding,
+    operation: EngineCall,
+    budget: InputBudget,
+    input = false,
+    pick: (index: readonly ProjectedNode[]) => ProjectedNode | undefined = (index) => this.refind(entry, index),
+  ): Promise<NodeBinding> {
+    return this.timed('relocate', this.refreshBinding(entry, operation, budget, input, pick));
   }
 
-  private async refreshBinding(entry: NodeBinding, operation: EngineCall, budget: InputBudget, input: boolean): Promise<NodeBinding> {
+  private async refreshBinding(
+    entry: NodeBinding,
+    operation: EngineCall,
+    budget: InputBudget,
+    input: boolean,
+    pick: (index: readonly ProjectedNode[]) => ProjectedNode | undefined,
+  ): Promise<NodeBinding> {
     const raw = await this.snapshotOrEmpty(operation, false, budget);
     const projected = this.project(raw);
-    const found = this.refind(entry, projected.index);
+    const found = pick(projected.index);
     if (input && (isTruncated(raw) || found === undefined || !sameInputPolicy(entry.node, found.node))) {
       throw new EngineError('NODE_STALE', `input node ${entry.id} changed before mutation; observe and authorize it again`, { retryable: true });
     }
@@ -1973,7 +2032,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     operation: EngineCall,
     input: InputBudget,
     refuseFill: (binding: NodeBinding) => EngineError,
-  ): Promise<NodeBinding> {
+  ): Promise<{ readonly target: NodeBinding; readonly steadyUntil: number }> {
     const deterministic = operation.origin === 'test';
     const filling = kind === 'fill' || kind === 'clear';
     const reads = filling || kind === 'swipe';
@@ -1985,7 +2044,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     if (deterministic) target = await this.settled(target, operation, input, filling, reads);
     else if (reads) target = await this.relocated(target, operation, input, filling);
     if (filling && !target.takesText) throw refuseFill(target);
-    if (!deterministic) return target;
+    if (!deterministic) return { target, steadyUntil: 0 };
     if (this.launchRestUntil !== undefined && !filling) this.launchRestUntil = Math.min(this.launchRestUntil, Date.now() + STEADY_MS);
     const afterGesture = this.skippedStabilizationAt === 0 ? 0 : this.skippedStabilizationAt + STEADY_MS;
     const deadline = Math.max(afterGesture, filling ? 0 : this.launchRestUntil ?? 0);
@@ -1994,7 +2053,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       if (filling && !target.takesText) throw refuseFill(target);
     }
     this.skippedStabilizationAt = 0;
-    return target;
+    return { target, steadyUntil: deadline };
   }
 
   async perform(ref: NodeRef, action: LocatorAction, operation: EngineCall, input: InputBudget): Promise<void> {
@@ -2050,6 +2109,10 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       return;
     }
     let before = this.latestScreen;
+    let covered: { readonly cause: unknown; readonly locatedBy: LocatorExpression } | undefined;
+    let tryStartedAt = 0;
+    let sendingFrom = 0;
+    let steadyUntil = 0;
     const refuseUnknownOrigin = (): never => {
       throw notActionable(
         `${label} failed: the ${ORIGIN_UNKNOWN_BOUNDS} Nothing was sent. Swipe the screen with screen.swipe({ direction }), or between screen points with screen.swipe({ from, to }) not taken from those bounds.`,
@@ -2057,8 +2120,27 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     };
     if (action.kind === 'swipe' && entry.originUnknown) refuseUnknownOrigin();
     const run = async (): Promise<unknown> => {
-      const target = await this.aimed(entry, action.kind, operation, input, refuseFill);
+      let target: NodeBinding;
+      if (covered === undefined) {
+        ({ target, steadyUntil } = await this.aimed(entry, action.kind, operation, input, refuseFill));
+        tryStartedAt = Date.now() - target.read.durationMs;
+      } else {
+        const { locatedBy } = covered;
+        const pick = (index: readonly ProjectedNode[]): ProjectedNode => this.onlyMatch(locatedBy, entry, index, action.kind === 'press');
+        target = await this.relocated(entry, operation, input, filling, pick);
+        const waitingFrom = Date.now();
+        try {
+          target = await this.settled(target, operation, input, filling, false, pick);
+          if (steadyUntil > Date.now()) {
+            target = await this.settled(await this.steadied(target, operation, input, filling, steadyUntil, pick), operation, input, filling, false, pick);
+          }
+        } finally {
+          tryStartedAt += Date.now() - waitingFrom;
+        }
+        if (filling && !target.takesText) throw refuseFill(target);
+      }
       before = this.latestScreen;
+      sendingFrom = Date.now();
       switch (action.kind) {
         case 'tap':
           return input.press(client, { ...this.actionTarget(target, true), ...settle });
@@ -2138,7 +2220,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
           return this.scrollToEdge(target, action.edge, operation, input, deterministic && Date.now() - this.lastActionAt < this.transitionMs);
         case 'dragTo': {
           const source = this.current(target);
-          const destination = this.current(this.resolveRef(action.target));
+          const destination = this.dropTarget(action.target, covered !== undefined);
           return input.send(() =>
             client.interactions.drag({
               source: this.actionTarget(source).ref,
@@ -2154,15 +2236,33 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
           throw unsupported(`agent-device cannot perform "${action.kind}" on a device surface`);
       }
     };
-    try {
-      await raceAbort(() => this.track(run()), operation.signal, label);
-    } catch (cause) {
-      if ((action.kind === 'swipe' || action.kind === 'scrollIntoView') && input.hasSent) {
-        this.noteGesture(operation);
-        this.markAction(before);
+    const tries = async (): Promise<void> => {
+      for (;;) {
+        tryStartedAt = Date.now();
+        try {
+          await raceAbort(() => this.track(run()), operation.signal, label);
+          return;
+        } catch (cause) {
+          if (covered !== undefined && !input.hasSent && isTimeoutReason(cause)) {
+            throw staleOr(covered.cause, label, this.where);
+          }
+          const refusal = covered !== undefined && !input.hasSent && (isUnreadableCapture(cause) || isIncompleteAndroidCapture(cause)) ? covered.cause : cause;
+          const { locatedBy } = entry;
+          if (locatedBy === undefined || !this.retriesCover(refusal, operation, input, Date.now() - tryStartedAt)) {
+            if ((action.kind === 'swipe' || action.kind === 'scrollIntoView') && input.hasSent) {
+              this.noteGesture(operation);
+              this.markAction(before);
+            }
+            if (covered === undefined || !input.hasSent) throw staleOr(refusal, label, this.where);
+            throw afterCover(staleOr(input.settle(refusal), label, this.where), staleOr(covered.cause, label, this.where));
+          }
+          covered = { cause: refusal, locatedBy };
+          if (refusal === cause) input.reserveFirstSend(Date.now() - sendingFrom, () => staleOr(refusal, label, this.where));
+        }
+        await sleep(COVER_POLL_MS, operation.signal);
       }
-      throw staleOr(cause, label, this.where);
-    }
+    };
+    await this.track(tries());
     if (action.kind === 'check' || action.kind === 'uncheck') return;
     if (input.hasSent || (action.kind !== 'focus' && action.kind !== 'scrollIntoView')) this.markAction(before);
   }

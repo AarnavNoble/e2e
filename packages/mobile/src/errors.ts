@@ -51,14 +51,20 @@ export const ORIGIN_WARNING =
 export const ORIGIN_UNKNOWN_BOUNDS =
   "app's window has no known position on the screen, so node bounds, boundingBox() included, may be offset from screen coordinates.";
 
+const COVER_REASONS: ReadonlySet<string> = new Set(['target_covered', 'tap_keyboard_occludes_target']);
+
 const NOT_ACTIONABLE_REASONS: ReadonlyMap<string, string | undefined> = new Map([
-  ['target_covered', undefined],
-  ['tap_keyboard_occludes_target', undefined],
+  ...[...COVER_REASONS].map((reason): [string, string | undefined] => [reason, undefined]),
   [
     'window-origin-unknown',
     `Nothing was sent. The ${ORIGIN_UNKNOWN_BOUNDS} For a tap, tap a screen point with screen.tapAt(), not one taken from those bounds.`,
   ],
 ]);
+
+export function isCoveredRefusal(cause: unknown): boolean {
+  const { reason, dispatched } = details(cause);
+  return typeof reason === 'string' && COVER_REASONS.has(reason) && dispatched === 'no';
+}
 
 const RUNNER_STATE: ReadonlyMap<string, { readonly headline: string; readonly firstMove: string }> = new Map([
   [
@@ -196,8 +202,8 @@ export function isSnapshotPresentationFailure(error: unknown): boolean {
   return error instanceof Error && isPresentationFailure(error.cause);
 }
 
-export function isIncompleteAndroidCapture(error: Error): boolean {
-  const cause = error.cause;
+export function isIncompleteAndroidCapture(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined;
   if (!isAgentDeviceError(cause) || cause.code !== 'COMMAND_FAILED') return false;
   const { errorType, helper } = cause.details ?? {};
   const type = errorType ?? (typeof helper === 'object' && helper !== null && 'errorType' in helper ? helper.errorType : undefined);
@@ -320,6 +326,12 @@ export async function refusedSwipePath(
   }
 
   return new EngineError('NOT_ACTIONABLE', `${operation} failed: ${text}`, { retryable: false, cause });
+}
+
+export function afterCover(failure: Error, cover: Error): Error {
+  if (!(failure instanceof EngineError)) return failure;
+  const stop = /[.!?]$/.test(failure.message) ? '' : '.';
+  return new EngineError(failure.code, `${failure.message}${stop} Earlier tries were refused: ${cover.message}`, { retryable: failure.retryable, cause: failure });
 }
 
 export function staleOr(cause: unknown, operation: string, where?: string): Error {
