@@ -8,6 +8,7 @@ import type { WebRequest } from '../browser.ts';
 import { loadFromCache, refetchable, requestView } from './network.ts';
 
 const REDIRECT_BODY = 'Response body is unavailable for redirect responses';
+const NAVIGATION_ABORTED = 'net::ERR_ABORTED';
 
 interface Hop {
   readonly requestId: string;
@@ -15,6 +16,7 @@ interface Hop {
   readonly request: WebRequest;
   readonly resourceType: Protocol.Network.ResourceType | undefined;
   readonly frameId: string | undefined;
+  readonly loaderId: string;
   readonly startTimestamp: number;
   readonly announcedMs: number;
   bodyBytes: number;
@@ -55,7 +57,15 @@ export class CdpRequestFeed {
       hops.delete(requestId);
       return hop;
     };
-    session.on('Network.requestWillBeSent', ({ requestId, request, redirectResponse, type, frameId, timestamp, wallTime, initiator }) => {
+    const abandon = (gone: (hop: Hop) => boolean, bodyFailure: string, failure: string): void => {
+      for (const [requestId, hop] of Array.from(hops)) {
+        if (!gone(hop)) continue;
+        hops.delete(requestId);
+        hop.end(bodyFailure);
+        hub.failed(hop, failure, Math.max(0, Date.now() - hop.announcedMs));
+      }
+    };
+    session.on('Network.requestWillBeSent', ({ requestId, request, redirectResponse, type, timestamp, wallTime, initiator, frameId, loaderId }) => {
       const previous = hops.get(requestId);
       if (previous !== undefined) {
         if (redirectResponse === undefined) return;
@@ -67,7 +77,7 @@ export class CdpRequestFeed {
       let end!: Hop['end'];
       const ended = new Promise<Session | string>((resolve) => { end = resolve; });
       const view = requestView(request);
-      const hop: Hop = { requestId, session, request: view, resourceType: type, frameId, startTimestamp: timestamp, announcedMs: Date.now(), bodyBytes: 0, ended, end };
+      const hop: Hop = { requestId, session, request: view, resourceType: type, frameId, loaderId, startTimestamp: timestamp, announcedMs: Date.now(), bodyBytes: 0, ended, end };
       hops.set(requestId, hop);
       hub.request(hop, { request: view, resourceType: (type ?? 'Other').toLowerCase(), startedAt: new Date(wallTime * 1000).toISOString() });
     });
@@ -87,13 +97,14 @@ export class CdpRequestFeed {
       hop.end(failure);
       hub.failed(hop, failure, elapsedMs(hop, timestamp));
     });
+    session.on('Page.frameNavigated', ({ frame }) => {
+      const gone = (hop: Hop): boolean => (hop.frameId === frame.id
+        ? hop.loaderId !== frame.loaderId
+        : frame.parentId === undefined && hop.session === session);
+      abandon(gone, NAVIGATION_ABORTED, NAVIGATION_ABORTED);
+    });
     session.onDetach(() => {
-      for (const [requestId, hop] of Array.from(hops)) {
-        if (hop.session !== session) continue;
-        hops.delete(requestId);
-        hop.end('the tab closed before the response body finished');
-        hub.failed(hop, 'the tab closed before the response arrived', Math.max(0, Date.now() - hop.announcedMs));
-      }
+      abandon((hop) => hop.session === session, 'the tab closed before the response body finished', 'the tab closed before the response arrived');
     });
   }
 
