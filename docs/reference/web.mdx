@@ -186,6 +186,12 @@ web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, heigh
 [`context.setViewport`](#setviewport) still
 fixes one. [Viewports](/web#viewports) shows a suite at several sizes.
 
+On a high-density display, giving a `viewport: null` Chromium window a size
+later through `context.setViewport` or a shared-browser `launch()` override can
+make actions inside nested cross-site iframes fail with `ACTION_FAILED`, and
+`longPress()` or `hover()` can act on the wrong element. Set `viewport` on the
+target instead, or launch the context with `dedicatedProcess: true` and a size.
+
 | Throws | When |
 | --- | --- |
 | `INVALID_CONFIG` | A value that is not `null` or `{ width, height }` in whole pixels, each at least 1, or a size with any other key. |
@@ -205,6 +211,10 @@ web({ deviceScaleFactor: 2 }); // default: 1
 - The factor does not change the image the model reads or the default `'css'`
   image [`toHaveScreenshot`](/reference/expect#tohavescreenshot) compares; pass
   `scale: 'device'` to `toHaveScreenshot` to compare native device pixels.
+- A headed Chromium window that e2e launches for a set viewport opens at this
+  factor, so the default 1 looks less sharp on a high-density display such as
+  Retina. Setting 2 makes the window sharp and doubles each side of saved
+  screenshots.
 
 | Throws | When |
 | --- | --- |
@@ -261,6 +271,12 @@ web({ connect: { cdpEndpoint: async () => 'ws://127.0.0.1:9222' } });
 [Recovering a CDP transport](#recovering-a-cdp-transport).
 
 Either resolver can return `{ endpoint, headers }` as a `CdpTarget` to authenticate the CDP handshake. These headers are separate from `web({ app: { headers } })`, which sends headers to the app.
+
+e2e cannot set the window scale of a Chromium it connects to, so a mismatch
+with `deviceScaleFactor`, which defaults to 1, can cause actions inside nested
+cross-site iframes to fail with `ACTION_FAILED` and let `longPress()` or
+`hover()` act on the wrong element. Start that Chromium with
+`--force-device-scale-factor` set to the same value as `deviceScaleFactor`.
 
 ```ts
 interface WebConnectOptions {
