@@ -1,7 +1,8 @@
+import type { ExecutorActions, StepExecutorContext } from 'e2e';
 import { defineTool } from 'e2e/agent';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { stepTools } from '../src/tools.ts';
+import { activeStep, stepTools, verdictOf } from '../src/tools.ts';
 import { cleanups, context, pass, scripted, withTools } from './scripted.ts';
 
 function callsOf(log: () => Record<string, unknown>[], name: string): string[] {
@@ -103,5 +104,33 @@ describe('acp tools', () => {
     const [refused] = callsOf(log, 'complete_step');
     expect(refused).toContain('invalid input: status');
     expect(refused).toContain('"isError":true');
+  });
+
+  it('lists every action and a complete_step with verify from a verify-only first step, refusing the actions while a step only verifies', async () => {
+    const step = context({ verbs: ['tap', 'type', 'navigate', 'scroll', 'scrollTo'] });
+    cleanups.push(step.end);
+    const verifying = { ...step.ctx, verifyOnly: true } as StepExecutorContext;
+    const slot = { active: activeStep(verifying, {}), halt: () => undefined };
+    const listed = stepTools(slot, verifying, {});
+    const run = (name: string, args: Record<string, unknown>) => listed.find((tool) => tool.name === name)!.run(args);
+    expect(listed.map((tool) => tool.name)).toEqual(expect.arrayContaining(['tap', 'type', 'navigate', 'complete_step']));
+    expect(await run('tap', { target: 'n2' })).toMatchObject({ isError: true, text: expect.stringContaining('only verifies') });
+    expect(step.tap).not.toHaveBeenCalled();
+    const scroll = vi.fn<ExecutorActions['scroll']>().mockResolvedValue(undefined);
+    const scrollTo = vi.fn<ExecutorActions['scrollTo']>().mockResolvedValue(undefined);
+    const corrected = { ...step.ctx, actions: { ...step.ctx.actions, scroll, scrollTo } } as StepExecutorContext;
+    slot.active = activeStep(corrected, {});
+    Object.assign(corrected, { verifyOnly: true });
+    for (const [name, args] of [['scroll', { direction: 'down' }], ['scroll_to', { target: 'n2' }]] as const) {
+      expect(await run(name, args)).toMatchObject({ isError: true, text: expect.stringContaining('only verifies') });
+    }
+    expect(scroll).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(slot.active.halted).toBeUndefined();
+    expect(await run('observe', {})).toMatchObject({ text: expect.stringContaining('button "Add"') });
+    const verify = [{ role: 'button', name: 'Add', check: 'visible' }] as const;
+    slot.active = activeStep({ ...step.ctx, recordChecks: () => verify } as StepExecutorContext, {});
+    await run('complete_step', { status: 'passed', summary: 'added', verify });
+    expect(verdictOf(slot.active)).toEqual({ status: 'passed', summary: 'added', verify });
   });
 });

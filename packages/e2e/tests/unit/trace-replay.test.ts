@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentError } from '@e2e-dev/core/lib/agent/error';
 import { replayTrace, verifyEndState, type ReplayHost } from '@e2e-dev/core/lib/agent/replay';
-import { deltaMismatch } from '@e2e-dev/core/lib/cache/anchors';
-import type { RecordedAction, TraceTargetDescriptor } from '@e2e-dev/core/lib/cache/trace';
+import type { RecordedAction } from '@e2e-dev/core/lib/cache/trace';
 import type { SemanticNode } from '@e2e-dev/core/lib/engine/surface';
 import { canonicalDigest } from '@e2e-dev/core/lib/internal/ids';
 import type { JsonValue } from '@e2e-dev/core/lib/types';
@@ -26,9 +25,8 @@ const typeEmail: RecordedAction = { name: 'type', summary: 'type "x"', target: {
 
 describe('verifyEndState', () => {
   const saved: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'status', name: 'Marker', text: 'saved' };
-  const savedAnchor = { role: 'status', name: 'Marker', text: 'saved' };
-  const verifyAnchors = (host: ReplayHost, endAnchors: readonly TraceTargetDescriptor[], waitMs?: number) =>
-    verifyEndState(host, (live) => deltaMismatch({ endAnchors }, live.nodes, new Map()) === undefined, waitMs === undefined ? {} : { waitMs });
+  const verifySaved = (host: ReplayHost, waitMs?: number) =>
+    verifyEndState(host, (live) => [...live.nodes.values()].some((node) => node.text === 'saved'), waitMs ?? 5000);
 
   const savedAfter = (afterMs: number, remainingMs: number): TestHost => {
     const from = Date.now() + afterMs;
@@ -37,20 +35,35 @@ describe('verifyEndState', () => {
     return host;
   };
 
-  it('passes immediately when anchors hold (including ambiguous matches) and returns false when budget leaves no room to retry', async () => {
-    const twin: SemanticNode = { ...saved, ref: { id: 'm2', revision: 'r1' } };
-    await expect(verifyAnchors(makeHost({ nodes: [upgrade, saved, twin] }), [savedAnchor, { role: 'button', name: 'Upgrade' }])).resolves.toBe(true);
-    await expect(verifyAnchors(makeHost({ nodes: [upgrade, email], remainingMs: 50 }), [{ role: 'button', name: 'Upgrade' }, savedAnchor])).resolves.toBe(false);
+  it('passes immediately when the marker appears and fails when the budget leaves no room to retry', async () => {
+    await expect(verifySaved(makeHost({ nodes: [upgrade, saved] }))).resolves.toBe(true);
+    await expect(verifySaved(makeHost({ nodes: [upgrade, email], remainingMs: 50 }))).resolves.toBe(false);
+  });
+
+  it.each([false, true])('rejects a late verification capture (settle=%s)', async (settle) => {
+    const host = makeHost({});
+    host.capture = async () => {
+      if (!settle || host.looks.at(-1) === 'held-still') vi.setSystemTime(Date.now() + 120);
+      return screen([saved]);
+    };
+    await expect(verifyEndState(host, () => true, 100, settle)).resolves.toBe(false);
+  });
+
+  it('keeps polling after a provisional match disappears while settling', async () => {
+    const host = makeHost({});
+    host.capture = async () => screen(host.looks.length === 2 ? [] : [saved]);
+    await expect(verifyEndState(host, (live) => live.nodes.has('m'), 1000, true)).resolves.toBe(true);
+    expect(host.looks).toEqual(['raw', 'held-still', 'raw', 'held-still']);
   });
 
   it('returns false on observation errors and rethrows runtime hard stops', async () => {
     const failing = makeHost({});
     failing.capture = async () => { throw new Error('no surface to observe'); };
-    await expect(verifyAnchors(failing, [savedAnchor])).resolves.toBe(false);
+    await expect(verifySaved(failing)).resolves.toBe(false);
 
     const timedOut = makeHost({});
     timedOut.capture = async () => { throw new AgentError('STEP_TIMEOUT', 'out of time'); };
-    await expect(verifyAnchors(timedOut, [savedAnchor])).rejects.toMatchObject({ code: 'STEP_TIMEOUT' });
+    await expect(verifySaved(timedOut)).rejects.toMatchObject({ code: 'STEP_TIMEOUT' });
   });
 
   it('waits out a slow effect during settling backoff before giving up', async () => {
@@ -62,53 +75,65 @@ describe('verifyEndState', () => {
       shown = host.observations >= 3;
       return screen(list);
     };
-    await expect(verifyAnchors(host, [savedAnchor])).resolves.toBe(true);
+    await expect(verifySaved(host)).resolves.toBe(true);
     expect(shown).toBe(true);
   });
 
-  it('waits past the settling backoff up to waitMs while keeping the step clock reserve', async () => {
+  it('waits past the settling backoff up to waitMs within the remaining step budget', async () => {
     const startedMs = Date.now();
-    await expect(verifyAnchors(savedAfter(20_000, 120_000), [savedAnchor], 30_000)).resolves.toBe(true);
+    await expect(verifySaved(savedAfter(20_000, 120_000), 30_000)).resolves.toBe(true);
     expect(Date.now() - startedMs).toBe(20_000);
-    await expect(verifyAnchors(savedAfter(20_000, 25_000), [savedAnchor], 30_000)).resolves.toBe(false);
+    const handoff = Date.now();
+    await expect(verifySaved(savedAfter(20_000, 18_000), 30_000)).resolves.toBe(false);
+    expect(Date.now() - handoff).toBeLessThan(18_000);
   });
 
   it('gives up the long end wait when waitMs expires, or immediately when the surface turns to pixels', async () => {
     const startedMs = Date.now();
-    await expect(verifyAnchors(savedAfter(Infinity, 120_000), [savedAnchor], 30_000)).resolves.toBe(false);
+    await expect(verifySaved(savedAfter(Infinity, 120_000), 30_000)).resolves.toBe(false);
     expect(Date.now() - startedMs).toBe(30_000);
     const pixelsFrom = Date.now() + 16_000;
     const blind = makeHost({ remainingMs: 120_000 });
     blind.capture = async () => (Date.now() >= pixelsFrom ? { kind: 'pixels', viewport: VIEWPORT } : screen([upgrade]));
-    await expect(verifyEndState(blind, () => Date.now() >= pixelsFrom, { waitMs: 30_000 })).resolves.toBe(false);
+    await expect(verifyEndState(blind, () => Date.now() >= pixelsFrom, 30_000)).resolves.toBe(false);
     expect(Date.now()).toBe(pixelsFrom);
   });
 });
 
 describe('replayTrace', () => {
-  it('looks at the screen before a free action that follows another one only while the caller asks', async () => {
-    const free = trace([
-      { name: 'navigate', summary: 'navigate to "/newsletter"', url: '/newsletter' },
-      { name: 'typeText', summary: 'type "a@b.c" into the focused field', value: 'a@b.c', replace: false },
-      { name: 'pressKey', summary: 'press "Enter" on the focused field', key: 'Enter' },
-    ]);
-    const asking = makeHost({});
-    let asked = 0;
-    await replayTrace(asking, free, { looksBeforeFree: () => (asked += 1) === 1 });
-    expect(asking.calls).toEqual(['navigate', 'typeText', 'pressKey']);
-    expect(asking.looks).toHaveLength(1);
-    expect(asked).toBe(2);
-    const silent = makeHost({});
-    await replayTrace(silent, free);
-    expect(silent.looks).toEqual([]);
-  });
-
   it('reads the start capture for the first look instead of observing the same screen again', async () => {
     const host = makeHost({});
     const outcome = await replayTrace(host, trace([tapUpgrade]), { initial: screen([upgrade, email]) });
     expect(outcome).toMatchObject({ completed: true, executed: 1 });
     expect(host.calls).toEqual(['tap']);
     expect(host.observations).toBe(0);
+  });
+
+  it('honors an edited path before a first key press', async () => {
+    const host = makeHost({ remainingMs: 50 });
+    const recorded = trace([{ name: 'pressKey', key: 'Enter', summary: 'submit', onPath: '/checkout' }]);
+    const outcome = await replayTrace(host, recorded, { initial: { ...screen([]), path: '/other' } });
+    expect(outcome.completed).toBe(false);
+    expect(host.calls).toEqual([]);
+  });
+
+  it('waits through a redirect and only acts on the record this run started on', async () => {
+    const taps: unknown[] = [];
+    const host = makeHost({ onAction: (name, target) => { if (name === 'tap') taps.push(target); } });
+    const recorded = { ...trace([{ name: 'back', summary: 'return to account' }, { ...tapUpgrade, onPath: '/accounts/41' }]), startPath: '/accounts/41' };
+    const current = { ...screen([upgrade]), path: '/accounts/42' };
+    const previous = { ...screen([{ ...upgrade, ref: { id: 'other', revision: 'r1' } }]), path: '/accounts/41' };
+    const screens = [previous, current];
+    host.capture = async () => screens.shift() ?? current;
+    const result = await replayTrace(host, recorded, { initial: current });
+    expect(result.completed).toBe(true);
+    expect(taps).toEqual([{ id: 'n1' }]);
+
+    screens.push(current, previous);
+    const explicit = trace([{ name: 'navigate', summary: 'open account 41', url: '/accounts/41' }, { ...tapUpgrade, onPath: '/accounts/41' }]);
+    const redirected = await replayTrace(host, { ...explicit, startPath: '/accounts/41' }, { initial: current });
+    expect(redirected.completed).toBe(true);
+    expect(taps).toEqual([{ id: 'n1' }, { id: 'other' }]);
   });
 
   it("settles each look as far as the previous action's policy asks: held still after a tap, after the change after a fill", async () => {
@@ -132,6 +157,7 @@ describe('replayTrace', () => {
       'held-still',
       'held-still',
       'after-change',
+      'held-still',
       'after-change',
       'held-still',
       'held-still',
@@ -267,11 +293,21 @@ describe('replayTrace', () => {
     expect(missingDest.calls).toEqual([]);
   });
 
+  it('does not tap a target first seen after the relocation deadline', async () => {
+    const host = makeHost({});
+    host.capture = async () => {
+      vi.setSystemTime(Date.now() + 15_001);
+      return screen([upgrade]);
+    };
+    expect(await replayTrace(host, trace([tapUpgrade]))).toMatchObject({ completed: false, executed: 0 });
+    expect(host.calls).toEqual([]);
+  });
+
   it('diverges with target-not-found after the 15s relocation backoff when relocation never matches', async () => {
     const host = makeHost({ nodes: [email] });
     const outcome = await replayTrace(host, trace([tapUpgrade]));
     expect(outcome).toMatchObject({ completed: false, executed: 0, stopReason: 'target-not-found' });
-    expect(host.observations).toBe(33);
+    expect(host.observations).toBe(32);
   });
 
   it('keeps looking while a positioned target is ambiguous, and diverges at once on ambiguity without a recorded position', async () => {
@@ -369,6 +405,22 @@ describe('replayTrace: the recorded control is gone and a twin is left', () => {
     expect(points).toEqual([{ x: 300, y: 60 }]);
   });
 
+  it('never falls back to a viewport scroll after a truncated capture', async () => {
+    let eligible = true;
+    const calls: string[] = [];
+    const host: ReplayHost = {
+      ...makeHost({ onAction: (name) => { calls.push(name); } }),
+      get traceEligible() { return eligible; },
+      observe: async () => {
+        eligible = false;
+        return screen([]);
+      },
+    };
+    const scroll: RecordedAction = { name: 'scroll', summary: 'scroll down', direction: 'down', target: { role: 'list', name: 'Results' }, spans: 0.8 };
+    expect(await replayTrace(host, trace([scroll]))).toMatchObject({ completed: false, executed: 0 });
+    expect(calls).toEqual([]);
+  });
+
   it('hands off a main-list scroll when one twin is left, but still falls back to viewport scroll on ordinary ambiguity', async () => {
     const list: SemanticNode = { ref: { id: 'l2', revision: 'r1' }, role: 'list', name: 'Ledger', rect: { x: 0, y: 0, width: 1280, height: 500 } };
     const twinHost = makeHost({ nodes: [list] });
@@ -405,7 +457,7 @@ describe('replayTrace: the recorded control is gone and a twin is left', () => {
     const alone = makeHost({ nodes: [setUp('a')] });
     expect(await replayTrace(alone, trace([{ name: 'tap', summary: 'tap button "Set up"', target: placed }]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
     expect(alone.calls).toEqual([]);
-    expect(alone.observations).toBe(33);
+    expect(alone.observations).toBe(32);
 
     const taps: unknown[] = [];
     const ahead = makeHost({ onAction: (name, detail) => { if (name === 'tap') taps.push(detail); } });

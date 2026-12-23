@@ -252,6 +252,22 @@ describe('terminal checks', () => {
       expect(requests.filter((request) => 'verdict' in request.questions)).toHaveLength(2);
     }
   });
+  it.each([
+    ['holds', { status: 'passed' }, 1],
+    ['fails', { status: 'failed', errorCode: 'ACTION_FAILED' }, 1],
+    ['inconclusive', { status: 'failed', errorCode: 'ACTION_FAILED' }, 2],
+  ] as const)('judges a verify-only step from the screen without offering an operation (%s)', async (choice, expected, checks) => {
+    const { model, requests } = scriptedDecision(() => ({ choice }));
+    const fixture = context({
+      tree: BUTTONS,
+      replayedPrefix: { replayedActions: ['tap button "Save"'], totalActions: 1, stopReason: 'end-mismatch' },
+    });
+    const verdict = await decisionExecutor({ model }).runStep({ ...fixture.ctx, verifyOnly: true });
+    expect(verdict).toMatchObject(expected);
+    expect(requests.map((request) => Object.keys(request.questions))).toEqual(Array.from({ length: checks }, () => ['verdict']));
+    expect(requests[0]?.questions['verdict']?.instructions).toContain('1. tap button "Save"');
+    for (const action of Object.values(fixture.actions)) expect(action).not.toHaveBeenCalled();
+  });
   it('counts a completion check under the gate as a rejection', async () => {
     const { model } = scriptedDecision((id, keys) => {
       if (id === 'operation') return { choice: 'done' };
@@ -646,10 +662,41 @@ describe('context', () => {
     ] };
     const { model, requests } = scriptedDecision(choose('done'));
     const fixture = context({ tree });
-    await decisionExecutor({ model }).runStep(fixture.ctx);
+    const verify = [{ role: 'status', name: 'Greeting', check: 'exact', expected: 'Welcome back, admin!' }] as const;
+    const verdict = await decisionExecutor({ model }).runStep({
+      ...fixture.ctx,
+      recordChecks(proposal) {
+        expect(proposal).toEqual([{ node: 'greeting', check: 'exact', expected: 'Welcome back, admin!' }]);
+        return verify;
+      },
+    });
+    expect(verdict.verify).toEqual(verify);
     const check = requests.find((request) => 'verdict' in request.questions);
     const state = check?.state as { page: { text: string } } | undefined;
     expect(state?.page.text).toContain('Greeting text="Welcome back, admin!"');
+  });
+  it('offers a heading and test ID text after live regions as recordable results', async () => {
+    const tree: ExecutorNode = { id: 'root', children: [
+      { id: 'title', role: 'heading', name: 'Your cart' },
+      { id: 'count', testId: 'cart-count', text: '1 item' },
+      { id: 'price', testId: 'cart-price', text: '$25' },
+      { id: 'hint', text: 'Free shipping over $50' },
+      { id: 'toast', role: 'status', text: 'Added to cart' },
+    ] };
+    const { model, requests } = scriptedDecision((id) => ({ choice: { operation: 'done', result: '3' }[id] ?? 'holds' }));
+    const proposals: unknown[] = [];
+    await decisionExecutor({ model }).runStep({
+      ...context({ tree }).ctx,
+      recordChecks(proposal) {
+        proposals.push(proposal);
+        return 'rejected';
+      },
+    });
+    const check = requests.find((request) => 'verdict' in request.questions);
+    expect(check?.questions['result']?.criteria).toEqual({
+      1: 'Added to cart', 2: 'Your cart', 3: '1 item', none: expect.any(String),
+    });
+    expect(proposals).toEqual([[{ node: 'count', check: 'exact', expected: '1 item' }]]);
   });
   it('shows filled fields to the completion check even when the step cannot type', async () => {
     const tree: ExecutorNode = { id: 'root', children: [

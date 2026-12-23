@@ -186,3 +186,24 @@ describe('agent error codes', () => {
     });
   });
 });
+
+describe('verdict checks', () => {
+  const redact = (text: string) => text.replaceAll('hunter2', '<secret:pw>');
+  const saved = { testId: 'status', check: 'exact', expected: 'Saved' };
+
+  it('keeps an executor\'s checks only on a pass whose every check is valid, never running its getters', () => {
+    expect(validateVerdict({ status: 'passed', summary: 'saved', verify: [saved] }, 'custom', redact).verify).toEqual([saved]);
+    expect(validateVerdict({ status: 'failed', summary: 'no', errorCode: 'ACTION_FAILED', verify: [saved] }, 'custom', redact)).not.toHaveProperty('verify');
+    let read = false;
+    const getter = { testId: 'status', check: 'visible', get expected() { read = true; return 'Saved'; } };
+    for (const verify of [
+      [saved, { text: 'hunter2', check: 'visible' }],
+      [saved, { ...saved, selector: '.ok' }],
+      [saved, getter],
+    ]) {
+      const verdict = validateVerdict({ status: 'passed', summary: 'saved', verify }, 'custom', redact);
+      expect(verdict).toEqual({ status: 'passed', summary: 'saved' });
+    }
+    expect(read).toBe(false);
+  });
+});

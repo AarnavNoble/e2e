@@ -3,7 +3,7 @@ import { defineEngine, LOCATOR_ACTION_KINDS, type LocatorAction, type SemanticNo
 import type { ExecutorObservation, StepExecutorContext } from '@e2e-dev/core/lib/agent/executor';
 import type { AgentCacheContext, ClaimedKey } from '@e2e-dev/core/lib/cache/context';
 import { instructionDigest, paramsDigest } from '@e2e-dev/core/lib/cache/identity';
-import { buildTraceEntry, type ActionTrace, type RecordedAction } from '@e2e-dev/core/lib/cache/trace';
+import { buildTraceEntry, TRACE_SCHEMA_VERSION, type ActionTrace, type RecordedAction } from '@e2e-dev/core/lib/cache/trace';
 import { attemptFixtures } from '../helpers/attempt-fixtures.ts';
 import { startWith } from '../helpers/fake-engine.ts';
 import { snapshot } from '../helpers/snapshot.ts';
@@ -85,7 +85,7 @@ function cachedTrace(trace: ActionTrace): AgentCacheContext {
   const claim: ClaimedKey = {
     keyHash,
     context: {
-      cacheSchema: 'trace-1',
+      cacheSchema: TRACE_SCHEMA_VERSION,
       policyVersion: 'conservative/6',
       project: 'p'.repeat(64),
       platform: 'custom',
@@ -123,7 +123,7 @@ async function replayAndSave(engine: FakeApp['engine'], actions: readonly Record
       ...actions,
       { name: 'tap', summary: 'tap button "Save"', target: { role: 'button', name: 'Save' } },
     ],
-    endAnchors: [{ role: 'status', text: 'Done' }],
+    verify: [{ text: 'Done', check: 'visible' }],
     summary: 'done',
     executor: { name: 'test' },
   };

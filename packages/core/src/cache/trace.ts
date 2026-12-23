@@ -1,3 +1,4 @@
+import type { ReplayCheck } from './checks.ts';
 import type { KeyModifier } from '../engine/contract.ts';
 import { timestamp } from '../internal/ids.ts';
 import type { JsonValue, ScrollDirection } from '../types.ts';
@@ -6,7 +7,7 @@ import type { RecordedModel } from './trace-fields.ts';
 
 export type { RecordedModel } from './trace-fields.ts';
 
-export const TRACE_SCHEMA_VERSION = 'trace-1';
+export const TRACE_SCHEMA_VERSION = 'trace-2';
 
 export const MAX_TRACE_ACTIONS = 50;
 
@@ -20,10 +21,6 @@ export function targetLabel(target: Pick<TraceTargetDescriptor, 'role' | 'name' 
   const role = target.role ?? 'node';
   return label === '' ? role : `${role} ${JSON.stringify(bound(label, 40))}`;
 }
-
-export const MAX_TRACE_ANCHORS = 8;
-export const MAX_BOUND_GONE_ANCHORS = MAX_TRACE_ANCHORS * 2;
-export const MAX_TRACE_END_WAIT_MS = 120_000;
 
 export function oneOf<T extends string>(values: readonly T[]): (value: unknown) => value is T {
   const set: ReadonlySet<unknown> = new Set(values);
@@ -87,8 +84,16 @@ export interface TraceTargetDescriptor {
   readonly placeholder?: string;
   readonly selector?: string;
   readonly inputPurpose?: string;
+  /** A veto on a control found by ID, never a fallback locator. */
+  readonly actionLabel?: string;
+  /** Only a hand-authored pattern may vary the trailing counter. */
+  readonly actionLabelPattern?: string;
+  /** Require the app's exact message in a system dialog whose title varies across OS releases. */
+  readonly alertText?: string;
   /** Key of the container the target sat in (a row's first cell); relocation requires the same. */
   readonly within?: string;
+  /** A unique ancestor test ID scoping a repeated control. */
+  readonly withinTestId?: string;
   /**
    * Set only when the other fields matched several controls on the recording
    * screen (one unlabeled "Set up" per card): which of them the target was.
@@ -114,27 +119,12 @@ export interface TraceTargetDescriptor {
    * the count was trusted.
    */
   readonly countedOnEarlierLook?: true;
-  /**
-   * An anchor's states that were on, sorted; anchors only. A switch turned
-   * on is the same control before and after, so its state is what tells
-   * the step's effect from a tap that did nothing.
-   */
-  readonly states?: readonly TraceAnchorState[];
-  /**
-   * An anchor's current input value, redacted and bounded like its text;
-   * anchors only, and never a secure field's, which is never observed. A
-   * field typed into or an option selected is the same control before and
-   * after, so its value is the step's effect.
-   */
-  readonly value?: string;
 }
 
-/** The node states an anchor records: the ones a step sets on a control it leaves on screen. */
-export const TRACE_ANCHOR_STATES = ['checked', 'expanded', 'pressed', 'selected'] as const;
-
-export type TraceAnchorState = (typeof TRACE_ANCHOR_STATES)[number];
-
 interface ActionBase {
+  /** Exact location observed after navigation within the step, before dispatch. */
+  readonly onPath?: string;
+  readonly alertDigest?: string;
   /** One-line prose summary — the only view a mid-step hand-off notice shows. */
   readonly summary: string;
 }
@@ -283,7 +273,7 @@ export type PointPathActionName = 'dragAt' | 'swipeAt';
  * with a durable descriptor contained the point, the point's place inside
  * that node's box is kept too, and replay re-finds the node and acts at the
  * same place in its live box, so a layout shift moves the point with it.
- * The end anchors decide whether the action did what it did the first time.
+ * The replay checks decide whether the action did what it did the first time.
  */
 export interface PointAction extends ActionBase, TracePointEnd {
   readonly name: PointActionName;
@@ -316,7 +306,7 @@ export interface PointDragAction extends ActionBase {
 /**
  * Keyboard input to whatever held focus, replayed as given: the focus it
  * relies on is the effect of the recorded actions before it (a bare-point tap
- * on a drawn field), and the end anchors decide whether it landed.
+ * on a drawn field), and the replay checks decide whether it landed.
  */
 export interface TypeTextAction extends ActionBase {
   readonly name: 'typeText';
@@ -389,12 +379,23 @@ export type RecordedAction =
   | ToolGapAction
   | CallToolAction;
 
+/** The file store keeps the human labels and one lookup digest for strict misses. */
+export interface RecordingSource {
+  readonly testId: string;
+  readonly targetId: string;
+  readonly actor?: string;
+  readonly callIndex?: number;
+  readonly callDigest: string | null;
+}
+
 export interface ActionTrace {
+  /** A check-only assertion must see the same evidence the judge evaluated. */
+  readonly assertionDigest?: string;
   readonly actions: readonly RecordedAction[];
-  /** Executor that produced the trace: provenance, never part of the key, which names the agent instead. */
+  /** The executor for a live trace, or the step kind for a recording read from disk. */
   readonly executor: { readonly name: string; readonly version?: string };
   /** Which test, target, and instruction recorded it; absent on older entries. */
-  readonly recordedFor?: TraceProvenance;
+  readonly recordedFor?: TraceProvenance | RecordingSource;
   /** Configured model when recorded; absent on older or unattributed entries. */
   readonly recordedBy?: RecordedModel;
   /** The recorded run's verdict summary. */
@@ -412,30 +413,8 @@ export interface ActionTrace {
    * hands off instead of passing.
    */
   readonly endPath?: string;
-  /**
-   * Descriptors of nodes that were on screen when the step passed and were
-   * not there when it began — the recorded run's verification, made
-   * mechanical. A full replay self-finalizes only while every anchor is
-   * present again; a flow whose actions replayed but whose effect did not
-   * (a save that never committed, an unnamed form left behind) hands off
-   * instead of passing on mechanics alone.
-   */
-  readonly endAnchors?: readonly TraceTargetDescriptor[];
-  /**
-   * Descriptors of nodes that were on screen when the step began and were
-   * gone when it passed: a delete, a dismissed dialog, a cleared draft. A
-   * full replay self-finalizes only while every one of them is gone again,
-   * so a removal that did not happen hands off instead of passing with no
-   * anchor to check.
-   */
-  readonly goneAnchors?: readonly TraceTargetDescriptor[];
-  /**
-   * How long the recorded run took from its first action to its passing
-   * verdict, plus a margin. A replay waits up to this long for the anchors to
-   * appear: the recorded run waited for its effect too (a report that takes
-   * half a minute), and the click alone proves nothing.
-   */
-  readonly endWaitMs?: number;
+  /** Checks that must all pass before a complete replay can finish. */
+  readonly verify: readonly ReplayCheck[];
   /** Set when recording overflowed a cap; the trace documents, never replays. */
   readonly truncated?: boolean;
   /**
@@ -445,7 +424,7 @@ export interface ActionTrace {
    * (an engine minor, the replay policy, the app's identity); absent on older
    * entries.
    */
-  readonly keyedBy?: TraceKeyContext;
+  readonly keyedBy?: TraceKeyContext | string;
 }
 
 /**
@@ -488,5 +467,8 @@ export const DESCRIPTOR_FIELDS = [
   'selector',
   'inputPurpose',
   'within',
-  'value',
+  'withinTestId',
+  'actionLabel',
+  'actionLabelPattern',
+  'alertText',
 ] as const;

@@ -33,12 +33,36 @@ function makeRecorder(options: { maxActions?: number; secrets?: ReadonlyMap<stri
 }
 
 const conclusion = {
+  verify: [{ text: 'Saved', check: 'visible' }] as const,
   executor: { name: 'example-agent', version: '1' },
   recordedFor: { testId: 'tests/billing.e2e.ts::upgrade', targetId: 'web', instructionDigest: 'c'.repeat(64) },
   summary: 'done',
 };
 
 describe('TraceRecorder', () => {
+  it('keeps numbered locator IDs but refuses credentials in results and known secrets in IDs', () => {
+    const recorder = makeRecorder({ secrets: new Map([['token', 'secret-locator']]) });
+    recorder.record({ name: 'tap', node: upgradeButton });
+    const result = { testId: 'step1Item2Status', withinTestId: 'order1Section2', check: 'exact', expected: 'Saved' } as const;
+    expect(recorder.finalize({ ...conclusion, verify: [result] })?.verify).toEqual([result]);
+    expect(recorder.finalize({ ...conclusion, verify: [{ ...result, expected: 'Xk7q-R2p_Lm9Tz4w' }] })).toBeUndefined();
+    expect(recorder.finalize({ ...conclusion, verify: [{ ...result, testId: 'secret-locator' }] })).toBeUndefined();
+  });
+
+  it('checks a cleared field through a trailing read-only call without crediting a submit', () => {
+    const recorder = makeRecorder();
+    const node = redacted({ ref: { id: 'search', revision: 'r1' }, role: 'textbox', name: 'Search' });
+    const verify = [{ role: 'textbox', name: 'Search', check: 'value', expected: '' }] as const;
+    const lookup = { tool: 'lookup', input: {}, output: 'ok' };
+    recorder.record({ name: 'type', node, source: { kind: 'literal', value: '' } });
+    recorder.recordToolCall('lookup', lookup);
+    const trace = recorder.finalize({ ...conclusion, verify });
+    expect(trace && readTraceEntry(buildTraceEntry(trace))?.payload.verify).toEqual(verify);
+    recorder.record({ name: 'tap', node: upgradeButton });
+    recorder.recordToolCall('lookup', lookup);
+    expect(recorder.finalize({ ...conclusion, verify })).toBeUndefined();
+  });
+
   it('omits oversized or blank recordedBy identities', () => {
     for (const recordedBy of [
       { provider: 'x'.repeat(301), model: 'A' },
@@ -64,11 +88,11 @@ describe('TraceRecorder', () => {
     expect(rowed.finalize(conclusion)?.truncated).toBeUndefined();
   });
 
-  it('poisons a trace whose container key holds a secret learned after the look, and keeps already-redacted or past-cap keys', () => {
+  it('requires the entire row identity to survive redaction and fit the descriptor limit', () => {
     const token = 'tok_live_9f8e7d6c5b4a3210';
     const icon = redacted({ ref: { id: 'i', revision: 'r1' }, role: 'button', name: 'Delete' });
     const learned = makeRecorder({ secrets: new Map([['deployToken', token]]) });
-    learned.record({ name: 'tap', node: icon, within: `Deploy key ${token}` });
+    learned.record({ name: 'tap', node: icon, within: `Deploy key ${'x'.repeat(80)} ${token}` });
     const trace = learned.finalize(conclusion);
     expect(trace?.truncated).toBe(true);
     const serialized = JSON.stringify(trace);
@@ -79,9 +103,18 @@ describe('TraceRecorder', () => {
     known.record({ name: 'tap', node: icon, within: 'Deploy key <secret:deployToken>' });
     expect(known.finalize(conclusion)?.truncated).toBeUndefined();
 
-    const past = makeRecorder({ secrets: new Map([['deployToken', token]]) });
-    past.record({ name: 'tap', node: icon, within: `Deploy key ${'x'.repeat(80)} ${token}` });
-    expect(past.finalize(conclusion)?.truncated).toBeUndefined();
+    const within = 'Shared group '.repeat(25) + 'Budget';
+    const oversized = makeRecorder();
+    oversized.record({ name: 'tap', node: icon, within });
+    const truncated = oversized.finalize(conclusion)!;
+    expect(readTraceEntry(buildTraceEntry(truncated))?.payload.truncated).toBe(true);
+
+    const unique = makeRecorder();
+    unique.record({ name: 'tap', node: upgradeButton, within, idScope: {} });
+    const recorded = unique.finalize(conclusion);
+    expect(recorded?.actions[0]).toMatchObject({ target: { testId: 'upgrade-cta' } });
+    expect(recorded?.truncated).toBeUndefined();
+    expect(JSON.stringify(recorded?.actions)).not.toContain(within);
   });
 
   it('records durable descriptors and readable summaries, and returns undefined when nothing committed', () => {
@@ -105,6 +138,7 @@ describe('TraceRecorder', () => {
     expect(trace?.actions[1]?.summary).toBe('tap button "Upgrade"');
     expect(trace?.actions[2]?.summary).toBe('type "yearly" into button "Upgrade"');
     expect(trace?.startPath).toBe('/settings');
+    expect(recorder.finalize({ ...conclusion, summary: 'Generated aB3!kQ9#xZ2$mN7%' })?.summary).toBe('step passed');
     expect(trace?.truncated).toBeUndefined();
   });
 
@@ -196,7 +230,8 @@ describe('TraceRecorder', () => {
     recorder.record({ name: 'scrollUntil', text: 'Row 4322', direction: 'down', node: list, spans: 0.6, screens: 7 });
     recorder.record({ name: 'scrollUntil', text: 'Row 12', direction: 'up', screens: 1 });
     recorder.recordGap('seed_cart');
-    const trace = recorder.finalize(conclusion)!;
+    const trace = recorder.finalize({ ...conclusion, verify: [{ text: 'coupon from tool', check: 'visible' }] })!;
+    expect(trace.verify).toEqual([]);
     expect(trace.actions).toEqual([
       expect.objectContaining({ name: 'scrollUntil', summary: 'scroll down on group "Rows" until "Row 4322" shows (7 screens)', text: 'Row 4322', direction: 'down', spans: 0.6, target: { role: 'group', name: 'Rows' } }),
       { name: 'scrollUntil', summary: 'scroll up until "Row 12" shows (1 screen)', text: 'Row 12', direction: 'up' },

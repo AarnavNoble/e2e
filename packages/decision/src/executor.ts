@@ -153,6 +153,7 @@ class Step {
     return inconclusive(`The screen does not settle the assertion (${evidence}).`);
   }
   private async act(): Promise<StepVerdict> {
+    if (this.ctx.verifyOnly === true) return this.verify();
     for (;;) {
       const view = await this.view(this.canType);
       this.origin ??= view.path;
@@ -179,6 +180,13 @@ class Step {
       }
       await this.take(next, op);
     }
+  }
+  private async verify(): Promise<StepVerdict> {
+    const first = await this.completion();
+    const settled = typeof first === 'string' ? await this.completion() : first;
+    if (typeof settled !== 'string') return settled;
+    if (settled === 'incomplete observation') return blocked('A complete semantic observation is required.');
+    return { status: 'failed', errorCode: 'ACTION_FAILED', summary: `The screen does not show that the step took effect (check: ${settled}).` };
   }
   private async settle({ space, screenshot }: Acting): Promise<void> {
     const first = this.previousFingerprint === undefined;
@@ -297,17 +305,29 @@ class Step {
     }
   }
   private async terminalCheck(claim: 'done' | 'failed'): Promise<StepVerdict | undefined> {
+    const settled = await this.completion(claim);
+    return typeof settled === 'string' ? this.rejectClaim(claim, settled) : settled;
+  }
+  private async completion(claim?: 'done' | 'failed'): Promise<StepVerdict | Check> {
     const { path, space, screenshot } = await this.view(true);
-    if (space === undefined) return this.rejectClaim(claim, 'incomplete observation');
+    if (space === undefined) return 'incomplete observation';
     const answers = await this.ask(completionRequest(this.ctx, space, this.history, path, screenshot, this.origin));
     if (answers === undefined) return blocked(this.budgetMessage());
     const evidence = describe(need(answers.verdict, 'verdict'));
     const settled = verdictOf(answers.verdict, this.gates);
-    if (claim === 'done' && settled === 'holds') return { status: 'passed', summary: `The screen shows the step is done (${evidence}).` };
-    if (claim === 'failed' && settled === 'fails') {
+    if (claim !== 'failed' && settled === 'holds') {
+      const answer = answers.result;
+      const result = answer?.choice && gated(answer, this.gates) ? space.results.get(answer.choice) : undefined;
+      const checks = result && this.ctx.recordChecks?.([{ ...result, check: 'exact' }]);
+      return {
+        status: 'passed', summary: `The screen shows the step is done (${evidence}).`,
+        ...(checks && typeof checks !== 'string' && { verify: checks }),
+      };
+    }
+    if (claim !== 'done' && settled === 'fails') {
       return { status: 'failed', errorCode: 'ACTION_FAILED', summary: `The screen shows the step failed (${evidence}).` };
     }
-    return this.rejectClaim(claim, settled);
+    return settled;
   }
   private rejectClaim(claim: 'done' | 'failed', check: Check): StepVerdict | undefined {
     this.rejectedTerminals += 1;

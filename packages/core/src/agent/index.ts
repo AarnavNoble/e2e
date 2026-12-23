@@ -5,11 +5,12 @@ import { rejectUnknownOptions } from '../internal/options.ts';
 import { describeIssue, requireStandardSchema } from '../internal/standard-schema.ts';
 import { sleep } from '../internal/time.ts';
 import type { StepRunOptions } from '../run/steps.ts';
-import type { Agent, AgentParams, JsonValue, StandardSchemaV1, VisionMode } from '../types.ts';
+import type { Agent, AgentParams, StandardSchemaV1, VisionMode } from '../types.ts';
 import { redactParams, requireInstruction, validateParams } from './act-validation.ts';
 import { AgentError, isAgentError, toAgentError } from './error.ts';
 import { isUnservedModelError, unservedModelError } from './model/sdk.ts';
 import { resolveBoundedBudget, resolveTimeout } from './call-options.ts';
+import { judgeAssertion } from './assertion-cache.ts';
 import { runActStep, runAssertStep } from './act.ts';
 import { judgmentShape, type AgentObservation } from './observation.ts';
 import {
@@ -23,11 +24,12 @@ import {
   EXTRACT_SCHEMA_NAME,
   extractSchema,
   JUDGMENT_SCHEMA,
+  LIVE_JUDGMENT_SCHEMA,
   planResponse,
   validateExtractResponse,
   validateJudgmentResponse,
 } from './protocol.ts';
-import { EXTRACT_REPAIR_OUTLET, EXTRACT_REQUEST, JUDGMENT_REQUEST, PLAN_REQUEST } from './prompts.ts';
+import { EXTRACT_REPAIR_OUTLET, EXTRACT_REQUEST, JUDGMENT_REQUEST, PLAN_REQUEST, RECORD_ASSERTION } from './prompts.ts';
 import { deriveJsonSchema } from './model/schema.ts';
 
 const EXTRACTION = {
@@ -108,27 +110,24 @@ export function createAgentFixture(runtime: AgentContext): Agent {
     );
   };
 
-  const askJudgment = (invocation: Invocation, instruction: string, observation: AgentObservation) =>
+  const askJudgment = (invocation: Invocation, instruction: string, observation: AgentObservation, record = false) =>
     invocation.ask({
       schemaName: 'agent-judgment-2',
-      schema: JUDGMENT_SCHEMA,
+      schema: record ? JUDGMENT_SCHEMA : LIVE_JUDGMENT_SCHEMA,
       validate: validateJudgmentResponse,
-      prompt: { request: JUDGMENT_REQUEST, instruction, observation },
+      prompt: { request: record ? RECORD_ASSERTION : JUDGMENT_REQUEST, instruction, observation },
     });
 
-  const judgmentParams = (
-    params: AgentParams | undefined,
-    api: string,
-  ): Readonly<Record<string, JsonValue>> | undefined => {
+  const judgmentParams = (params: AgentParams | undefined, api: string) => {
     const { projected, templates } = validateParams(params, api, runtime.config);
-    return projected === undefined ? undefined : redactParams(projected, templates, runtime.redact, api).params;
+    return projected === undefined ? { params: undefined, templates } : redactParams(projected, templates, runtime.redact, api);
   };
 
   const agent: Agent = {
     act: (instruction, options) => runActStep(runtime, instruction, options),
     waitFor(condition, options) {
       rejectUnknownOptions('agent.waitFor', options, WAIT_FOR_KEYS);
-      const params = judgmentParams(options?.params, 'agent.waitFor');
+      const { params } = judgmentParams(options?.params, 'agent.waitFor');
       const intervalMs = validateInterval(options?.interval);
       const { config } = runtime.select(options?.agent);
       const vision = resolveVision(options?.vision);
@@ -239,7 +238,7 @@ export function createAgentFixture(runtime: AgentContext): Agent {
       if (customExecutor || options?.explore === true) {
         return runAssertStep(runtime, assertion, options);
       }
-      const params = judgmentParams(options?.params, 'agent.assert');
+      const { params, templates } = judgmentParams(options?.params, 'agent.assert');
       const vision = resolveVision(options?.vision);
       return step(
         {
@@ -254,7 +253,10 @@ export function createAgentFixture(runtime: AgentContext): Agent {
         assertion,
         async (invocation) => {
           const observation = await invocation.observe();
-          const judgment = await askJudgment(invocation, assertion, observation);
+          const judgment = await judgeAssertion(
+            runtime, invocation, observation, { instruction: assertion, params, vision, hasUniqueParams: templates.length > 0 },
+            (record) => askJudgment(invocation, assertion, observation, record),
+          );
           invocation.note({ explanation: judgment.explanation });
           const screenshot = options?.screenshot === false ? undefined : await captureEvidence(invocation);
           if (judgment.verdict === 'holds') return;

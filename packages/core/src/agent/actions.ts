@@ -1,5 +1,6 @@
 import type { ParamTemplate } from '../cache/template.ts';
 import type { ViewportPoint, ViewportSize } from '../engine/surface.ts';
+import { enclosingRow, firstLeafText, ownLabel, rowLabel, rowTitle, sectionHeading } from './container-label.ts';
 import { redactNode, type NodeRedaction, type RedactedNode } from './observation.ts';
 import {
   isNodeAction,
@@ -59,6 +60,7 @@ export type RecordableAction =
   | { readonly name: PointPathActionName; readonly from: PlacedPoint; readonly to: PlacedPoint; readonly viewport: ViewportSize };
 
 export interface Placement {
+  readonly idScope?: Pick<TraceTargetDescriptor, 'within' | 'withinTestId'> | 'ambiguous';
   readonly within?: string;
   readonly position?: TracePosition;
   readonly twinsWithoutTestId?: true;
@@ -70,37 +72,44 @@ export interface PlacedPoint extends Placement {
   readonly under?: RedactedNode;
 }
 
-const CONTAINER_ROLES: ReadonlySet<string> = new Set(['row', 'listitem', 'article', 'group', 'region', 'dialog', 'tabpanel']);
-const MAX_WITHIN_CHARS = 80;
 
-export function withinKey(text: string): string {
-  return bound(text, MAX_WITHIN_CHARS);
-}
+const CONTAINER_ROLES: ReadonlySet<string> = new Set(['row', 'listitem', 'article', 'group', 'region', 'dialog', 'alert', 'alertdialog', 'tabpanel']);
 
 export function containerKey(
   id: string,
   nodes: ReadonlyMap<string, RedactedNode>,
   parents: ReadonlyMap<string, string>,
 ): string | undefined {
-  const text = containerText(id, nodes, parents);
-  return text === undefined ? undefined : withinKey(text);
-}
-
-export function containerText(
-  id: string,
-  nodes: ReadonlyMap<string, RedactedNode>,
-  parents: ReadonlyMap<string, string>,
-): string | undefined {
   const node = nodes.get(id);
   const own = node === undefined ? '' : squash(node.name ?? node.text ?? '');
+  const record = enclosingRow(id, nodes, parents);
+  const groups: string[] = [];
   let came = id;
   let cursor = parents.get(id);
   while (cursor !== undefined) {
     const container = nodes.get(cursor);
-    if (container !== undefined && CONTAINER_ROLES.has(container.role ?? '')) {
-      const key = (namedAfterTwinOf(container, nodes.get(came)) ? undefined : firstLeafText(container)) ?? ownLabel(container);
+    if (record && container?.role === 'group') {
+      const group = ownLabel(container);
+      if (group) groups.push(group);
+    }
+    if (container !== undefined && (!record || container === record) && CONTAINER_ROLES.has(container.role ?? '')) {
+      const row = container.role === 'row' || container.role === 'listitem' || container.role === 'article';
+      const title = row ? rowTitle(container) : firstLeafText(container, container.role === 'dialog');
+      const leaf = namedAfterTwinOf(container, nodes.get(came)) ? undefined : title;
+      const alert = container.role === 'alert' || container.role === 'alertdialog';
+      const label = ownLabel(container);
+      if (row) {
+        if (!groups.length && leaf && squash(leaf) === own) return undefined;
+        return rowLabel(container, id, leaf, groups);
+      }
+      const section = container.role === 'region' || container.role === 'group';
+      if (section) {
+        const heading = sectionHeading(container) ?? (label && firstLeafText(container, true, id));
+        if (heading) return collapseText(label && label !== heading ? JSON.stringify([label, heading]) : heading);
+      }
+      const key = alert || (section && label) ? label : leaf ?? label;
       const clean = key === undefined ? '' : collapseText(key);
-      return clean === '' || squash(withinKey(clean)) === own ? undefined : clean;
+      return clean === '' || squash(clean) === own ? undefined : clean;
     }
     came = cursor;
     cursor = parents.get(cursor);
@@ -126,21 +135,6 @@ export function parentsOf(nodes: ReadonlyMap<string, RedactedNode>): ReadonlyMap
   return parents;
 }
 
-function firstLeafText(node: RedactedNode): string | undefined {
-  for (const child of node.children ?? []) {
-    const own = (child.children?.length ?? 0) === 0 ? (child.text ?? child.name ?? '').trim() : '';
-    if (own !== '') return own;
-    const deeper = firstLeafText(child);
-    if (deeper !== undefined) return deeper;
-  }
-  return undefined;
-}
-
-function ownLabel(node: RedactedNode): string | undefined {
-  const label = (node.name ?? node.text ?? '').trim();
-  return label === '' ? undefined : label;
-}
-
 function squash(text: string): string {
   return text.replace(/\s+/g, ' ').trim().toLowerCase();
 }
@@ -149,7 +143,7 @@ export interface DescribedAction {
   readonly target: TraceTargetDescriptor | undefined;
   readonly summary: string;
   readonly destination?: TraceTargetDescriptor;
-  readonly regrouped?: true;
+  readonly unsafeTarget?: true;
 }
 
 const NODE_ACTION_PROSE: Readonly<Record<NodeActionName, (where: string) => string>> = {
@@ -206,9 +200,14 @@ export function describeAction(action: RecordableAction, redaction: NodeRedactio
   const { target: targetPlace, destination: destinationPlace } = actionEnds(action);
   const target = describePlaced(targetPlace, redaction);
   const destination = describePlaced(destinationPlace, redaction);
-  const regrouped = [targetPlace, destinationPlace].some(
-    (place) => place?.within !== undefined && withinKey(redaction.redact(place.within)) !== withinKey(place.within),
-  );
+  const recorded = recordingTarget(target, targetPlace?.idScope, redaction);
+  const drop = recordingTarget(destination, destinationPlace?.idScope, redaction);
+  const unsafeTarget = [targetPlace, destinationPlace].some((place) => {
+    if (place?.idScope === 'ambiguous') return true;
+    const parent = place?.idScope?.withinTestId;
+    if (parent !== undefined && redaction.redact(parent) !== parent) return true;
+    return place?.within !== undefined && redaction.redact(place.within) !== place.within;
+  }) || [recorded, drop].some((end) => end?.within !== undefined && end.within.length > MAX_TRACE_DESCRIPTOR_CHARS);
   const where = describeForSummary(target);
   const safe = (value: string) => quote(redaction.redact(sanitizeText(value)));
   const prose = (() => {
@@ -274,10 +273,29 @@ export function describeAction(action: RecordableAction, redaction: NodeRedactio
     }
   })();
   return {
-    target,
+    target: recorded,
     summary: bound(prose, MAX_TRACE_SUMMARY_CHARS),
-    ...(destination === undefined ? {} : { destination }),
-    ...(regrouped ? { regrouped } : {}),
+    ...(drop === undefined ? {} : { destination: drop }),
+    ...(unsafeTarget ? { unsafeTarget } : {}),
+  };
+}
+
+export function recordingTarget(
+  target: TraceTargetDescriptor | undefined,
+  scope: Placement['idScope'],
+  redaction: NodeRedaction,
+): TraceTargetDescriptor | undefined {
+  if (scope === undefined || scope === 'ambiguous' || !target || target.testId?.includes('<secret:')) return target;
+  const { role, testId, placeholder, inputPurpose, within } = target;
+  const actionLabel = target.name ?? target.text;
+  return {
+    ...(actionLabel === undefined ? {} : { actionLabel }),
+    ...(role === undefined ? {} : { role }),
+    ...(testId === undefined ? {} : { testId }),
+    ...(placeholder === undefined ? {} : { placeholder }),
+    ...(inputPurpose === undefined ? {} : { inputPurpose }),
+    ...(scope.within === undefined || within === undefined ? {} : { within }),
+    ...(scope.withinTestId === undefined ? {} : { withinTestId: redaction.redact(scope.withinTestId) }),
   };
 }
 
@@ -290,7 +308,7 @@ function describePlaced(placement: ActionEnd | undefined, redaction: NodeRedacti
   if (described === undefined) return undefined;
   return {
     ...described,
-    ...(placement.within === undefined ? {} : { within: withinKey(redaction.redact(placement.within)) }),
+    ...(placement.within === undefined ? {} : { within: redaction.redact(placement.within) }),
     ...(placement.position === undefined ? {} : { position: placement.position }),
     ...(placement.twinsWithoutTestId === undefined ? {} : { twinsWithoutTestId: placement.twinsWithoutTestId }),
     ...(placement.countedOnEarlierLook === undefined ? {} : { countedOnEarlierLook: placement.countedOnEarlierLook }),

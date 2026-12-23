@@ -498,8 +498,9 @@ ignoreSnapshots: process.platform !== 'linux', // default: false
   screen or a stored screenshot. `.not` passes too.
 - It writes nothing, with `--update-snapshots` too.
 - `--ignore-snapshots` turns it on for one run. No flag turns it off.
-- The replay cache counts it as a pass: an `agent.act` recording it follows
-  is kept as checked.
+- The replay cache counts it as a pass: when a later step fails in the same
+  attempt, an `agent.act` recording made before the skipped comparison is
+  still saved.
 - [`--since-last-run`](/reference/cli#since-last-run) keeps the passes of a
   run with it on apart, so the next run without it runs those tests.
 
@@ -2088,8 +2089,8 @@ export default defineConfig({
 ### cache
 
 Replay cache mode or options. In `read-write` mode the replay cache records an
-`agent.act()` only after a later verification passes, such as a locator
-assertion or `agent.assert()`.
+`agent.act()` whose [replay checks](/cache#replay-checks) passed, once the
+test passes.
 
 ```ts
 cache: { mode: 'read-write', dir: '.e2e/cache', strict: true },
@@ -2143,8 +2144,7 @@ cache: { store: createStore(cacheUrl) },
   the entry re-records on the next pass. A store without it stays stale until
   the next confirmed write.
 
-`CacheStore`, `CacheReadResult`, `TraceEntry`, and `ActionTrace` are exported
-from `e2e`.
+`CacheStore`, `CacheReadResult`, and `ReplayCheck` are exported from `e2e`.
 
 #### `dir`
 
@@ -2170,7 +2170,9 @@ cache: { strict: true }, // default: false
 - The run then never writes the cache.
 - With `mode: 'off'` it is `INVALID_CONFIG`. `--no-cache` still overrides a
   config that sets it.
-- `agent.assert`, `agent.waitFor`, and `agent.extract` still call their model.
+- `agent.assert` reuses a [matching recording](/cache#assertion-checks) and
+  calls its judge on a miss. `agent.waitFor` and `agent.extract` always call
+  their model.
 - It applies where the cache does: `e2e explore` and `e2e mcp` sessions
   (except [`open_session {test}`](/reference/mcp#running-a-test)) don't use
   the cache, so they still run `agent.act` live.
@@ -2182,8 +2184,15 @@ See [Fail on a stale recording](/cache#fail-on-a-stale-recording).
 #### Commit the replay cache
 
 `e2e init` adds `.e2e/cache/` to `.gitignore`, so committing entries is
-opt-in. Remove that line to share replays with CI and teammates. CI stays
-`read-only` unless `cache: 'read-write'` is set. See
+opt-in. To share replays with CI and teammates, replace that line with these
+two, which keep locks, backups, and temporary files out of Git:
+
+```gitignore
+.e2e/cache/*
+!.e2e/cache/*.replay.yaml
+```
+
+CI stays `read-only` unless `cache: 'read-write'` is set. See
 [Caching](/cache#commit-the-replay-cache).
 
 </Fold>

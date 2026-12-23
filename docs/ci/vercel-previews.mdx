@@ -184,7 +184,8 @@ local and preview runs share recordings across URLs. Production keeps its own
 recordings because it uses a different environment.
 
 CI reads recordings by default and calls the model on a cache miss.
-`agent.assert`, `agent.waitFor`, and `agent.extract` always run live, so
+`agent.assert` reuses a matching recording on an unchanged screen and calls
+its judge on a miss. `agent.waitFor` and `agent.extract` always run live, so
 recordings do not remove the need for a model key.
 
 ## Post results on the pull request

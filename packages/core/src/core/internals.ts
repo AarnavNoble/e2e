@@ -7,7 +7,8 @@ export class FailureWatch {
   private readonly failures: SurvivedFailure[] = [];
 
   readonly onProgress = (progress: StepProgressFact, record: StepRecord): void => {
-    if (progress.phase !== 'end' || progress.kind !== 'agent' || progress.status === 'passed' || this.steps === undefined) return;
+    if (progress.phase !== 'end' || progress.status === 'passed' || this.steps === undefined) return;
+    if (progress.kind !== 'agent' && progress.kind !== 'assertion' && progress.verifies !== true) return;
     const code = progress.error?.code;
     this.failures.push({
       lastVerifiedStepIndex: this.steps.lastVerifiedStepIndex,
@@ -22,6 +23,6 @@ export class FailureWatch {
   }
 
   settlement(steps: StepRecorder): AttemptSettlement {
-    return { lastVerifiedStepIndex: steps.lastVerifiedStepIndex, implicatesUnconfirmed: false, survived: [...this.failures] };
+    return { passed: true, lastVerifiedStepIndex: steps.lastVerifiedStepIndex, implicatesUnconfirmed: false, survived: [...this.failures] };
   }
 }

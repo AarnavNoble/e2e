@@ -4,9 +4,11 @@ import { afterEach, aroundEach, beforeEach, describe, expect, it, onTestFinished
 import type { StepExecutor, StepExecutorContext } from '@e2e-dev/core/lib/agent/executor';
 import { AgentError } from '@e2e-dev/core/lib/agent/error';
 import { createProjectTools, defineTool, getToolContext } from '@e2e-dev/core/agent';
+import { FileCacheStore, MAX_CACHE_WIRE_BYTES } from '@e2e-dev/core/lib/cache/store';
 import { unique } from '@e2e-dev/core/lib/params';
 import type { AgentParams, AgentTool, ModelInstance } from '@e2e-dev/core/lib/types';
 import { jsonSchema } from 'ai';
+import { expect as expectScreen } from 'e2e';
 import { z } from 'zod';
 import { launch, prepare, secrets, type Context, type Engine, type SessionEvent, type WindowContext } from '@e2e-dev/core';
 import { defineEngine, type EngineExtension } from '@e2e-dev/core/engine';
@@ -14,6 +16,7 @@ import { localArtifacts } from '@e2e-dev/core/lib/run/artifacts';
 import { launchSession, type SessionOutputOptions } from '@e2e-dev/core/lib/run/automation-session';
 import { startHost } from '@e2e-dev/core/lib/run/standalone';
 import { resolveProjectConfig } from '../../src/config/project.ts';
+import { readEntries } from '../helpers/trace-cache.ts';
 import { createFakeEngine, FAKE_APP, FAKE_STORAGE, type FakeEngineHandle } from '../helpers/fake-engine.ts';
 
 type FakeContext = Context<FakeEngineHandle['engine']>;
@@ -213,6 +216,53 @@ test('needs db', async () => {});
 
     const reopened = await host(fake.engine);
     expect(reopened.platform).toBe('kiosk');
+  });
+
+  it('only records the passing checkout when a standalone test unexpectedly passes', async () => {
+    const attemptModule = new URL('../../dist/session/standalone.js', import.meta.url).href;
+    const standaloneTestModule = new URL('../../dist/run/standalone-test.js', import.meta.url).href;
+    const resolveRunModule = new URL('../../dist/config/resolve-run.js', import.meta.url).href;
+    const { openStandaloneSession } = (await import(attemptModule)) as typeof import('../../src/session/standalone.ts');
+    const { selectStandaloneTest } = (await import(standaloneTestModule)) as typeof import('../../src/run/standalone-test.ts');
+    const { resolveConfig } = (await import(resolveRunModule)) as typeof import('../../src/config/resolve-run.ts');
+    const checkout = `async ({ screen, agent }) => {
+  await screen.navigate('/');
+  await agent.act('checkout with the coupon');
+}`;
+    const expectedFailure = `async ({ screen, agent }) => {
+  await screen.navigate('/');
+  await agent.act('checkout with the coupon');
+  await screen.getByRole('button', 'Missing').waitFor({ timeout: 100 });
+}`;
+    writeFileSync(path.join(dir, 'unexpected.e2e.ts'), `import { test } from 'e2e';\ntest.fail('unexpected checkout', ${checkout});\n`);
+    writeFileSync(path.join(dir, 'expected.e2e.ts'), `import { test } from 'e2e';\ntest.fail('expected failure checkout', ${expectedFailure});\n`);
+    writeFileSync(path.join(dir, 'ordinary.e2e.ts'), `import { test } from 'e2e';\ntest('ordinary checkout', ${checkout});\n`);
+    const cacheDir = path.join(dir, 'cache');
+    const fake = createFakeEngine({ scene: shop });
+    const resolved = resolveConfig({
+      targets: [{ name: 'shop', engine: fake.engine }], tests: ['*.e2e.ts'],
+      agents: { default: { executor: scripted() } }, cache: { dir: cacheDir, mode: 'read-write' },
+    }, { projectRoot: dir, env: {} });
+    for (const [file, status, code] of [
+      ['unexpected.e2e.ts', 'failed', 'UNEXPECTED_PASS'],
+      ['expected.e2e.ts', 'passed', undefined],
+      ['ordinary.e2e.ts', 'passed', undefined],
+    ] as const) {
+      const selected = await selectStandaloneTest(resolved, resolved.targets[0]!, file, file);
+      const session = await openStandaloneSession({
+        config: resolved, target: resolved.targets[0]!, headed: false, env: {}, signal: new AbortController().signal, timeoutMs: 60_000, test: selected,
+      });
+      try {
+        const outcome = await session.test!.run();
+        expect(outcome.status, JSON.stringify(outcome.error)).toBe(status);
+        expect(outcome.error?.code).toBe(code);
+      } finally {
+        await session.close();
+      }
+    }
+    expect((await readEntries(cacheDir)).map(({ entry }) => entry.payload.recordedFor?.testId)).toEqual([
+      'ordinary.e2e.ts::ordinary checkout',
+    ]);
   });
 
   it('runs past screen.pause() right away in a program', async () => {
@@ -501,6 +551,8 @@ test('needs db', async () => {});
     describe('project tools on a cached run', () => {
       aroundEach(withAcceleratedClock);
 
+      const paidCheck = [{ role: 'status', name: 'Paid', check: 'visible' }] as const;
+      const savedCheck = [{ role: 'status', name: 'Status', check: 'exact', expected: 'Saved' }] as const;
       type Tools = Record<string, ReturnType<typeof defineTool>>;
       type Turn = 'add' | 'pay' | { readonly toolName: string; readonly input: Record<string, unknown> };
 
@@ -544,7 +596,7 @@ test('needs db', async () => {});
           results.push(await session.agent.act(options.instruction, params === undefined ? undefined : { params }));
           await options.done(session);
           await session.dispose();
-          if (options.cache !== false) stored.push(readdirSync(cacheDir).filter((file) => file.endsWith('.json')).map((file) => readFileSync(path.join(cacheDir, file), 'utf8')).join('\n'));
+          if (options.cache !== false) stored.push(readdirSync(cacheDir).filter((file) => file.endsWith('.replay.yaml')).map((file) => readFileSync(path.join(cacheDir, file), 'utf8')).join('\n'));
         }
         return { results, stored };
       };
@@ -569,7 +621,7 @@ test('needs db', async () => {});
           const replayed = Number(/Replay stopped \([^)]*\) after (\d+) of/u.exec(call.prompt)?.[1] ?? 0);
           const turn = turnAt(replayed + call.toolResults.length);
           const screen = [call.prompt, ...call.toolResults].join('\n');
-          if (turn === undefined) return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'paid' } }];
+          if (turn === undefined) return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'paid', verify: paidCheck } }];
           if (turn === 'add') return [{ toolName: 'tap', input: { target: nodeIdFor(screen, /button "Add to cart"/) } }];
           if (turn === 'pay') {
             return [
@@ -788,7 +840,7 @@ test('needs db', async () => {});
           const screen = [call.prompt, ...call.toolResults].join('\n');
           if (call.toolResults.length === 0) return [{ toolName: 'lookup_customer', input: { email: 'ada@test' } }];
           if (call.toolResults.length === 1) return [{ toolName: 'tap', input: { target: nodeIdFor(screen, /button "Save"/) } }];
-          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved' } }];
+          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved', verify: savedCheck } }];
         });
         const scene = (): ScriptedNode[] => {
           const status: ScriptedNode = { id: 'status', role: 'status', name: 'Status', text: 'Waiting' };
@@ -837,7 +889,7 @@ test('needs db', async () => {});
           },
         }, { mutates: false });
         const cacheDir = path.join(dir, 'cache');
-        const entries = () => readdirSync(cacheDir).filter((file) => file.endsWith('.json'));
+        const entries = () => readdirSync(cacheDir).filter((file) => file.endsWith('.replay.yaml'));
         const { stored } = await checkout(['add', { toolName: 'read_code', input: {} }, 'pay'], () => ({ read_code: readCode }), { rounds: 1 });
         expect(entries()).toHaveLength(1);
 
@@ -966,7 +1018,7 @@ test('needs db', async () => {});
             const offered = createProjectTools(context, copies(context.step.tools ?? {}));
             const options = { toolCallId: 'custom-1', messages: [] } as never;
             await Promise.race([offered['slow_check']?.execute?.({} as never, options), offered['fast_check']?.execute?.({} as never, options)]);
-            return { status: 'passed', summary: 'paid and checked' };
+            return { status: 'passed', summary: 'paid and checked', verify: paidCheck };
           },
         };
         const cacheDir = path.join(dir, 'cache');
@@ -1008,7 +1060,7 @@ test('needs db', async () => {});
               { toolName: 'tap', input: { target: nodeIdFor(screen, /button "Pay now"/) } },
             ];
           }
-          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'paid' } }];
+          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'paid', verify: paidCheck } }];
         });
         const { results } = await rounds({
           engine: createFakeEngine({ scene: shop }).engine,
@@ -1050,7 +1102,7 @@ test('needs db', async () => {});
               { toolName: 'tap', input: { target: nodeIdFor(screen, /button "Pay now"/) } },
             ];
           }
-          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'paid' } }];
+          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'paid', verify: paidCheck } }];
         });
         const { results } = await rounds({
           engine: createFakeEngine({ scene: shop }).engine,
@@ -1088,7 +1140,7 @@ test('needs db', async () => {});
           const account = /acct-\d+/u.exec(call.toolResults.join('\n'))?.[0];
           if (account === undefined) return [{ toolName: 'lookup_account', input: { role: 'admin' } }];
           if (call.toolResults.length === 1) return [{ toolName: 'type', input: { target: nodeIdFor(screen, /textbox "Account"/), value: account } }, { toolName: 'tap', input: { target: nodeIdFor(screen, /button "Save"/) } }];
-          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved' } }];
+          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved', verify: savedCheck } }];
         });
         const { results } = await rounds({ engine: createFakeEngine({ scene: formScene(values) }).engine, model, tools: () => ({ lookup_account: lookupAccount }), instruction: 'save the admin test account', done: saved });
         expect(results[1]).toMatchObject({ modelCalls: 0, cache: { mode: 'self-finalized', replayedActions: 3, totalActions: 3 } });
@@ -1103,7 +1155,7 @@ test('needs db', async () => {});
           const screen = [call.prompt, ...call.toolResults].join('\n');
           const handedOff = call.prompt.includes('Cached replay already performed');
           if (handedOff && call.toolResults.length === 0) return [{ toolName: 'notify', input: {} }];
-          if (handedOff) return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved' } }];
+          if (handedOff) return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved', verify: savedCheck } }];
           if (call.toolResults.length === 0) return [{ toolName: 'read_code', input: {} }];
           if (call.toolResults.length === 1) {
             return [
@@ -1113,7 +1165,7 @@ test('needs db', async () => {});
             ];
           }
           if (call.toolResults.length === 4) return [{ toolName: 'notify', input: {} }];
-          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved' } }];
+          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved', verify: savedCheck } }];
         });
         const { results, stored } = await rounds({
           engine: createFakeEngine({ scene: formScene(values) }).engine,
@@ -1145,7 +1197,10 @@ test('needs db', async () => {});
               ? [{ toolName: 'select', input: { target: nodeIdFor(screen, /combobox "Plan"/), value: 'Pro' } }]
               : [{ toolName: 'scroll_to', input: { text: 'Order 12' } }];
           }
-          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'done' } }];
+          const verify = verb === 'select'
+            ? [{ role: 'status', name: 'Status', check: 'exact', expected: 'Chosen' }]
+            : [{ role: 'button', name: 'Order 12', check: 'visible' }];
+          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'done', verify } }];
         });
         const scene = (): ScriptedNode[] => {
           const status: ScriptedNode = { id: 'status', role: 'status', name: 'Status', text: 'Waiting' };
@@ -1170,7 +1225,7 @@ test('needs db', async () => {});
           const link = /\/verify\?token=tok-\d+/u.exec([...call.toolResults, ...(handedOff ? [call.prompt] : [])].join('\n'))?.[0];
           if (link === undefined) return [{ toolName: 'read_link', input: { address: 'ada@test' } }];
           if (call.toolResults.length === (handedOff ? 0 : 1)) return [{ toolName: 'navigate', input: { url: link } }];
-          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'verified' } }];
+          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'verified', verify: [{ role: 'status', name: 'Status', check: 'exact', expected: 'Signed in' }] } }];
         });
         const engine = createFakeEngine({
           scene: () => {
@@ -1214,7 +1269,7 @@ test('needs db', async () => {});
           const code = /code-\d+/u.exec(call.toolResults.join('\n'))?.[0];
           if (code === undefined) return [{ toolName: 'read_code', input: { sentAfter: `batch-${String(run)}` } }];
           if (call.toolResults.length === 1) return [{ toolName: 'type', input: { target: nodeIdFor(screen, /textbox "Account"/), value: code } }, { toolName: 'tap', input: { target: nodeIdFor(screen, /button "Save"/) } }];
-          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved' } }];
+          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'saved', verify: savedCheck } }];
         });
         const { stored } = await rounds({
           engine: createFakeEngine({ scene: formScene(values) }).engine,
@@ -1245,7 +1300,7 @@ test('needs db', async () => {});
           if (turn === 2) {
             return [{ toolName: 'type', input: { target: nodeIdFor(screen, /textbox "Code"/), value: read } }, { toolName: 'tap', input: { target: nodeIdFor(screen, /button "Verify"/) } }];
           }
-          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'signed in' } }];
+          return [{ toolName: 'complete_step', input: { status: 'passed', summary: 'signed in', verify: [{ role: 'status', name: 'Status', check: 'exact', expected: 'Verified' }] } }];
         });
         const scene = (): ScriptedNode[] => {
           const status: ScriptedNode = { id: 'status', role: 'status', name: 'Status', text: 'Waiting' };
@@ -1302,7 +1357,7 @@ test('needs db', async () => {});
         await session.dispose();
         expect(brain.calls).toBe(1);
       }
-      expect(readdirSync(cacheDir, { recursive: true }).filter((file) => String(file).endsWith('.json'))).toHaveLength(1);
+      expect(readdirSync(cacheDir, { recursive: true }).filter((file) => String(file).endsWith('.replay.yaml'))).toHaveLength(1);
     });
 
     it('replays a recording another host made, since a host\'s token is not part of the key', async () => {
@@ -1317,8 +1372,8 @@ test('needs db', async () => {});
         expect(result.cache?.mode).toBe(round === 1 ? 'missed' : 'self-finalized');
       }
       expect(brain.calls).toBe(1);
-      const entry = readdirSync(cacheDir, { recursive: true }).find((file) => String(file).endsWith('.json'));
-      expect(readFileSync(path.join(cacheDir, String(entry)), 'utf8')).toMatch(/"targetId":\s*"fake"/);
+      const [recording] = await readEntries(cacheDir);
+      expect(recording?.entry.payload.recordedFor?.targetId).toBe('fake');
     });
 
     it('replays a local checkout on a preview host only in the same app environment', async () => {
@@ -1347,6 +1402,79 @@ test('needs db', async () => {});
       });
     });
 
+    it.each([
+      { api: 'assertion', code: 'ASSERTION_FAILED', verify: (session: Context) => expectScreen(session.screen.getByRole('status')).toHaveText('Refunded', { timeout: 100 }) },
+      { api: 'locator.waitFor', code: 'LOCATOR_NOT_FOUND', verify: (session: Context) => session.screen.getByRole('status', 'Refunded').waitFor({ timeout: 100 }) },
+    ])('withholds a new recording when standalone $api fails before close', async ({ verify, code }) => {
+      const cacheDir = path.join(dir, 'cache');
+      await using session = await host(createFakeEngine({ scene: shop }).engine, { name: 'checkout', agents: { default: { executor: scripted() } }, cache: { dir: cacheDir, mode: 'read-write' } });
+      await session.screen.navigate('/');
+      await session.agent.act('checkout with the coupon');
+      await expect(verify(session)).rejects.toMatchObject({ code });
+      await session.dispose();
+      expect(await readEntries(cacheDir)).toHaveLength(0);
+    });
+
+    it('replays a read-only custom store without writing or evicting entries', async () => {
+      const cacheDir = path.join(dir, 'cache');
+      const files = new FileCacheStore({ directory: cacheDir, maxBytes: MAX_CACHE_WIRE_BYTES, writable: true });
+      const brain = scripted();
+      const engine = createFakeEngine({ scene: shop }).engine;
+      const agents = { default: { executor: brain } };
+      const write = vi.fn(files.write.bind(files));
+      const remove = vi.fn(files.delete.bind(files));
+      const store = { writable: false, read: files.read.bind(files), write, delete: remove };
+
+      const original = await host(engine, { name: 'checkout', agents, cache: { dir: cacheDir, mode: 'read-write' } });
+      await original.screen.navigate('/');
+      await original.agent.act('checkout with the coupon');
+      await original.screen.getByRole('status', 'Paid').waitFor();
+      await original.dispose();
+
+      const replay = await host(engine, { name: 'checkout', agents, cache: { store } });
+      await replay.screen.navigate('/');
+      expect((await replay.agent.act('checkout with the coupon')).cache?.mode).toBe('self-finalized');
+      await expect(replay.screen.getByRole('status', 'Refunded').waitFor({ timeout: 100 })).rejects.toMatchObject({ code: 'LOCATOR_NOT_FOUND' });
+      await replay.dispose();
+
+      const fresh = await host(engine, { name: 'new-checkout', agents, cache: { store } });
+      await fresh.screen.navigate('/');
+      await fresh.agent.act('checkout with the coupon');
+      await fresh.screen.getByRole('status', 'Paid').waitFor();
+      await fresh.dispose();
+      expect(write).not.toHaveBeenCalled();
+      expect(remove).not.toHaveBeenCalled();
+      expect(await readEntries(cacheDir)).toHaveLength(1);
+    });
+
+    it('withholds a staged trace containing a secret that resolves before flush', async () => {
+      const value = 'spring invoice token';
+      const brain = scripted();
+      const executor: StepExecutor = {
+        ...brain,
+        runStep: async (context) => ({ ...await brain.runStep(context), summary: `paid using ${value}` }),
+      };
+      const cacheDir = path.join(dir, 'cache');
+      const engine = createFakeEngine({ scene: () => [
+        ...shop(), { id: 'secret', role: 'textbox', name: 'Password', value: '' },
+        { id: 'echo', role: 'paragraph', name: '', text: value },
+      ] }).engine;
+      const session = await host(engine, {
+        agents: { default: { executor } }, cache: { dir: cacheDir, mode: 'read-write' },
+        secrets: { INVOICE_TOKEN: () => value },
+      });
+      await session.screen.navigate('/');
+      const result = await session.agent.act('checkout with the coupon');
+      expect(result.summary).toContain(value);
+      await session.screen.getByLabel('Password').fill(secrets.get('INVOICE_TOKEN'));
+      const tree = await session.screen.tree();
+      expect(tree).toContain('<secret:INVOICE_TOKEN>');
+      expect(tree).not.toContain(value);
+      await session.screen.getByRole('status', 'Paid').waitFor();
+      await session.dispose();
+      expect(await readEntries(cacheDir)).toHaveLength(0);
+    });
+
     it('keeps a confirmed recording when the context closes after a failure the program caught', async () => {
       const brain = scripted();
       const cacheDir = path.join(dir, 'cache');
@@ -1357,7 +1485,7 @@ test('needs db', async () => {});
       await session.screen.getByRole('button', 'Pay now').waitFor();
       await expect(session.screen.getByRole('button', 'Missing').waitFor({ timeout: 100 })).rejects.toMatchObject({ code: 'LOCATOR_NOT_FOUND' });
       await session.dispose();
-      expect(readdirSync(cacheDir, { recursive: true }).filter((file) => String(file).endsWith('.json'))).toHaveLength(1);
+      expect(readdirSync(cacheDir, { recursive: true }).filter((file) => String(file).endsWith('.replay.yaml'))).toHaveLength(1);
     });
 
     it('drops only what a caught agent failure found unconfirmed, and evicts nothing when a session closes before its check', async () => {
@@ -1369,7 +1497,7 @@ test('needs db', async () => {});
           : brain.runStep(context),
       };
       const cacheDir = path.join(dir, 'cache');
-      const recordings = () => readdirSync(cacheDir, { recursive: true }).filter((file) => String(file).endsWith('.json'));
+      const recordings = () => readdirSync(cacheDir, { recursive: true }).filter((file) => String(file).endsWith('.replay.yaml'));
       await using runtime = prepare(createFakeEngine({ scene: shop }).engine, { cwd: dir, agents: { default: { executor: flaky } }, cache: { dir: cacheDir, mode: 'read-write' as const } });
       const round = async (steps: (agent: Context['agent'], session: Context) => Promise<void>, name = 'checkout') => {
         const session = await launch(runtime, { name });
@@ -1386,6 +1514,7 @@ test('needs db', async () => {});
       });
       expect(recordings()).toHaveLength(1);
       await round(async (agent) => {
+        await fails(agent);
         expect((await agent.act('checkout with the coupon')).cache?.mode).toBe('self-finalized');
       });
       expect(recordings()).toHaveLength(1);

@@ -33,9 +33,13 @@ export function registerCacheCommand(program: Command): void {
 
   cacheSubcommand(
     'ls',
-    'list the cached traces',
-    'Print one row per cached trace: the test and target it was recorded for, the digest of its instruction, its age, and how many actions a replay would run.',
+    'list the cached recordings',
+    'Print one row per recording: the test and target it was recorded for, its age, how many steps a replay would run, and its .replay.yaml file, marked (edited) when changed by hand.',
   );
-  cacheSubcommand('clear', 'delete every cached trace', 'Delete the cache files and the directory itself; files the runner never wrote are left alone.');
-  cacheSubcommand('stats', 'print the entry count and size', 'Print the store directory, how many readable entries it holds, and how many bytes they take.');
+  cacheSubcommand(
+    'clear',
+    'delete every cached recording',
+    'Delete recordings (including hand edits), interrupted replacements, and JSON entries from earlier releases. Recovery backups and unrelated files stay in the directory.',
+  );
+  cacheSubcommand('stats', 'print the entry count and size', 'Print the cache directory, the count and size of readable recordings, and counts of edited or unreadable recordings, legacy entries, and recovery backups.');
 }
