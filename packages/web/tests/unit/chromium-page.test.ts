@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { EngineCall, LocatorExpression, SemanticNode } from '@e2e-dev/core/engine';
+import { EngineError, type EngineCall, type LocatorExpression, type SemanticNode } from '@e2e-dev/core/engine';
 import { dispatchTypeText as typeText, performAtPoint, performOnNode } from '../../src/chromium/actions.ts';
 import { captureScreenshot } from '../../src/chromium/capture.ts';
 import { HeldInput } from '../../src/chromium/cdp/input.ts';
@@ -1371,6 +1371,38 @@ describe('CdpPage regressions on real Chromium', () => {
     try {
       await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<select id="ship"><option>Mail</option><option aria-disabled="true">Rush</option></select>'`);
       await expect(performOnNode(own, registry, (await onlyNode(own, '#ship')).ref, { kind: 'selectOption', value: 'Rush' }, call(300))).rejects.toMatchObject({
+        code: 'NOT_ACTIONABLE',
+        message: expect.stringContaining('not enabled'),
+      });
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#ship').value`)).toBe('Mail');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('says why an option could not be selected when the call ends during a later check', async () => {
+    const own = await tab('/plain');
+
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<select id="ship"><option>Mail</option><option aria-disabled="true">Rush</option></select>'`);
+      const ship = (await onlyNode(own, '#ship')).ref;
+      const callRegistryOp = own.callRegistryOp.bind(own);
+      const ending = new AbortController();
+      let checked = false;
+      own.callRegistryOp = (async (frameId, registryId, opName, args, dispatch) => {
+        if (opName === 'checkSelect' && checked) {
+          ending.abort(new EngineError('OPERATION_TIMEOUT', 'the call ran out of time', { retryable: false }));
+
+          return new Promise(() => undefined);
+        }
+
+        const result = await callRegistryOp(frameId, registryId, opName, args, dispatch);
+        if (opName === 'checkSelect') checked = true;
+
+        return result;
+      }) as typeof own.callRegistryOp;
+
+      await expect(performOnNode(own, registry, ship, { kind: 'selectOption', value: 'Rush' }, { ...call(), signal: ending.signal })).rejects.toMatchObject({
         code: 'NOT_ACTIONABLE',
         message: expect.stringContaining('not enabled'),
       });

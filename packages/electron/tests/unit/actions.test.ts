@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { EngineError } from '@e2e-dev/core/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import { performOnNode, pressKey, type ActionContext } from '../../src/actions.ts';
-import { Budget } from '../../src/budget.ts';
+import { Budget, withBudget } from '../../src/budget.ts';
 import { Connection } from '../../src/cdp/connection.ts';
 import { DevTools } from '../../src/devtools.ts';
 import type { NodeOps } from '../../src/in-page/node-ops.ts';
@@ -90,6 +91,31 @@ describe('fill', () => {
 
     expect(calls).toEqual([[5, 'checkEditable'], [5, 'setValue'], [5, 'selectContents']]);
     expect(sent).toContain('Input.insertText');
+  });
+});
+
+describe('selectOption', () => {
+  it('says why an option could not be selected when the call ends during a later check', async () => {
+    const ending = new AbortController();
+    const called: (keyof NodeOps)[] = [];
+    const devtools = new (class extends DevTools {
+      override callOn<K extends keyof NodeOps>(_page: PageTarget, _backendNodeId: number, name: K, ..._args: Parameters<NodeOps[K]>): Promise<ReturnType<NodeOps[K]>> {
+        called.push(name);
+        if (called.length === 1) return Promise.resolve({ ok: false, reason: 'the option is not enabled' } as ReturnType<NodeOps[K]>);
+
+        ending.abort(new EngineError('OPERATION_TIMEOUT', 'the call ran out of time', { retryable: false }));
+
+        return new Promise(() => undefined);
+      }
+    })();
+    const window = { page: new PageTarget('1', answeringSession(), 'file:///1.html'), serial: 1 };
+    const context: ActionContext = { devtools, windows: new Windows(), projectRoot: '/', screen: undefined, touchscreen: false, chromiumMajor: undefined };
+
+    const selected = withBudget({ timeoutMs: 10_000, signal: ending.signal, origin: 'test' }, 'selectOption', (budget) =>
+      performOnNode(context, window, 1, { kind: 'selectOption', value: 'Rush' }, budget));
+
+    await expect(selected).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringContaining('the option is not enabled') });
+    expect(called).not.toContain('selectOption');
   });
 });
 

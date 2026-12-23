@@ -1,6 +1,6 @@
 import { getEventListeners } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CallBudget, EngineError, raceAbort, sleep, TestError, translateCallFailure, withinCleanupBudget, type EngineCall } from '@e2e-dev/core/lib/engine/index';
+import { CallBudget, EngineError, pollCondition, raceAbort, sleep, TestError, translateCallFailure, withinCleanupBudget, type EngineCall } from '@e2e-dev/core/lib/engine/index';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -101,6 +101,54 @@ describe('CallBudget', () => {
     const waiting = cancelled.run(() => sleep(200));
     cancelling.abort();
     await expect(waiting).rejects.toMatchObject({ code: 'CANCELLED' });
+  });
+
+  describe('ending during a wait', () => {
+    const blocked = new EngineError('NOT_ACTIONABLE', 'it is covered', { retryable: false });
+    const held = (): Promise<never> => new Promise(() => undefined);
+    const wait = (budget: CallBudget, laterRead: () => Promise<boolean>): Promise<void> => {
+      let reads = 0;
+
+      return pollCondition({
+        deadline: budget.waits,
+        signal: budget.call.signal,
+        negated: false,
+        evaluate: async () => {
+          reads += 1;
+
+          return reads === 1 ? false : laterRead();
+        },
+        onTimeout: () => blocked,
+      });
+    };
+
+    it('fails with what the wait last saw when a later read outlasts the call', async () => {
+      vi.useFakeTimers();
+      const budget = new CallBudget(call(1_000), 'tap');
+      const byTimer = expect(budget.run(() => wait(budget, held))).rejects.toBe(blocked);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await byTimer;
+      expect(() => budget.send(async () => undefined)).toThrow(expect.objectContaining({ code: 'OPERATION_TIMEOUT' }));
+
+      const timingOut = new AbortController();
+      const aborted = new CallBudget(call(5_000, timingOut.signal), 'tap');
+      const bySignal = expect(aborted.run(() => wait(aborted, held))).rejects.toBe(blocked);
+      await vi.advanceTimersByTimeAsync(1_000);
+      timingOut.abort(new EngineError('OPERATION_TIMEOUT', 'the operation exceeded its 5000ms budget', { retryable: false }));
+      await bySignal;
+    });
+
+    it.each([
+      { state: 'after input went out', code: 'ACTION_MAY_HAVE_COMMITTED', work: (budget: CallBudget) => budget.send(async () => undefined).then(() => wait(budget, held)) },
+      { state: 'after the wait succeeded', code: 'OPERATION_TIMEOUT', work: (budget: CallBudget) => wait(budget, async () => true).then(held) },
+      { state: 'in the first read of a wait around it', code: 'OPERATION_TIMEOUT', work: (budget: CallBudget) => pollCondition({ deadline: budget.waits, signal: budget.call.signal, negated: false, evaluate: () => wait(budget, held).then(() => true), onTimeout: () => blocked }) },
+    ])('leaves out what the wait saw $state', async ({ code, work }) => {
+      vi.useFakeTimers();
+      const budget = new CallBudget(call(1_000), 'tap');
+      const failed = codeOf(budget.run(() => work(budget)));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await failed).toBe(code);
+    });
   });
 
   it('withdraws an input that reached nothing, so a later timeout is not one that may have committed', async () => {

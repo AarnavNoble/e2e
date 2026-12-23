@@ -1,5 +1,5 @@
 import { asEngineError, errorMessage, isE2EError } from '../internal/errors.ts';
-import { abortError, Deadline, MAX_TIMER_MS, withAbort, withTimeout } from '../internal/time.ts';
+import { abortError, Deadline, MAX_TIMER_MS, sampledPoll, withAbort, withTimeout, type PollReadsOptions } from '../internal/time.ts';
 import { EngineError, isTimeoutReason, type EngineCall } from './contract.ts';
 
 /**
@@ -39,6 +39,15 @@ function isCancellation(cause: unknown): boolean {
 
 function abortedCause(cause: unknown, signal: AbortSignal, aborted: () => Error): unknown {
   return signal.aborted && isCancellation(cause) ? abortError(signal, aborted) : cause;
+}
+
+function pollFailure(poll: PollReadsOptions, timeout: Error): Error {
+  const failure = poll.onTimeout(timeout);
+  if (!(failure instanceof Error)) {
+    failure.catch(() => undefined);
+    return timeout;
+  }
+  return asEngineError(failure)?.retryable === true ? timeout : failure;
 }
 
 function callTimeoutReason(timeoutMs: number): EngineError {
@@ -161,10 +170,14 @@ export class CallBudget {
   async run<T>(work: () => Promise<T>): Promise<T> {
     const { signal } = this.call;
     let listener: (() => void) | undefined;
+    let poll: PollReadsOptions | undefined;
     try {
       this.check();
       const aborted = new Promise<never>((_, reject) => {
-        listener = () => reject(abortError(signal, () => this.aborted()));
+        listener = () => {
+          poll = sampledPoll(this.waits);
+          reject(abortError(signal, () => this.aborted()));
+        };
         signal.addEventListener('abort', listener, { once: true });
       });
       aborted.catch(() => undefined);
@@ -173,9 +186,14 @@ export class CallBudget {
         started.catch(() => undefined);
         throw abortError(signal, () => this.aborted());
       }
-      return await withTimeout(Promise.race([started, aborted]), Math.max(1, this.deadline.remaining()), () => this.end());
+      return await withTimeout(Promise.race([started, aborted]), Math.max(1, this.deadline.remaining()), () => {
+        poll = sampledPoll(this.waits);
+        return this.end();
+      });
     } catch (cause) {
-      throw this.translate(abortedCause(cause, signal, () => this.aborted()), this.label, this.committed);
+      const failure = abortedCause(cause, signal, () => this.aborted());
+      const timedOut = !this.committed && failure instanceof Error && asEngineError(failure)?.code === 'OPERATION_TIMEOUT';
+      throw this.translate(timedOut && poll !== undefined ? pollFailure(poll, failure) : failure, this.label, this.committed);
     } finally {
       if (listener !== undefined) signal.removeEventListener('abort', listener);
     }

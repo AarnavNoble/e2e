@@ -76,7 +76,7 @@ describe('held input across windows', () => {
     }).catch(() => undefined);
     await expect.poll(async () => (await context.app.logs.snapshot()).map((entry) => entry.text)).toContain('busy');
 
-    await expect(second.keyboard.press('Control+A', { timeout: 120 })).rejects.toThrow(/may have reached the app/);
+    await expect(second.keyboard.press('Control+A', { timeout: 1_000 })).rejects.toThrow(/may have reached the app/);
 
     await first.keyboard.type('x');
 

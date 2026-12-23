@@ -188,18 +188,44 @@ export function pollCondition(options: PollConditionOptions): Promise<void> {
   return pollReads({ ...options, reads: new ReadWindow(options.deadline) });
 }
 
+interface ActivePoll {
+  readonly options: PollReadsOptions;
+  sampled: boolean;
+}
+
+const outermostPolls = new WeakMap<Deadline, ActivePoll>();
+
+export function sampledPoll(deadline: Deadline): PollReadsOptions | undefined {
+  const poll = outermostPolls.get(deadline);
+  return poll?.sampled === true ? poll.options : undefined;
+}
+
 export async function pollReads(options: PollReadsOptions): Promise<void> {
+  const { deadline } = options;
+  const poll: ActivePoll = { options, sampled: false };
+  if (outermostPolls.has(deadline)) return runPoll(poll);
+
+  outermostPolls.set(deadline, poll);
+
+  try {
+    await runPoll(poll);
+  } finally {
+    outermostPolls.delete(deadline);
+  }
+}
+
+async function runPoll(poll: ActivePoll): Promise<void> {
+  const { options } = poll;
   const { deadline, negated, reads } = options;
   const startedAt = Date.now();
-  let sampled = false;
   for (;;) {
     let value: boolean | undefined;
     reads.starting();
     try {
       value = await options.evaluate(reads);
-      sampled = true;
+      poll.sampled = true;
     } catch (cause) {
-      if (!sampled || !(reads.cutOff(cause) || budgetRanOut(options.signal))) throw cause;
+      if (!poll.sampled || !(reads.cutOff(cause) || budgetRanOut(options.signal))) throw cause;
       throw await options.onTimeout(cause);
     }
     if (value === !negated) return;
