@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import { launch, prepare, secrets } from '@e2e-dev/core';
 import { missingBrowserLibraries } from '../../src/install.ts';
 import { ChromiumWorker } from '../../src/chromium/worker.ts';
 import { surfaceOf, web } from '../../src/engine.ts';
+import { closeRemoteChrome, launchRemoteChrome } from '../helpers/cdp-host.ts';
 
 let hasWebKit = existsSync(webkit.executablePath());
 if (hasWebKit && process.platform === 'linux') {
@@ -28,8 +29,25 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
 
   beforeAll(async () => {
     let loaded = false;
+    let releases = 0;
+    const held: ServerResponse[] = [];
+    const release = () => {
+      while (releases > 0 && held.length > 0) {
+        releases -= 1;
+        held.shift()!.end();
+      }
+    };
     server = createServer((request, response) => {
       if (request.url === '/empty') return void response.writeHead(204).end();
+      if (request.url === '/held') {
+        held.push(response);
+        return release();
+      }
+      if (request.url === '/release') {
+        releases += 1;
+        release();
+        return void response.writeHead(204).end();
+      }
       if (request.url === '/download') return void response.writeHead(200, { 'Content-Disposition': 'attachment; filename="report.csv"' }).end('a,b');
       if (request.url === '/hangs') return;
       if (request.url === '/hangs-on-reload') {
@@ -58,6 +76,25 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
             upgraded.focus();
           };
           original.addEventListener('focus', ${request.url.endsWith('?microtask') ? '() => queueMicrotask(upgrade)' : 'upgrade'}, { once: true });
+        </script>`);
+        return;
+      }
+      if (request.url === '/checkout') {
+        response.end(`<!doctype html><label>Tip <input id="tip"></label><div id="slot"><iframe src="/pay"></iframe></div><script>
+          tip.onchange = () => { slot.innerHTML = '<iframe src="/pay"></iframe>'; };
+        </script>`);
+        return;
+      }
+      if (request.url === '/checkout?cross-site') {
+        const pay = `http://localhost:${request.socket.localPort}/pay`;
+        response.end(`<!doctype html><label>Tip <input id="tip"></label><div id="slot"><iframe src="${pay}?held"></iframe></div><script>
+          tip.onchange = () => { slot.innerHTML = '<iframe src="${pay}"></iframe>'; fetch('/release'); };
+        </script>`);
+        return;
+      }
+      if (request.url === '/pay' || request.url === '/pay?held') {
+        response.end(`<!doctype html><label>Card number <input></label><script>
+          if (location.search === '?held') addEventListener('focusin', () => { const held = new XMLHttpRequest(); held.open('GET', '/held', false); held.send(); });
         </script>`);
         return;
       }
@@ -376,6 +413,30 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await context.screen.navigate('/lazy-editor?date');
     await context.screen.getByLabel('Formula bar').fill('2027-04-14');
     expect(await context.screen.evaluate(() => document.querySelector('input')!.value)).toBe('2027-04-14');
+  });
+
+  it('acts in the frame the page mounts again as focus moves into the old one, for fill() and press(), in and out of process', async () => {
+    const chrome = await launchRemoteChrome(['--site-per-process']);
+    try {
+      const isolated = web({ connect: { cdpEndpoint: () => chrome.endpoint }, app: { url } });
+      for (const checkout of ['/checkout', '/checkout?cross-site']) {
+        await using context = checkout === '/checkout' ? await open() : await launch(isolated, { cwd: mkdtempSync(path.join(tmpdir(), 'e2e-web-launch-')) });
+        const frame = context.screen.frameLocator('iframe');
+        const card = frame.getByLabel('Card number');
+        const remountOnFocus = async () => {
+          await context.screen.navigate(checkout, { waitUntil: 'load' });
+          await context.screen.getByLabel('Tip').fill('5');
+        };
+        await remountOnFocus();
+        await card.fill('4242');
+        expect(await card.inputValue(), checkout).toBe('4242');
+        await remountOnFocus();
+        await card.press('4');
+        expect(await card.inputValue(), checkout).toBe('4');
+      }
+    } finally {
+      await closeRemoteChrome(chrome);
+    }
   });
 
   it('sends focus() and press() input to the field the focus handler hands focus to, even when it replaces the target', async () => {

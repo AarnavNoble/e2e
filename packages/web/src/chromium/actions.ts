@@ -32,7 +32,7 @@ import {
 import { actionableTarget, beforeDeadline, confirmUnderPointer, ENDED, hundredths, missedUnderPointer, op, requireEditableFocus, RETRY_ALIGNS, toPage, waitFrames, waitFrameShown, waitReady, whole, type ActionableTarget, type Box, type NodeTarget } from './actionability.ts';
 import type { Session } from './cdp/connection.ts';
 import type { MouseButton } from './cdp/input.ts';
-import { classifyCdpActionError, classifyCdpInputError, isDisconnectedError, isPreMutationDetached, isStaleProtocolError, lostFocus, notActionable, stale } from './errors.ts';
+import { classifyCdpActionError, classifyCdpInputError, isDisconnectedError, isNavigationRaceError, isPreMutationDetached, isStaleProtocolError, lostFocus, notActionable, stale } from './errors.ts';
 import { nextFrame, reportChecked, type NodeOps, type PressVerdict } from './in-page/node-ops.ts';
 import { locate } from './locate.ts';
 import { withOwnBuiltins } from './own-builtins.ts';
@@ -296,7 +296,25 @@ async function focus(step: Step): Promise<void> {
 }
 
 async function focusNode(step: Step, resetSelection: boolean): Promise<void> {
-  await sendOp(step.budget, step, 'focus', resetSelection);
+  await sendFocusOp(step, 'focus', resetSelection);
+}
+
+async function sendFocusOp<K extends 'focus' | 'fillValue'>(step: Step, name: K, ...args: Parameters<NodeOps[K]>): Promise<Awaited<ReturnType<NodeOps[K]>>> {
+  const first = !step.budget.sent;
+  try {
+    return await sendOp(step.budget, step, name, ...args);
+  } catch (cause) {
+    if (!isNavigationRaceError(cause) && !(await subframeDetached(step, cause))) throw cause;
+    if (first) step.budget.withdraw();
+    throw stale('the document the element is in went away as it took focus', cause);
+  }
+}
+
+async function subframeDetached(step: Step, cause: unknown): Promise<boolean> {
+  const { page } = step;
+  if (step.frameId === page.mainFrame || page.isClosed() || !isDisconnectedError(cause)) return false;
+  await page.session.send('Runtime.evaluate', { expression: '0', returnByValue: true }).catch(() => undefined);
+  return !page.isClosed();
 }
 
 function replacedOnFocus(budget: CallBudget, first: boolean): EngineError {
@@ -340,7 +358,7 @@ async function fill(label: Step, value: string): Promise<void> {
   const { budget, page } = step;
   const inSubframe = step.frameId !== page.mainFrame;
   const first = !budget.sent;
-  const outcome = await sendOp(budget, step, 'fillValue', value);
+  const outcome = await sendFocusOp(step, 'fillValue', value);
   if (outcome.kind === 'set') {
     if (!outcome.result.ok) throw notActionable(outcome.result.reason);
     return;
