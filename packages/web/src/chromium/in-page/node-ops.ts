@@ -2816,13 +2816,21 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     for (const el of traverse(scope)) candidates.push(el);
     const siblingCandidates = new Set<Element>();
     if (ownScope && items.some((item) => item.leadingSibling)) {
+      const lightFirst = !light && !useDocOrder;
+      const shadows: ShadowRoot[] = [];
+      const add = (el: Element): void => {
+        candidates.push(el);
+        siblingCandidates.add(el);
+      };
       for (let sibling = nextElSibling(scope as Element); sibling !== null; sibling = nextElSibling(sibling)) {
-        candidates.push(sibling);
-        siblingCandidates.add(sibling);
-        for (const el of light ? shallow(sibling) : deep(sibling)) {
-          candidates.push(el);
-          siblingCandidates.add(el);
+        for (const el of [sibling, ...(lightFirst || light ? shallow(sibling) : deepDocOrder(sibling))]) {
+          add(el);
+          const shadow = lightFirst ? shadowOf(el) : null;
+          if (shadow !== null) shadows.push(shadow);
         }
+      }
+      for (const shadow of shadows) {
+        for (const el of deep(shadow)) add(el);
       }
     }
     const hasPseudo = items.some((item) => item.compounds.some((c) => c.pseudos.length > 0));

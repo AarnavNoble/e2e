@@ -27,7 +27,11 @@ const PAGE = `
 <section class="pair" data-testid="pair-2"><div class="wrapper"><div class="inner"><button>Two</button></div></div></section>
 <section data-testid="deck"><div><button data-testid="d1">D1</button></div></section>
 <seat-map data-testid="seats"></seat-map><button class="seat" data-testid="9a">9A</button>
+<h2>Orders</h2>
+<article><order-action></order-action><a href="#receipt" data-testid="receipt">Receipt</a></article>
+<article><button data-testid="cancel">Cancel</button></article>
 <script>
+  document.querySelector('order-action').attachShadow({ mode: 'open' }).innerHTML = '<button data-testid="refund">Refund</button>';
   document.querySelector('seat-map').attachShadow({ mode: 'open' }).innerHTML = '<div id="row" data-testid="row"><button class="seat" data-testid="3a">3A</button></div>';
   const root = document.getElementById('host').attachShadow({ mode: 'closed' });
   root.innerHTML = '<ul aria-label="Shadow"><li class="x" data-testid="s1">shade</li></ul>';
@@ -89,6 +93,8 @@ describe('a selector scoped inside a locator', () => {
     ['a position, which picks from the matches of every scope match together', 'ul', 'li >> nth=0', ['a1']],
     ['children the page does not render, such as a <style>', '#plans', ':scope > *', ['basic', null, 'pro', 'team']],
     ['a light-tree selector, from a scope inside an open shadow root', '#row', 'css:light=button', ['3a']],
+    ['a leading ~, with the light DOM of every later sibling before their shadow roots', 'h2', ':scope ~ article button', ['cancel', 'refund']],
+    ['a leading + in a selector list, in document order through a shadow root', 'h2', ':scope + article button, :scope + article a', ['refund', 'receipt']],
   ])('matches Playwright for %s', async (_case, scope, selector, expected) => {
     expect(await playwright(page.locator(scope).locator(selector))).toEqual(expected);
     expect(await located(css(selector, css(scope)))).toEqual(expected);
