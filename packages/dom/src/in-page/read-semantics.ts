@@ -67,6 +67,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const rawInnerText = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText')?.get;
   const rawGetCTM = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getCTM : undefined;
   const rawGetBBox = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getBBox : undefined;
+  const rawComputedStyleMap = typeof Element.prototype.computedStyleMap === 'function' ? Element.prototype.computedStyleMap : undefined;
   const rawCheckVisibility = typeof Element.prototype.checkVisibility === 'function' ? Element.prototype.checkVisibility : undefined;
   const valueGetter = (prototype: object): ((this: Element) => string) | undefined => Object.getOwnPropertyDescriptor(prototype, 'value')?.get;
   const rawValues = new Map([
@@ -957,6 +958,22 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return points === null || points.length === 0 ? mappedBox(matrix, box, 0) : boxAround(points.map((point) => mappedPoint(matrix, point)));
   };
 
+  const typedLengthOf = (value: CSSNumericValue, percent: number): number => {
+    const of = (part: CSSNumericValue): number => typedLengthOf(part, percent);
+    if (value instanceof CSSUnitValue) {
+      if (value.unit === 'percent') return (value.value / 100) * percent;
+      return value.unit === 'px' || value.unit === 'number' ? value.value : Number.NaN;
+    }
+    if (value instanceof CSSMathSum) return Array.from(value.values, of).reduce((sum, part) => sum + part, 0);
+    if (value instanceof CSSMathProduct) return Array.from(value.values, of).reduce((product, part) => product * part, 1);
+    if (value instanceof CSSMathNegate) return -of(value.value);
+    if (value instanceof CSSMathInvert) return 1 / of(value.value);
+    if (value instanceof CSSMathMin) return Math.min(...Array.from(value.values, of));
+    if (value instanceof CSSMathMax) return Math.max(...Array.from(value.values, of));
+    if (value instanceof CSSMathClamp) return Math.max(of(value.lower), Math.min(of(value.value), of(value.upper)));
+    return Number.NaN;
+  };
+
   const strokeRectOf = (el: Element, style: CSSStyleDeclaration | undefined): Box | undefined => {
     if (rawGetBBox === undefined || rawGetScreenCTM === undefined || rawGetCTM === undefined) return undefined;
     if (style === undefined || style.stroke === 'none') return undefined;
@@ -975,14 +992,20 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     } else if (tag !== 'line' && (box.width <= 0 || box.height <= 0)) {
       return undefined;
     }
-    let width = Number.parseFloat(style.strokeWidth);
-    if (style.strokeWidth.endsWith('%')) {
+    const viewportDiagonal = (): number => {
       const viewport = el.ownerSVGElement;
       const viewBox = viewport?.viewBox.baseVal;
       const [w, h] = viewBox !== undefined && viewBox !== null && viewBox.width > 0 && viewBox.height > 0
         ? [viewBox.width, viewBox.height]
         : [viewport?.width.baseVal.value ?? 0, viewport?.height.baseVal.value ?? 0];
-      width = (width / 100) * Math.sqrt((w * w + h * h) / 2);
+      return Math.sqrt((w * w + h * h) / 2);
+    };
+    let width = Number.parseFloat(style.strokeWidth);
+    if (style.strokeWidth.endsWith('%')) {
+      width = (width / 100) * viewportDiagonal();
+    } else if (Number.isNaN(width) && rawComputedStyleMap !== undefined) {
+      const value = rawComputedStyleMap.call(el).get('stroke-width');
+      width = value instanceof CSSNumericValue ? typedLengthOf(value, viewportDiagonal()) : Number.NaN;
     }
     if (!(width > 0)) return undefined;
     let factor = 1;
