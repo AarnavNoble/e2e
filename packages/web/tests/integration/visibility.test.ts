@@ -398,12 +398,16 @@ describe('a read of content the page skips', () => {
     expect(after - before).toBeLessThan(10);
   });
 
-  it('reads past a custom element whose own checkVisibility throws', async () => {
+  it('reads past a custom element whose own checkVisibility throws or answers for something else', async () => {
     await page.setContent(`
       <probe-host><button>Inside</button></probe-host>
+      <probe-switch role="switch" aria-checked="false" tabindex="0">Weekend notifications</probe-switch>
       <script>
         customElements.define('probe-host', class extends HTMLElement {
           checkVisibility() { throw new Error('page checkVisibility'); }
+        });
+        customElements.define('probe-switch', class extends HTMLElement {
+          checkVisibility() { return false; }
         });
       </script>
     `);
@@ -413,5 +417,6 @@ describe('a read of content the page skips', () => {
       mode: { kind: 'all' as const, maxNodes: 10_000, idSeed: 1 },
     });
     expect(nodes.filter((node) => node.role === 'button').map((node) => [node.name, node.states.hidden])).toEqual([['Inside', false]]);
+    expect(nodes.filter((node) => node.role === 'switch').map((node) => [node.name, node.states.hidden])).toEqual([['Weekend notifications', false]]);
   });
 });

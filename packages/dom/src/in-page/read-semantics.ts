@@ -1696,7 +1696,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (isOutOfAriaTree(el)) return true;
     if (isSlot || (tag === 'option' && elClosest(el, 'select') !== null)) return false;
     if (style.visibility !== 'visible') return true;
-    return typeof el.checkVisibility === 'function' ? !el.checkVisibility() : isSkippedContent(el) || isInClosedDetails(el);
+    return rawCheckVisibility !== undefined ? !rawCheckVisibility.call(el) : isSkippedContent(el) || isInClosedDetails(el);
   });
 
   const isOutOfAriaTree = memoizedUp((el) => parentOrHostOf(el), (el: Element): boolean => {
