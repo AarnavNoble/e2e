@@ -75,6 +75,23 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=textbox[name="Work"]', ['email']);
   });
 
+  it('gives a <section> or <form> with a blank aria-label its landmark role, as Playwright does', async () => {
+    await setBoth(`
+      <section aria-label="Groceries" data-testid="named">Milk</section>
+      <section aria-label="" data-testid="untitled">Untitled draft</section>
+      <form aria-label="" data-testid="tags"><input aria-label="Tag"></form>
+      <form aria-label=" " data-testid="colors"><input aria-label="Color"></form>
+    `);
+    const roleIds = async (role: string): Promise<(string | undefined)[]> =>
+      (await handle.locate(byRole(role), op)).map((node) => node.testId);
+    const pwRoleIds = async (role: 'region' | 'form'): Promise<(string | null)[]> =>
+      pwPage.getByRole(role).evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+    expect(await pwRoleIds('region')).toEqual(['named', 'untitled']);
+    expect(await roleIds('region')).toEqual(['named', 'untitled']);
+    expect(await pwRoleIds('form')).toEqual(['tags', 'colors']);
+    expect(await roleIds('form')).toEqual(['tags', 'colors']);
+  });
+
   it('filters icons by their own disabled state before reading the surrounding control', async () => {
     await setBoth(`
       <label for="q"><span role="img" aria-label="Info" data-testid="label">i</span></label><input id="q" disabled>

@@ -257,6 +257,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     labelledByElementsOf(el) !== null
     || ['aria-label', 'aria-labelledby', 'title'].some((attribute) => (getAttr(el, attribute) ?? '').trim() !== '');
 
+  const hasLandmarkName = (el: Element): boolean =>
+    hasAttribute.call(el, 'aria-label') || hasAttribute.call(el, 'aria-labelledby') || hasOwnName(el);
+
   const SECTIONING_TAGS = ['article', 'aside', 'main', 'nav', 'section'];
   const SECTIONING_ROLES = ['article', 'complementary', 'main', 'navigation', 'region'];
 
@@ -431,9 +434,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       case 'footer':
         return isPageLevel(el) ? 'contentinfo' : null;
       case 'section':
-        return hasOwnName(el) ? 'region' : null;
+        return hasLandmarkName(el) ? 'region' : null;
       case 'form':
-        return hasOwnName(el) ? 'form' : null;
+        return hasLandmarkName(el) ? 'form' : null;
       case 'article':
         return 'article';
       case 'figure':
