@@ -253,7 +253,7 @@ function needsCandidateScope(selector: string): boolean {
     else if (char === '(') {parenDepth += 1;}
     else if (char === ')') {parenDepth -= 1;}
     else if (bracketDepth === 0) {
-      const isCombinator = char === '>' || char === '+' || char === '~' || (parenDepth === 0 && /\s/.test(char));
+      const isCombinator = char === '>' || char === '+' || char === '~' || char === ',' || (parenDepth === 0 && /\s/.test(char));
       if (isCombinator) return true;
       if (parenDepth > 0 && /\s/.test(char) && /:(?:is|where|not|has)\(/i.test(selector)) return true;
     }

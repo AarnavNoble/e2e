@@ -529,6 +529,17 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(await handle.locate({ kind: 'filter', source: byTestId('account'), has: byTestId('vip', preferred) }, op)).toHaveLength(1);
   });
 
+  it('keeps a selector list inside a has filter in document order across an open shadow root, as outside the filter', async () => {
+    await setBoth('<article data-testid="ticket"><issue-tools></issue-tools><button>Reply</button></article>', () => {
+      document.querySelector('issue-tools')!.attachShadow({ mode: 'open' }).innerHTML = '<a href="#">Details</a>';
+    });
+    const ticket: LocatorExpression = { kind: 'query', query: { kind: 'testId', value: { kind: 'string', value: 'ticket', exact: true } } };
+    const reply = { kind: 'string', value: 'Reply', exact: false } as const;
+    expect(await pwPage.getByTestId('ticket').filter({ has: pwPage.locator('a,button').last().filter({ hasText: 'Reply' }) }).count()).toBe(1);
+    const lastReply: LocatorExpression = { kind: 'filter', source: { kind: 'index', index: 'last', source: rawSelector('a,button') }, hasText: reply };
+    expect(await handle.locate({ kind: 'filter', source: ticket, has: lastReply }, op)).toHaveLength(1);
+  });
+
   it("lists a scope host's own shadow matches before its slotted children's shadow matches", async () => {
     await setBoth('<x-drawer><button data-testid="light">Light</button><x-action></x-action></x-drawer>', () => {
       const drawer = document.querySelector('x-drawer')!;
