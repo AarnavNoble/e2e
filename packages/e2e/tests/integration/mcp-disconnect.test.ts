@@ -189,6 +189,20 @@ describe('e2e mcp when the client goes away', { timeout: 90_000 }, () => {
     await vi.waitFor(() => expect(alive(pid!)).toBe(false), { timeout: 2_000 });
   });
 
+  it.skipIf(process.platform === 'win32')('finishes closing the sessions when a closing terminal hangs up twice', async () => {
+    writeFileSync(path.join(project.dir, 'app.cjs'), STUBBORN_APP);
+    writeFileSync(path.join(project.dir, 'e2e.config.ts'), config(', shutdownTimeout: 15_000'));
+    await openSession();
+    const pid = appPid();
+    expect(pid !== undefined && alive(pid)).toBe(true);
+
+    server.kill('SIGHUP');
+    await vi.waitFor(() => expect(existsSync(path.join(project.dir, 'sigterm'))).toBe(true), { timeout: 10_000 });
+    expect(server.kill('SIGHUP'), stderr).toBe(true);
+    expect(await exitWithin(30_000), stderr).toBe(0);
+    expect(alive(pid!)).toBe(false);
+  });
+
   it('closes the session, stops the app, and exits 0 when the client dies with a call in flight', async () => {
     writeFileSync(path.join(project.dir, 'e2e.config.ts'), webConfig);
     await openSession();

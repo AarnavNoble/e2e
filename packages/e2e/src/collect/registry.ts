@@ -7,10 +7,10 @@ import { testCaseBrand } from '@e2e-dev/core/lib/internal/brands';
 import { describeValue } from '@e2e-dev/core/lib/config/validate';
 import { isRecordingMode, legacyTraceSpelling, RECORDING_MODES } from '../run/recording-modes.ts';
 import { CollectionError } from '@e2e-dev/core/lib/internal/errors';
-import { MAX_TIMER_MS } from '@e2e-dev/core/lib/internal/time';
+import { cancelledError, MAX_TIMER_MS, NEVER_ABORTS, withAbort } from '@e2e-dev/core/lib/internal/time';
 import { validateTitle } from '@e2e-dev/core/lib/internal/ids';
 import { realmSlot } from '@e2e-dev/core/lib/internal/realm-slot';
-import { registrarModuleSlot } from '../internal/registrar-modules.ts';
+import { abandonedLoadSlot, registrarModuleSlot } from '../internal/registrar-modules.ts';
 import { expectedFailureOption, markRunningTestExpectedToFail } from '../internal/expected-failure.ts';
 import { setRunningTestTimeout, slowRunningTest } from '../internal/test-timeout.ts';
 import { runTestStep } from '../internal/test-step.ts';
@@ -22,7 +22,7 @@ import { isPlainObject, unknownKeyMessage } from '@e2e-dev/core/lib/internal/opt
 import type { SourceLocation } from '@e2e-dev/core/lib/internal/source';
 import { fixtureNames, type FixtureUserFn } from './fixture-names.ts';
 import { checkDeclaredFixtures, describeFixture, describeUser } from './fixture-plan.ts';
-import { DIRECT_FRAMES, evaluatingModule, evaluatingModuleFromStack, MODULE_LOADER } from './evaluating-module.ts';
+import { calledFrom, DIRECT_FRAMES, evaluatingModule, evaluatingModuleFromStack, MODULE_LOADER } from './evaluating-module.ts';
 import { onBun } from '../internal/runtime.ts';
 import { fixtureIdentities } from './fixture-identity.ts';
 import { checkParallel, checkParallelNesting, configuredParallel } from './parallel.ts';
@@ -588,6 +588,7 @@ export async function collectModule(
   moduleFile?: string,
   redactTitle: (title: string) => string = (title) => title,
   activeConfig?: ActiveConfigContext,
+  signal: AbortSignal = NEVER_ABORTS,
 ): Promise<ModuleRegistration> {
   if (collectorSlot.get(globalThis) !== undefined) {
     throw new CollectionError('collection is already in progress');
@@ -595,7 +596,7 @@ export async function collectModule(
   const collector = new Collector(moduleFile, redactTitle, activeConfig);
   collectorSlot.set(globalThis, collector);
   try {
-    await load();
+    await withAbort(load, signal, cancelledError);
   } finally {
     collector.sourceMaps.clear();
     collectorSlot.delete(globalThis);
@@ -607,8 +608,13 @@ function collectionError(message: string): CollectionError {
   return new CollectionError(message);
 }
 
+function currentCollector(): Collector | undefined {
+  const abandoned = abandonedLoadSlot.get(globalThis);
+  return abandoned !== undefined && calledFrom(abandoned) ? undefined : collectorSlot.get(globalThis);
+}
+
 function requireCollector(api: string): Collector {
-  const collector = collectorSlot.get(globalThis);
+  const collector = currentCollector();
   if (collector === undefined) {
     throw new CollectionError(
       `${api} can only be called while a test module is being collected by the e2e runner`,
@@ -773,7 +779,7 @@ function validateFixtureDefinitions(
   const added: FixtureDefinition[] = [];
   const layer = (chain.at(-1)?.layer ?? -1) + 1;
   const source = captureSource(undefined);
-  const identify = fixtureIdentities(collectorSlot.get(globalThis), source);
+  const identify = fixtureIdentities(currentCollector(), source);
   for (const [name, fn] of Object.entries(definitions)) {
     if (name === '') throw new CollectionError('test.extend(): a fixture name must not be empty');
     const definition = fixtureDefinition(name, fn);

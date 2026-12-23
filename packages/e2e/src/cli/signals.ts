@@ -23,11 +23,14 @@ export class SignalLadder {
 
   arm(exit: (code: number) => void = (code) => process.exit(code)): () => void {
     const escalate = (): void => this.escalate(exit);
+    const hangUp = (): void => this.graceful.abort();
     process.on('SIGINT', escalate);
     process.on('SIGTERM', escalate);
+    process.on('SIGHUP', hangUp);
     return () => {
       process.removeListener('SIGINT', escalate);
       process.removeListener('SIGTERM', escalate);
+      process.removeListener('SIGHUP', hangUp);
     };
   }
 }

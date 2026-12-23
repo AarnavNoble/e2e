@@ -78,8 +78,14 @@ export function killManagedProcessGroups(): void {
 
 const stopping = new Set<Promise<void>>();
 
+export function trackStop(work: Promise<void>): void {
+  stopping.add(work);
+  const settled = (): void => void stopping.delete(work);
+  void work.then(settled, settled);
+}
+
 export async function stopsSettled(): Promise<void> {
-  await Promise.allSettled(stopping);
+  while (stopping.size > 0) await Promise.allSettled(stopping);
 }
 
 interface ExitStatus {
@@ -306,11 +312,10 @@ export class ManagedProcess {
     if (child === null) return;
     const stopped = this.terminate(child, force);
     this.stopping = stopped;
-    stopping.add(stopped);
+    trackStop(stopped);
     try {
       await stopped;
     } finally {
-      stopping.delete(stopped);
       if (this.stopping === stopped) this.stopping = undefined;
     }
   }

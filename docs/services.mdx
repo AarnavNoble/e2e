@@ -306,6 +306,8 @@ The [error reference](/reference/errors#runner-codes) lists the failure codes:
 - `INVALID_SERVICE_VALUE`: see [what a service can yield](#what-a-service-can-yield).
 - `SERVICE_STOP_FAILED`: the run fails with a cleanup error. In `e2e mcp`,
   the last session's close summary includes it as a cleanup line.
+- `UNCAUGHT_ERROR`: a service left an uncaught exception or unhandled
+  rejection. `e2e run` stops the tests and every service, then exits 3.
 - Runtime crash via `fail(cause)`: after `yield`, calling `fail(cause)` stops
   unfinished dependent targets in `e2e run` (defaulting to `APP_UNREACHABLE`
   for non-e2e errors) and skips their queued tests. In `e2e mcp` and

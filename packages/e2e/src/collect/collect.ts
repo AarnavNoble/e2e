@@ -475,9 +475,9 @@ export function collectInMemory(
   };
 }
 
-export async function collectSetups(config: ResolvedConfig): Promise<Collection> {
+export async function collectSetups(config: ResolvedConfig, signal?: AbortSignal): Promise<Collection> {
   const { files: discovered, targetsOf } = discoverForTargets(config.projectRoot, config.targets);
-  const { files, uncollected } = await collectFiles(config, discovered, targetsOf, () => false, () => true, new Map(), undefined);
+  const { files, uncollected } = await collectFiles(config, discovered, targetsOf, () => false, () => true, new Map(), undefined, signal);
   return { files, tests: files.flatMap((entry) => entry.tests), nearMisses: [], unmatchedPositionals: [], uncollected };
 }
 
@@ -486,6 +486,7 @@ export async function collect(
   positionals: readonly string[] = [],
   graph?: string,
   selection?: FileSelection,
+  signal?: AbortSignal,
 ): Promise<Collection> {
   const { files: discovered, targetsOf } = discoverForTargets(config.projectRoot, config.targets);
   const included = selection === undefined ? undefined : await includedFiles(selection, config.projectRoot, discovered);
@@ -494,7 +495,7 @@ export async function collect(
   const isSelected = (file: string): boolean => selected.has(file) && (included === undefined || included.has(file));
   const narrowed = positionals.length > 0 || included !== undefined;
   const skippable = (file: string): boolean => narrowed && !isSelected(file);
-  const { files, uncollected } = await collectFiles(config, discovered, targetsOf, isSelected, skippable, lines, graph);
+  const { files, uncollected } = await collectFiles(config, discovered, targetsOf, isSelected, skippable, lines, graph, signal);
   return {
     files,
     ...(included === undefined ? {} : { includedFiles: included }),
@@ -520,6 +521,7 @@ async function collectFiles(
   isSkippable: (file: string) => boolean,
   lines: ReadonlyMap<string, readonly number[]>,
   graph: string | undefined,
+  signal: AbortSignal | undefined,
 ): Promise<{ files: CollectedFile[]; uncollected: UncollectedFile[] }> {
   const files: CollectedFile[] = [];
   const uncollected: UncollectedFile[] = [];
@@ -530,8 +532,9 @@ async function collectFiles(
     const targets = targetsOf.get(file)!;
     let registration: ModuleRegistration;
     try {
-      registration = await collectFile(absolutePath, 'collect', redact, graph, config);
+      registration = await collectFile(absolutePath, 'collect', redact, graph, config, signal);
     } catch (cause) {
+      if (signal?.aborted === true) throw cause;
       if (isVersionSkewError(cause)) {
         throw cause instanceof ConfigurationError ? cause : new ConfigurationError(cause.code, cause.message, { cause });
       }

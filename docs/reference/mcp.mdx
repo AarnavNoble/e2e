@@ -761,7 +761,7 @@ A session closes:
 - after 30 idle minutes,
 - after 4 hours,
 - when the client disconnects,
-- on SIGINT or SIGTERM.
+- on SIGINT, SIGTERM, or SIGHUP.
 
 The idle and lifetime limits apply to sessions that open their own attempt.
 
@@ -972,7 +972,7 @@ and passes its id to every `tools`, `call`, and `close_session`.
 | `0` | The client disconnects, with or without a session open, or a first signal shuts it down cleanly. |
 | `1` | An uncaught error shuts the server down. |
 | `2` | The command line is invalid. |
-| `130` | A second `SIGINT` or `SIGTERM` interrupts shutdown after killing managed server process groups. |
+| `130` | After an earlier `SIGINT`, `SIGTERM`, or `SIGHUP`, a `SIGINT` or `SIGTERM` kills managed server process groups and interrupts shutdown. |
 | The error's [category code](/reference/cli#exit-codes) | A startup failure. |
 
 Config and engine failures come back as tool errors with the same codes the

@@ -1154,6 +1154,7 @@ export class ListReporter {
         `${pc.bold(pc.bgRed(' ERROR '))} ${bounded(error.category)} error ${pc.dim(bounded(error.code))}${phase}`,
       );
       for (const line of bounded(error.message).split('\n')) this.print(pc.red(line));
+      this.printFailureLocation(error.stack);
       this.print('');
     }
   }

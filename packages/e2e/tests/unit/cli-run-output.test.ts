@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { gate } from '../helpers/gate.ts';
 
 const { killManagedProcessGroups, stopsSettled } = vi.hoisted(() => ({
   killManagedProcessGroups: vi.fn(),
@@ -59,6 +60,23 @@ describe('exitIfStopped', () => {
       expect(exit, `exit code ${code}`).toHaveBeenCalledOnce();
       vi.restoreAllMocks();
     }
+  });
+
+  it('lets a release still in flight finish before it exits after Ctrl-C', async () => {
+    const { exitIfStopped } = await fresh();
+    const pending = backedUpTerminal();
+    const release = gate();
+    stopsSettled.mockReturnValue(release.promise);
+    const exit = vi.fn();
+    process.exitCode = 130;
+    const exited = exitIfStopped(exit);
+    await settle();
+    expect(pending).toEqual([]);
+    release.open();
+    await settle();
+    for (const stream of pending) stream.release();
+    await exited;
+    expect(exit).toHaveBeenCalledOnce();
   });
 
   it('leaves the process to end on its own when nothing stopped it', async () => {

@@ -22,6 +22,10 @@ const resolveModule = new URL('../../dist/config/resolve-run.js', import.meta.ur
 const { resolveConfig } = (await import(resolveModule)) as typeof import('../../src/config/resolve-run.ts');
 const sessionModule = new URL('../../dist/session/host.js', import.meta.url).href;
 const { SessionHost } = (await import(sessionModule)) as typeof import('../../src/session/host.ts');
+const abandonedModule = '@e2e-dev/core/lib/internal/abandoned';
+const { leftWorkBehind } = (await import(abandonedModule)) as typeof import('@e2e-dev/core/lib/internal/abandoned');
+const managedProcessModule = new URL('../../dist/run/managed-process.js', import.meta.url).href;
+const { trackStop } = (await import(managedProcessModule)) as typeof import('../../src/run/managed-process.ts');
 const CLI = fileURLToPath(new URL('../../dist/cli/bin.js', import.meta.url));
 
 const SERVER = `const { appendFileSync } = require('node:fs');
@@ -1089,6 +1093,69 @@ export default defineConfig({
     });
     expect(runErrors(outcome).map(({ code }) => code)).toEqual([failure === 'service' ? 'SERVICE_START_FAILED' : 'ENGINE_FAILURE']);
     expect(released).toBe(true);
+  });
+
+  it('reports a failed release of what an interrupted engine prepares after the cleanup budget', async () => {
+    expect(leftWorkBehind()).toBe(false);
+    const interrupt = new AbortController();
+    const stopping = gate();
+    const reported = gate();
+    const outcome = await runInProcess({ 'tests/a.e2e.ts': PASSING_TEST }, {
+      cleanupTimeout: 50,
+      services: {
+        queue: defineService({
+          shutdownTimeout: 5_000,
+          async *start() {
+            yield {};
+            stopping.open();
+            await reported.promise;
+          },
+        }),
+      },
+      targets: [{
+        engine: {
+          ...createFakeEngine().engine,
+          async provision() {
+            await stopping.promise;
+            return { async dispose() { throw new Error('the lease is still held'); } };
+          },
+        },
+      }],
+    }, {
+      interruptSignal: interrupt.signal,
+      onEvent: (event: RunEvent) => {
+        if (event.type === 'setup' && event.step.kind === 'service' && event.state === 'finished') interrupt.abort();
+        if (event.type === 'run-error' && event.error.message.includes('the lease is still held')) reported.open();
+      },
+    });
+    expect(runErrors(outcome).map(({ code }) => code)).toEqual(['CLEANUP_TIMEOUT', 'ENGINE_FAILURE']);
+    expect(leftWorkBehind()).toBe(true);
+  });
+
+  it('waits for what an earlier run is still releasing before it prepares an engine', async () => {
+    const release = gate();
+    const events: string[] = [];
+    trackStop(release.promise.then(() => void events.push('released')));
+    await runInProcess({ 'tests/a.e2e.ts': PASSING_TEST }, {
+      services: {
+        app: defineService({
+          async *start() {
+            release.open();
+            yield {};
+          },
+        }),
+      },
+      targets: [{
+        engine: {
+          ...createFakeEngine().engine,
+          async provision() {
+            events.push('prepared');
+            return {};
+          },
+        },
+      }],
+    });
+    expect(events).toEqual(['released', 'prepared']);
   });
 
   it('stops the services that started when a later one fails to start, and starts no server after it', async () => {

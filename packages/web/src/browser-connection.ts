@@ -25,7 +25,7 @@ export function isBrowserName(name: string): name is BrowserName {
   return (BROWSER_NAMES as readonly string[]).includes(name);
 }
 
-const RUNNER_OWNS_SIGNALS = { handleSIGINT: false, handleSIGTERM: false } as const;
+const RUNNER_OWNS_SIGNALS = { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false } as const;
 
 export function defaultChromiumSandbox(platform: NodeJS.Platform = process.platform): boolean {
   return platform !== 'linux';

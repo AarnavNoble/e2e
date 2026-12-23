@@ -26,12 +26,15 @@ import {
   E2EError,
   errorMessage,
   exitCodeForCategory,
+  InfrastructureError,
   serializeError,
   type ErrorPhase,
 } from '@e2e-dev/core/lib/internal/errors';
 import { AiTraceCollector, loadAiTraceSdk } from './ai-trace.ts';
+import { leaveWorkBehind } from '@e2e-dev/core/lib/internal/abandoned';
 import { DebugTrace } from '@e2e-dev/core/lib/internal/debug';
 import { resultId, timestamp, uuidv7 } from '@e2e-dev/core/lib/internal/ids';
+import { cancelledError, withAbort, withinCleanupBudget, withTimeout } from '@e2e-dev/core/lib/internal/time';
 import type { ExploreProgress } from '../explore/progress.ts';
 import { statusOf, buildReport, projectSource, type Report1Document, type ReportChanges, type ReportExplore, type ReportFilter, type ReportSystemLoad } from '../report/build.ts';
 import { agentStepTable } from '../report/debug-steps.ts';
@@ -54,6 +57,9 @@ import type { RunnerOutput } from './process-output.ts';
 import { refuseBun } from './public-ownership.ts';
 import { processSecrets, redactProviderKeys, registerProviderKeys, staticOutputLedger } from '@e2e-dev/core/lib/run/secrecy';
 import { warnOfNodeDebug } from './node-debug.ts';
+import { catchUncaughtErrors } from './uncaught.ts';
+import { stopsSettled, trackStop } from './managed-process.ts';
+import type { SpawnUnitRunner, UnitRunner } from './unit-runner.ts';
 import { nextRerunDir, pruneArtifacts } from './result-paths.ts';
 import { failedSkipIds, recordSinceLastRun, type SinceLastRun } from './since-last-run.ts';
 import { carryForward, fileDurationKey, lastFailedIds, readLastRun, readWithReruns, reportArtifactPaths, rerunPairKey, retainCollectedHistory, type RerunCollection } from './last-run.ts';
@@ -266,6 +272,12 @@ export interface RunOptions {
    * the CLI's Ctrl-C ladder (`cli/signals.ts`) feeds these two.
    */
   forceSignal?: AbortSignal | undefined;
+  /**
+   * Ends the run on an uncaught exception or unhandled rejection in this
+   * process, so services still stop. For a caller that owns the process (the
+   * CLI); anyone else keeps their own handlers.
+   */
+  catchUncaught?: boolean | undefined;
   /**
    * Set `hold` to wait at held steps and pauses. Without it, a pause returns
    * right away.
@@ -548,6 +560,16 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     interruptController.abort();
   };
 
+  let inProcessWorker: UnitRunner | undefined;
+  let uncaught = false;
+  const endOnUncaught = (error: E2EError): void => {
+    if (uncaught || inProcessWorker?.alive === true) return;
+    uncaught = true;
+    const runError: RunError = { error: serializeError(error, { projectRoot: loaded.config?.projectRoot }) };
+    if (interruptController.signal.aborted) recordRunError(runError);
+    else abortRun(runError);
+  };
+
   let stoppedEarly = false;
   let appExitTargets: ReadonlySet<string> = new Set();
   const stopEarly = (failures: number, limit: number): void => {
@@ -688,6 +710,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   };
 
   let testsStarted = false;
+  let finished = false;
 
   const finish = async (): Promise<RunOutcome> => {
     const written = testsStarted ? loaded.config : undefined;
@@ -810,12 +833,12 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
         debug.time('collect', async () => {
           const collection =
             options.tests === undefined
-              ? await collect(config, options.files, graph, options.selection)
+              ? await collect(config, options.files, graph, options.selection, interrupted)
               : collectInMemory(
                   config.projectRoot,
                   options.tests.file,
                   options.tests.registration,
-                  consumesSession(options.tests.registration) ? await collectSetups(config) : undefined,
+                  consumesSession(options.tests.registration) ? await collectSetups(config, interrupted) : undefined,
                 );
           const inputs = await selectionInputs(options, config);
           lastRun = inputs.lastRun;
@@ -838,7 +861,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
         }),
       );
     } catch (cause) {
-      recordFailure(cause, 'collection');
+      if (!interrupted.aborted) recordFailure(cause, 'collection');
       return;
     }
     const { collection } = planned;
@@ -929,20 +952,32 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
           failed: (service, cause) => receiveAppFailure({ targetNames: dependents(service), error: serializeError(cause) }),
         }),
       ).catch((cause: unknown) => failed(cause));
-      const provisioning = debug.time('engine.provision', () =>
-        provisionEngines(
-          plans, runWorkers, engines, allocations,
-          {
-            runId,
-            projectRoot: config.projectRoot,
-            signal,
-            headed: options.headed ?? false,
-            notice: (target, message, level = 'info') => notice({ source: { kind: 'prepare', target }, level, message }),
-          },
-          emit,
+      const provisioning = withinCleanupBudget(stopsSettled(), { signal, timeoutMs: config.cleanupTimeout }).then(() =>
+        debug.time('engine.provision', () =>
+          provisionEngines(
+            plans, runWorkers, engines, allocations,
+            {
+              runId,
+              projectRoot: config.projectRoot,
+              signal,
+              headed: options.headed ?? false,
+              notice: (target, message, level = 'info') => notice({ source: { kind: 'prepare', target }, level, message }),
+            },
+            emit,
+          ),
         ),
       ).catch((cause: unknown) => failed(cause, 'launch'));
-      const [started, prepared] = await Promise.all([startingServices, provisioning]);
+      const provisioned = withAbort(provisioning, signal, cancelledError)
+        .catch(() => withTimeout(provisioning, config.cleanupTimeout, () => new InfrastructureError('CLEANUP_TIMEOUT', 'an engine was still preparing when the cleanup budget ended')))
+        .catch((cause: unknown) => {
+          leaveWorkBehind();
+          recordFailure(cause, 'cleanup');
+          const onFailure = (failure: unknown): void => {
+            if (!finished) recordFailure(failure, 'cleanup');
+          };
+          void provisioning.then(() => trackStop(engines.close({ timeoutMs: config.cleanupTimeout, onFailure })));
+        });
+      const [started, prepared] = await Promise.all([startingServices, provisioned]);
       services = started ?? NO_SERVICES;
       if (signal.aborted || !prepared) return;
       plans = orderWorkPlans(prepared, order);
@@ -1002,11 +1037,14 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       targetViews,
       resourceFor: (target: string, slot: number) => allocations.get(target)?.resources?.[slot],
     };
+    const spawnInProcess = async (): Promise<SpawnUnitRunner> => {
+      const { inProcessSpawner } = await import('./in-process.ts');
+      const start = inProcessSpawner({ ...workerOptions, config, selection, inMemory: options.tests, sessionStore: store, debug });
+      return (...args) => (inProcessWorker = start(...args));
+    };
     const spawn =
       workerConfigPath === undefined
-        ? (await import('./in-process.ts')).inProcessSpawner({
-            ...workerOptions, config, selection, inMemory: options.tests, sessionStore: store, debug,
-          })
+        ? await spawnInProcess()
         : childProcessSpawner({
             ...workerOptions,
             configPath: workerConfigPath,
@@ -1119,6 +1157,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     else signal?.addEventListener('abort', onAbort, { once: true });
     return () => signal?.removeEventListener('abort', onAbort);
   });
+  const releaseUncaught = options.catchUncaught === true ? catchUncaughtErrors(endOnUncaught) : () => undefined;
   try {
     try {
       await executeRun();
@@ -1137,10 +1176,19 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
         recordFailure(cause);
       }
     }
+    if (options.catchUncaught === true) await eventLoopTurn();
+    releaseUncaught();
+    finished = true;
     return await finish();
   } finally {
+    releaseUncaught();
     for (const release of bridges) release();
   }
+}
+
+async function eventLoopTurn(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setImmediate(resolve));
 }
 
 function skippedFileReason(file: string, tests: InMemoryTests | undefined, includedFiles: ReadonlySet<string> | undefined): string {

@@ -50,6 +50,7 @@ export interface ExploreOptions {
   readonly video?: RecordingMode | undefined;
   readonly interruptSignal?: AbortSignal | undefined;
   readonly forceSignal?: AbortSignal | undefined;
+  readonly catchUncaught?: boolean | undefined;
   readonly env?: NodeJS.ProcessEnv | undefined;
   readonly rawConfig?: E2EConfig | undefined;
   readonly notice?: ((message: string) => void) | undefined;
@@ -131,6 +132,7 @@ export async function explore(options: ExploreOptions = {}): Promise<ExploreOutc
     video: options.video,
     interruptSignal: options.interruptSignal,
     forceSignal: options.forceSignal,
+    catchUncaught: options.catchUncaught,
     onEvent: options.onEvent,
     quiet: options.quiet,
     processOutput: options.processOutput,

@@ -11,6 +11,7 @@ if (process.send === undefined) {
 
 process.on('SIGINT', () => undefined);
 process.on('SIGTERM', () => undefined);
+process.on('SIGHUP', () => undefined);
 
 const buffered: ChildProcessInbound[] = [];
 const bufferMessage = (message: ChildProcessInbound): void => {

@@ -5,6 +5,7 @@ const env = { E2E_TELEMETRY_DISABLED: '1', E2E_UPDATE_CHECK_DISABLED: '1', E2E_C
 
 export default defineConfig({
   test: {
+    sharedViteServer: false,
     server: { deps: { external: [/[\\/]packages[\\/](?:e2e|web|mobile|github|kernel|eas)[\\/]dist[\\/]/] } },
     testTimeout: 30_000,
     hookTimeout: 30_000,

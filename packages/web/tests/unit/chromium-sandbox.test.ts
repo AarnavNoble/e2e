@@ -45,6 +45,7 @@ describe('BrowserConnection', () => {
       timeout: 1_000,
       handleSIGINT: false,
       handleSIGTERM: false,
+      handleSIGHUP: false,
       chromiumSandbox: true,
     });
     await connection.dispose();
