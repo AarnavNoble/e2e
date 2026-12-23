@@ -977,11 +977,24 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const contentTextOf = (el: Element, value: string, pseudo: boolean): string | null => {
     const tokens: string[] = [];
-    const token = /\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[-\w]+\((?:[^()"']|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*\)|\/|[-\w]+)/gy;
+    const token = /\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[-\w]+\(|\/|[-\w]+)/gy;
+    const inner = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[()]/g;
     let match: RegExpExecArray | null;
     let end = 0;
     while ((match = token.exec(value)) !== null) {
-      tokens.push(match[1]!);
+      const start = token.lastIndex - match[1]!.length;
+      if (match[1]!.endsWith('(')) {
+        inner.lastIndex = token.lastIndex;
+        let depth = 1;
+        let part: RegExpExecArray | null;
+        while (depth > 0 && (part = inner.exec(value)) !== null) {
+          if (part[0] === '(') depth++;
+          else if (part[0] === ')') depth--;
+        }
+        if (depth > 0) break;
+        token.lastIndex = inner.lastIndex;
+      }
+      tokens.push(value.slice(start, token.lastIndex));
       end = token.lastIndex;
     }
     if (value.slice(end).trim() !== '' || (!pseudo && tokens.indexOf('/') === -1)) return null;
