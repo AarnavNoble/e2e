@@ -52,7 +52,7 @@ interface Interception {
 }
 
 interface InFlight {
-  request: WebRequest;
+  readonly request: WebRequest;
   readonly redirected: boolean;
   readonly resourceType: Protocol.Network.ResourceType | undefined;
   readonly frameId: string | undefined;
@@ -93,10 +93,16 @@ function postDataOf(request: Protocol.Network.Request): string | undefined {
   return text || undefined;
 }
 
+const requestViews = new WeakMap<Protocol.Network.Request, WebRequest>();
+
 export function requestView(request: Protocol.Network.Request): WebRequest {
+  const known = requestViews.get(request);
+  if (known !== undefined) return known;
   const { url, method, headers } = request;
   const postData = postDataOf(request);
-  return { url, method, headers: lowercaseNames(headers), ...(postData === undefined ? {} : { postData }) };
+  const view = { url, method, headers: lowercaseNames(headers), ...(postData === undefined ? {} : { postData }) };
+  requestViews.set(request, view);
+  return view;
 }
 
 const NATIVE_FETCH = globalThis.fetch;
@@ -526,11 +532,10 @@ export class CdpNetworkManager {
       if (paused) {
         sent.interception = paused;
         const postData = sent.redirected ? paused.request.postData ?? sent.request.postData : sent.request.postData ?? paused.request.postData;
-        sent.request = {
-          ...sent.request,
+        Object.assign(sent.request, {
           headers: { ...sent.request.headers, ...paused.request.headers },
           ...(postData === undefined ? {} : { postData }),
-        };
+        });
         paused.announced = sent.request;
       }
       const waiting = sent.waiting;

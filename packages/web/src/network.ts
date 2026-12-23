@@ -197,12 +197,18 @@ const CLOSED_BEFORE_RESPONSE = 'the tab closed before the response arrived';
 
 export function feedTrackedRequests(context: BrowserContext, hub: RequestTrackerHub, leftOut: (page: Page) => boolean): void {
   const requestStartMs = new WeakMap<Request, number>();
+  const views = new WeakMap<Request, WebRequest>();
   const failures = new WeakMap<Request, TransferFailure>();
   const awaitingHeaders = new Map<Request, Page | undefined>();
   const watchedPages = new WeakSet<Page>();
 
+  const refresh = (request: Request): void => {
+    const view = views.get(request);
+    if (view !== undefined) Object.assign(view, webRequest(request));
+  };
   const fail = (request: Request, errorText: string): void => {
     awaitingHeaders.delete(request);
+    refresh(request);
     hub.failed(request, errorText, timingOf(request, requestStartMs.get(request), true).durationMs);
   };
   const abandon = (page: Page | undefined): void => {
@@ -222,12 +228,15 @@ export function feedTrackedRequests(context: BrowserContext, hub: RequestTracker
       watchedPages.add(page);
       page.once('close', () => abandon(page));
     }
-    hub.request(request, { request: webRequest(request), resourceType: request.resourceType(), startedAt: timingOf(request, startMs, false).startedAt });
+    const view = webRequest(request);
+    views.set(request, view);
+    hub.request(request, { request: view, resourceType: request.resourceType(), startedAt: timingOf(request, startMs, false).startedAt });
   });
   context.on('response', (response) => {
     const request = response.request();
     awaitingHeaders.delete(request);
     if (!hub.active) return;
+    refresh(request);
     const failure = new TransferFailure();
     failures.set(request, failure);
     hub.response(request, trackedResponse(response, failure, requestStartMs.get(request)));

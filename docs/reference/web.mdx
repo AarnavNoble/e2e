@@ -1446,6 +1446,10 @@ expect(analytics.count).toBe(0);
 - Takes the same patterns as [`waitForRequest`](#waitforrequest), or none to
   record every page request. A predicate here must be synchronous; use an
   async predicate on `tracker.waitFor()` to read a body while matching.
+- A recorded request has the same headers and body as the
+  [`waitForRequest`](#waitforrequest) result: the browser's cookie headers
+  when a [`route`](#route) intercepts it, and, once it settles, the
+  `route.continue` overrides that were sent.
 - Records page, frame, and worker requests, cancelled requests, and static
   assets, but not a service worker's own fetches. A request whose tab closes
   before its response arrives is recorded as failed.
