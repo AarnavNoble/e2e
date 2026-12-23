@@ -1111,7 +1111,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const embeddedControlNameOf = (el: Element, walk: NameWalk): string | null => {
     const role = implicitRole(el);
     if (role === null) return null;
-    if (el.id !== '' && (getAttr(el, 'aria-labelledby') ?? '').trim().split(/\s+/).indexOf(el.id) !== -1) return null;
+    if ((labelledByTargetsOf(el) ?? []).indexOf(el) !== -1) return null;
     if (elMatches(el, options.secureFieldSelector)) return '';
     if (role === 'textbox' || role === 'searchbox') {
       return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? valueOf(el) : textContentOf(el);

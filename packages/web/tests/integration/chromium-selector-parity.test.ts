@@ -118,6 +118,15 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(matches).toHaveLength(1);
   });
 
+  it('reads a combobox\'s own content when its ariaLabelledByElements lists itself, as Playwright does', async () => {
+    await setBoth('<span>Region</span><button role="combobox" aria-expanded="false" data-testid="region">West</button>', () => {
+      const button = document.querySelector('button')!;
+      button.ariaLabelledByElements = [document.querySelector('span')!, button];
+    });
+    expect(await pwPage.getByRole('combobox', { name: 'Region West', exact: true }).getAttribute('data-testid')).toBe('region');
+    expect((await handle.locate(byRole('combobox'), op)).map((node) => [node.testId, node.name])).toEqual([['region', 'Region West']]);
+  });
+
   it('aligns raw role= disabled states for native controls, options, optgroups, and shadow-isolated fieldsets', async () => {
     await setBoth(
       `
