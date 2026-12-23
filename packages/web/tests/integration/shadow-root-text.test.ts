@@ -13,6 +13,7 @@ const PAGE = `
   <p data-testid="wrapped" style="width: 60px"><a>Terms</a> <a>Policy</a> <shipping-cost></shipping-cost></p>
   <p data-testid="tight">Save<x-gap style="display: inline-block"><i></i></x-gap>All</p>
   <button data-testid="save" style="text-transform: uppercase">Save<br>all <x-icon></x-icon></button>
+  <article data-testid="schedule">From<span style="display: inline-block"><b style="display: block">Kyoto</b><time style="display: block">09:00</time></span>JST <x-icon></x-icon></article>
   <button data-testid="localized" lang="ja" style="text-transform: capitalize">日本語help don't _id «&#x202f;bonjour&#x202f;» <span>ab_</span>test <span>日本語</span>help <x-icon></x-icon></button>
   <p data-testid="formula">Copay <math><mn>25</mn><mo>+</mo><mn>10</mn></math> USD <shipping-cost></shipping-cost></p>
   <drop-down data-testid="menu"><div>Delete item</div></drop-down>
@@ -89,6 +90,7 @@ describe('text an open shadow root renders', () => {
 
   it('keeps reading an element around a host as innerText does: its case, its line breaks, and no slot the root hides', async () => {
     expect(await texts(byTestId('save'))).toEqual(['SAVE ALL *']);
+    expect(await texts(byTestId('schedule'))).toEqual(['From Kyoto 09:00 JST *']);
     expect(await texts(byTestId('localized'))).toEqual(["日本語Help Don't _Id « Bonjour » Ab_Test 日本語help *"]);
     expect(await texts(byTestId('formula'))).toEqual(['Copay 25 + 10 USD $4.00']);
     expect(await texts(byTestId('menu'))).toEqual(['Menu']);

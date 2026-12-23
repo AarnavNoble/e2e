@@ -698,6 +698,25 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return !drawsChild && styleOf(el)?.getPropertyValue('content-visibility') === 'auto';
   });
 
+  const edgeBreakOf = (node: Node, last: boolean): boolean | null => {
+    if (node.nodeType === 3) {
+      const parent = parentElOf(node);
+      return (node as Text).data.trim() === '' || parent === null || styleOf(parent)?.visibility !== 'visible' ? null : false;
+    }
+    if (!(node instanceof Element) || isUnrendered(node) || UNPAINTED_TEXT_TAGS.indexOf(localOf(node)) !== -1) return null;
+    const style = styleOf(node);
+    if (style === undefined || skipsContents(node, style)) return null;
+    if (localOf(node) === 'br') return style.visibility === 'visible' ? false : null;
+    if (!isInlineLevel(style) && style.visibility === 'visible') return true;
+    const children = Array.from(childNodesOf(node));
+    if (last) children.reverse();
+    for (const child of children) {
+      const edge = edgeBreakOf(child, last);
+      if (edge !== null) return edge;
+    }
+    return null;
+  };
+
   const walkedTextOf = memoized((el: Element): { readonly text: string; readonly shadow: boolean } => {
     if (!(el instanceof HTMLElement) || isUnrendered(el)) return { text: textOf(el), shadow: false };
     const skipped = isInSkippedAutoContent(el) || holdsSkippedAutoContent(el);
@@ -736,9 +755,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const inner = walkedTextOf(node);
       shadow ||= inner.shadow;
       const block = !isInlineLevel(style);
-      if (block) text += '\n';
+      if (block || (!inner.shadow && edgeBreakOf(node, false))) text += '\n';
       add(inner.text);
-      if (block) text += '\n';
+      if (block || (!inner.shadow && edgeBreakOf(node, true))) text += '\n';
     };
     childNodesOf(el).forEach(read);
     drawn = false;
