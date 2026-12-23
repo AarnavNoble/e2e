@@ -18,7 +18,7 @@ function argumentText(arg: Protocol.Runtime.RemoteObject): string {
 }
 
 function previewText(preview: Protocol.Runtime.ObjectPreview): string {
-  if (preview.subtype === 'array') return `[${preview.properties.map(propertyText).join(', ')}]`;
+  if (preview.subtype === 'array') return `[${preview.properties.filter((property) => Number(property.name) >= 0).map(propertyText).join(', ')}]`;
   return `{${preview.properties.map((property) => `${property.name}: ${propertyText(property)}`).join(', ')}}`;
 }
 

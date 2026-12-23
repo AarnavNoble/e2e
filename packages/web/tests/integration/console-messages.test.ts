@@ -173,6 +173,8 @@ describe('console messages and uncaught errors', () => {
       console.log('clicked', document.body);
       console.log('pending', Promise.resolve(1));
       console.log('wide', { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7 }, Array.from({ length: 101 }, () => 0));
+      document.body.className = 'a b';
+      console.log('indexed', '2026-10-03'.match(/(\d+)-(\d+)/), document.body.classList);
       return String(at);
     });
 
@@ -181,6 +183,7 @@ describe('console messages and uncaught errors', () => {
       `at ${date}`,
       'cache Map(1) Set(2)',
       'clicked body',
+      'indexed [2026-10, 2026, 10] [a, b]',
       'pattern /^\\d+$/g',
       'pending Promise',
       'plain {id: 7} [1, two]',
