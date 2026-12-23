@@ -209,6 +209,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const rawInputType: ((this: HTMLInputElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'type')?.get;
   const rawInputReadOnly: ((this: HTMLInputElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'readOnly')?.get;
   const rawTextAreaReadOnly: ((this: HTMLTextAreaElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'readOnly')?.get;
+  const rawTextAreaValue: ((this: HTMLTextAreaElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.get;
   const rawOptionValue: ((this: HTMLOptionElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'value')?.get;
   const rawOptionLabel: ((this: HTMLOptionElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'label')?.get;
   const rawSetFiles: ((this: HTMLInputElement, files: FileList) => void) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files')?.set;
@@ -238,6 +239,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const rootNodeOf = (el: Element): Node => (typeof rawGetRootNode === 'function' ? rawGetRootNode.call(el) : el.getRootNode());
   const assignedSlotOf = (el: Element): HTMLSlotElement | null => (rawAssignedSlot !== undefined ? rawAssignedSlot.call(el) : el.assignedSlot);
   const checkedOf = (input: HTMLInputElement): boolean => (rawChecked !== undefined ? rawChecked.call(input) : input.checked);
+  const textAreaValueOf = (field: HTMLTextAreaElement): string => (rawTextAreaValue !== undefined ? rawTextAreaValue.call(field) : field.value);
   const optionValueOf = (option: HTMLOptionElement): string => (rawOptionValue !== undefined ? rawOptionValue.call(option) : option.value);
   const optionLabelOf = (option: HTMLOptionElement): string => (rawOptionLabel !== undefined ? rawOptionLabel.call(option) : option.label);
   const setFilesOf = (input: HTMLInputElement, files: FileList): void => {
@@ -1131,7 +1133,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       host.addEventListener('focus', onFocus, { once: true });
       if (isTextArea(target)) {
         target.selectionStart = 0;
-        target.selectionEnd = target.value.length;
+        target.selectionEnd = textAreaValueOf(target).length;
       } else if (isInput(target)) {
         target.select();
       }

@@ -1218,6 +1218,21 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('fills a textarea whose page-defined value getter hides part of its text, replacing all of the text', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        document.body.innerHTML = '<textarea id="tel">123-456</textarea>';
+        const { get, set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+        Object.defineProperty(document.querySelector('#tel'), 'value', { configurable: true, set, get() { return get.call(this).replace(/\\D/g, ''); } });
+      })()`);
+      await performOnNode(own, registry, (await onlyNode(own, '#tel')).ref, { kind: 'fill', value: '555', sensitive: false }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').get.call(document.querySelector('#tel'))`)).toBe('555');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('refuses to select from an option inside a label-wrapped select rather than following the label to its select', async () => {
     const own = await tab('/plain');
     try {
