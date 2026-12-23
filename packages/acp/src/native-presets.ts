@@ -22,6 +22,7 @@ export function antigravityLaunch(options: NativeAcpOptions): AgentLaunch {
     model: options.model,
     effort: options.effort,
     signIn: 'run `agy acp --login`',
+    toolMeta: { 'antigravity/alwaysLoad': true },
     toolIdentity: antigravityToolIdentity,
   };
 }

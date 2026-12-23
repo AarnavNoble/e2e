@@ -256,7 +256,7 @@ agent()
     await mcp.connect(transport);
     if (transport instanceof StdioClientTransport) log({ relayPid: transport.pid });
     const { tools } = await mcp.listTools();
-    log({ session: { cwd: params.cwd, server: server.name, meta: params._meta ?? null, tools: tools.map((tool) => tool.name), descriptions: Object.fromEntries(tools.map((tool) => [tool.name, tool.description])), schemas: Object.fromEntries(tools.map((tool) => [tool.name, tool.inputSchema])), readOnly: tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name), closedWorld: tools.filter((tool) => tool.annotations?.openWorldHint === false).map((tool) => tool.name) } });
+    log({ session: { cwd: params.cwd, server: server.name, meta: params._meta ?? null, tools: tools.map((tool) => tool.name), descriptions: Object.fromEntries(tools.map((tool) => [tool.name, tool.description])), schemas: Object.fromEntries(tools.map((tool) => [tool.name, tool.inputSchema])), toolMeta: Object.fromEntries(tools.filter((tool) => tool._meta !== undefined).map((tool) => [tool.name, tool._meta])), readOnly: tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name), closedWorld: tools.filter((tool) => tool.annotations?.openWorldHint === false).map((tool) => tool.name) } });
     const model = process.env['ACP_CURRENT_MODEL'] ?? 'fast';
     sessionConfigOptions = [
       {

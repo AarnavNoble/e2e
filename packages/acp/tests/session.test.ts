@@ -25,7 +25,7 @@ function meta(name: string, args?: unknown): Record<string, unknown> {
 async function turn(moves: unknown[], served = tools, launch?: AgentLaunch) {
   const { env, log } = scriptedAgent([moves]);
   const ownTool = vi.fn();
-  const session = await startSession({ ...launch, command: process.execPath, args: [AGENT], env }, served, new AbortController().signal, ownTool);
+  const session = await startSession({ ...launch, command: process.execPath, args: [AGENT], env: { ...launch?.env, ...env } }, served, new AbortController().signal, ownTool);
   cleanups.push(() => session.close());
   return { report: await session.prompt('Read the screen.'), log: log(), ownTool, server: session.serverName };
 }
@@ -208,6 +208,7 @@ describe('ACP session tools with structured addresses', () => {
       { call: 'observe' },
     ]);
     expect(server).toMatch(/^[a-zA-Z0-9-]+$/);
+    expect(log).toContainEqual(expect.objectContaining({ session: expect.objectContaining({ toolMeta: {} }) }));
     expect(log).toContainEqual({ permission: 'Observe the screen', outcome: { outcome: 'selected', optionId: 'yes' } });
     expect(log).toContainEqual(expect.objectContaining({ call: 'observe', result: expect.objectContaining({ content: [{ type: 'text', text: 'Current screen' }] }) }));
     expect(report.ran).toEqual([]);
@@ -235,7 +236,7 @@ describe('ACP session tools with structured addresses', () => {
 });
 
 describe('Antigravity preset tool names', () => {
-  it('accepts only exact names for this session and rejects conflicting routing fields', async () => {
+  it.each(['http', 'stdio'] as const)('advertises eager step tools and keeps permission checks over %s', async (transport) => {
     const { report, log, ownTool } = await turn([
       { own: 'Observe', kind: 'other', name: 'mcp_{server}_observe', rawInput: { toolSummary: 'Read the screen' }, startsBeforePermission: true, status: 'completed' },
       { own: 'Different server', kind: 'other', name: 'mcp_foreign_observe', status: 'failed' },
@@ -243,7 +244,10 @@ describe('Antigravity preset tool names', () => {
       { own: 'Contradicting address', kind: 'other', name: 'mcp_{server}_observe', rawInput: { server: 'foreign', tool: 'observe', toolSummary: 'Read' }, status: 'failed' },
       { own: 'Conflicting aliases', kind: 'other', name: 'mcp_{server}_observe', rawInput: { server: '{server}', serverName: 'foreign', tool: 'observe' }, status: 'failed' },
       { own: 'Built-in read', kind: 'read', name: 'mcp_{server}_observe', status: 'failed' },
-    ], tools, antigravityLaunch({}));
+    ], tools, antigravityLaunch(transport === 'stdio' ? { env: { ACP_STDIO_ONLY: '1' } } : {}));
+    expect(log).toContainEqual(expect.objectContaining({
+      session: expect.objectContaining({ toolMeta: { observe: { 'antigravity/alwaysLoad': true } } }),
+    }));
     expect(log).toContainEqual({ permission: 'Observe', outcome: { outcome: 'selected', optionId: 'yes' } });
     expect(report.rejected).toEqual(['Different server', 'Unknown tool', 'Contradicting address', 'Conflicting aliases', 'Built-in read']);
     expect(ownTool).not.toHaveBeenCalled();

@@ -40,6 +40,7 @@ export interface AgentLaunch {
   readonly effort?: string | undefined;
   readonly mode?: string | undefined;
   readonly sessionMeta?: Readonly<Record<string, unknown>> | undefined;
+  readonly toolMeta?: Readonly<Record<string, unknown>>;
   readonly signIn?: string | undefined;
   readonly isSignInError?: (error: Error) => boolean;
   readonly toolIdentity?: ToolIdentity;
@@ -88,7 +89,7 @@ export async function startSession(
   const env = agentEnvironment(process.env, launch.env);
   let server: ToolServer | undefined;
   const serverName = `e2e${randomBytes(8).toString('hex')}`;
-  const serving = serveTools(tools, serverName);
+  const serving = serveTools(tools, serverName, launch.toolMeta);
   serving.catch(() => undefined);
   const toolServerFailed = serving.then(started => started.failed);
   toolServerFailed.catch(() => undefined);

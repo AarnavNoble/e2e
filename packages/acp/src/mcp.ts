@@ -34,7 +34,7 @@ export interface ToolServer {
   close(): Promise<void>;
 }
 
-export async function serveTools(tools: readonly ServedTool[], name: string): Promise<ToolServer> {
+export async function serveTools(tools: readonly ServedTool[], name: string, toolMeta?: Readonly<Record<string, unknown>>): Promise<ToolServer> {
   const [{ createMcpHandler, McpServer }, { serveStdio, StdioServerTransport }] = await Promise.all([
     import('@modelcontextprotocol/server'),
     import('@modelcontextprotocol/server/stdio'),
@@ -48,6 +48,7 @@ export async function serveTools(tools: readonly ServedTool[], name: string): Pr
         {
           description: tool.description,
           inputSchema: tool.inputSchema,
+          ...(toolMeta === undefined ? {} : { _meta: toolMeta }),
           annotations: { readOnlyHint: tool.readOnly, openWorldHint: tool.openWorld },
         },
         async (args: Record<string, unknown>) => {
