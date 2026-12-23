@@ -144,13 +144,14 @@ describe('clock replay script', () => {
     expect(evaluate('reminder')).toBe('due');
   });
 
-  it('fires the tenth 0.1 ms interval tick at the end of runFor(1)', async () => {
+  it('fires a fractional interval tick whose summed delays land on the end of runFor, as Playwright does', async () => {
     const { evaluate, runFor } = replayInAdvancingClock([{ call: { method: 'pauseAt', ms: 0 }, at: 1_000 }], 0);
-    await runFor(1);
-    expect(evaluate('performance.now()')).toBe(1);
-    evaluate('globalThis.firings = 0; setInterval(() => { firings += 1; }, 0.1);');
+    evaluate('globalThis.firings = 0; globalThis.fine = setInterval(() => { firings += 1; }, 0.1);');
     await runFor(1);
     expect(evaluate('firings')).toBe(10);
+    evaluate('clearInterval(fine); globalThis.frames = 0; setInterval(() => { frames += 1; }, 1000 / 60);');
+    await runFor(250);
+    expect(evaluate('frames')).toBe(15);
   });
 
   it('runs performance on with Date when a new document replays a clock that has been running', () => {

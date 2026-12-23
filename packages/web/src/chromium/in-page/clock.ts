@@ -17,7 +17,7 @@ interface Controller {
 interface Timer {
   readonly id: number;
   due: number;
-  readonly interval: { readonly delay: number; origin: number; count: number } | undefined;
+  readonly interval: number | undefined;
   readonly fire: () => void;
 }
 
@@ -70,24 +70,12 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     for (const timer of timers.values()) if (first === undefined || timer.due < first.due) first = timer;
     return first;
   };
-  const fire = (timer: Timer, jumped = false): void => {
-    const interval = timer.interval;
-    if (interval === undefined) {
+  const fire = (timer: Timer): void => {
+    if (timer.interval === undefined) {
       timers.delete(timer.id);
     } else {
-      if (jumped || ticks > timer.due) {
-        interval.origin = ticks;
-        interval.count = 0;
-      }
-      interval.count += 1;
-      const due = interval.origin + interval.count * interval.delay;
-      if (due > ticks) {
-        timer.due = due;
-      } else {
-        timer.due = ticks + 1;
-        interval.origin = timer.due;
-        interval.count = 0;
-      }
+      const due = Math.max(ticks, timer.due) + timer.interval;
+      timer.due = due > ticks ? due : ticks + 1;
     }
     timer.fire();
   };
@@ -122,10 +110,8 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     const id = nextId++;
     let ms = Number.isFinite(delay) ? Math.max(0, delay) : 0;
     if (ms > 2_147_483_647) ms = 1;
-    const start = elapsed();
-    const due = start + (ms || (advancing || draining ? 1 : 0));
-    const interval = recurring ? { delay: ms || 1, origin: ms === 0 ? due : start, count: ms === 0 ? 0 : 1 } : undefined;
-    timers.set(id, { id, due, interval, fire: callback });
+    const due = elapsed() + (ms || (advancing || draining ? 1 : 0));
+    timers.set(id, { id, due, interval: recurring ? ms || 1 : undefined, fire: callback });
     arm();
     return id;
   };
@@ -154,7 +140,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
         if (timer === undefined || timer.due > end) break;
         ticks = Math.max(ticks, timer.due);
         try {
-          fire(timer, jump);
+          fire(timer);
         } catch (cause) {
           if (failures.length === 0) failures.push(cause);
         }
@@ -170,10 +156,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   };
 
   const shiftTimers = (ms: number): void => {
-    for (const timer of timers.values()) {
-      timer.due += ms;
-      if (timer.interval !== undefined) timer.interval.origin += ms;
-    }
+    for (const timer of timers.values()) timer.due += ms;
   };
 
   const controller: Controller = {
