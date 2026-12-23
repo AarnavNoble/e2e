@@ -235,6 +235,10 @@ const PAGES: Readonly<Record<string, string>> = {
   </script></body>`,
   '/drop-shows-on-press': showsArchive('pointerdown'),
   '/drop-shows-on-dragstart': showsArchive('dragstart'),
+  '/hint-on-dragstart': `<!doctype html><body><style>section { position: relative; height: 120px } aside { position: absolute; inset: 0; display: none }</style>
+    <div id="card" draggable="true" ondragstart="hint.style.display = 'block'">Docs</div>
+    <section ondragover="event.preventDefault()" ondrop="event.preventDefault(); result.textContent = 'Moved'"><div id="row">Review</div><aside id="hint">Move to Review</aside></section>
+    <output id="result">Ready</output></body>`,
   '/locked-card': `<!doctype html><body><style>#card, #done { position: absolute; top: 60px; width: 120px; height: 60px } #done { left: 300px }</style>
     <div id="card" role="button" aria-disabled="true" draggable="true">Locked</div><div id="done">Done</div><script>
     const done = document.querySelector('#done');
@@ -1476,6 +1480,18 @@ describe('CdpPage regressions on real Chromium', () => {
       await expect(performOnNode(own, registry, card.ref, { kind: 'dragTo', target: archive.ref }, call(900))).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
       await expect.poll(() => own.mouse.pressed()).toEqual([]);
       expect(await own.evaluateMainWorld<boolean>(own.mainFrame, `document.querySelector('#archive').hidden`)).toBe(true);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('drops through a hint the drag\'s start shows over a target that was clear before the press', async () => {
+    const own = await tab('/hint-on-dragstart');
+    try {
+      const source = await onlyNode(own, '#card');
+      const target = await onlyNode(own, '#row');
+      await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#result').textContent`)).toBe('Moved');
     } finally {
       await own.close();
     }

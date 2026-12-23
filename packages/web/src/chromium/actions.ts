@@ -866,7 +866,11 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
         if (before === undefined) return target();
         const { node, found } = before;
         const still = await op(node, 'hitTest', found.local.x, found.local.y).catch(() => undefined);
-        if (still?.ok !== true) return target();
+        if (still === undefined) return target();
+        if (!still.ok) {
+          const box = await op(node, 'box').catch(() => null);
+          if (box === null || found.ownBox === null || !sameBox(box, found.ownBox)) return target();
+        }
         const placed = await toPage(page, node.frameId, found.local).catch(() => undefined);
         if (placed?.hit !== true) return target();
         const now = whole(placed.point);
