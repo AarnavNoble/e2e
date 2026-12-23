@@ -88,7 +88,10 @@ describe('ManagedProcess', () => {
       await app.stop();
     } finally {
       await app.stop();
-      try { process.kill(Number(fs.readFileSync(pidFile, 'utf8')), 'SIGKILL'); } catch { }
+      try {
+        const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+        if (pid > 0) process.kill(pid, 'SIGKILL');
+      } catch { }
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -124,7 +127,10 @@ describe('ManagedProcess', () => {
       expect(await isReachable(`http://127.0.0.1:${port}/`)).toBe(false);
     } finally {
       await app.stop();
-      try { process.kill(Number(fs.readFileSync(pidFile, 'utf8')), 'SIGKILL'); } catch { }
+      try {
+        const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+        if (pid > 0) process.kill(pid, 'SIGKILL');
+      } catch { }
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
