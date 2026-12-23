@@ -16,6 +16,7 @@ const PAGE = `
   <article data-testid="schedule">From<span style="display: inline-block"><b style="display: block">Kyoto</b><time style="display: block">09:00</time></span>JST <x-icon></x-icon></article>
   <button data-testid="localized" lang="ja" style="text-transform: capitalize">日本語help don't _id «&#x202f;bonjour&#x202f;» <span>ab_</span>test <span>日本語</span>help <x-icon></x-icon></button>
   <p data-testid="formula">Copay <math><mn>25</mn><mo>+</mo><mn>10</mn></math> USD <shipping-cost></shipping-cost></p>
+  <h2 data-testid="dutch" lang="nl" style="text-transform: capitalize">ijsselmeer <x-icon></x-icon></h2>
   <drop-down data-testid="menu"><div>Delete item</div></drop-down>
   <details data-testid="folded"><summary>More</summary><p data-testid="inside">Folded <x-icon></x-icon></p></details>
   <div contenteditable data-testid="editor"><div>A   B</div><x-icon></x-icon></div>
@@ -93,6 +94,7 @@ describe('text an open shadow root renders', () => {
     expect(await texts(byTestId('schedule'))).toEqual(['From Kyoto 09:00 JST *']);
     expect(await texts(byTestId('localized'))).toEqual(["日本語Help Don't _Id « Bonjour » Ab_Test 日本語help *"]);
     expect(await texts(byTestId('formula'))).toEqual(['Copay 25 + 10 USD $4.00']);
+    expect(await texts(byTestId('dutch'))).toEqual(['IJsselmeer *']);
     expect(await texts(byTestId('menu'))).toEqual(['Menu']);
   });
 
