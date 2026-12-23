@@ -1,5 +1,9 @@
 import { killManagedProcessGroups } from '../run/managed-process.ts';
 
+const SAME_PRESS_MS = 50;
+
+const inTerminal = (): boolean => [process.stdin, process.stdout, process.stderr].some((stream) => stream.isTTY === true);
+
 export class SignalLadder {
   private readonly graceful = new AbortController();
   private readonly forced = new AbortController();
@@ -22,14 +26,22 @@ export class SignalLadder {
   }
 
   arm(exit: (code: number) => void = (code) => process.exit(code)): () => void {
-    const escalate = (): void => this.escalate(exit);
+    let last: { readonly signal: NodeJS.Signals; readonly at: number } | undefined;
+    const handler = (signal: NodeJS.Signals) => (): void => {
+      const at = performance.now();
+      if (inTerminal() && last?.signal === signal && at - last.at < SAME_PRESS_MS) return;
+      last = { signal, at };
+      this.escalate(exit);
+    };
+    const onSigint = handler('SIGINT');
+    const onSigterm = handler('SIGTERM');
     const hangUp = (): void => this.graceful.abort();
-    process.on('SIGINT', escalate);
-    process.on('SIGTERM', escalate);
+    process.on('SIGINT', onSigint);
+    process.on('SIGTERM', onSigterm);
     process.on('SIGHUP', hangUp);
     return () => {
-      process.removeListener('SIGINT', escalate);
-      process.removeListener('SIGTERM', escalate);
+      process.removeListener('SIGINT', onSigint);
+      process.removeListener('SIGTERM', onSigterm);
       process.removeListener('SIGHUP', hangUp);
     };
   }
