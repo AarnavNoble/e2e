@@ -142,6 +142,15 @@ describe('a selector scoped inside a locator', () => {
     expect(await located(withButton)).toEqual(await playwright(page.locator('section.pair').filter({ has: pwFirstInner })));
     expect(await located(withButton)).toEqual(['pair-1', 'pair-2']);
     expect(await located({ kind: 'filter', source: css('section.pair'), hasNot: { kind: 'query', query: { kind: 'role', value: exact('button') }, scope: firstInner } })).toEqual([]);
+    const ownWrapperButton: LocatorExpression = { kind: 'filter', source: css('section'), has: { kind: 'query', query: { kind: 'role', value: exact('button') }, scope: css(':scope > .wrapper') } };
+    expect(await located(ownWrapperButton)).toEqual(await playwright(page.locator('section').filter({ has: page.locator(':scope > .wrapper').getByRole('button') })));
+    expect(await located(ownWrapperButton)).toEqual(['pair-1', 'pair-2']);
+    const ownWrapperCss: LocatorExpression = { kind: 'filter', source: css('section'), has: css('button', css(':scope > .wrapper')) };
+    expect(await located(ownWrapperCss)).toEqual(await playwright(page.locator('section').filter({ has: page.locator(':scope > .wrapper').locator('button') })));
+    expect(await located(ownWrapperCss)).toEqual(['pair-1', 'pair-2']);
+    const childWrapperButton: LocatorExpression = { kind: 'filter', source: css('section'), has: { kind: 'query', query: { kind: 'role', value: exact('button') }, scope: css('> .wrapper') } };
+    expect(await located(childWrapperButton)).toEqual(await playwright(page.locator('section').filter({ has: page.locator('> .wrapper').getByRole('button') })));
+    expect(await located(childWrapperButton)).toEqual(['pair-1', 'pair-2']);
   });
 
   it('keeps children the page does not render under a semantic scope, as Playwright does', async () => {

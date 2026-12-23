@@ -229,11 +229,16 @@ function readsLightTree(selector: string): boolean {
   return /^\s*\*?css:light=/i.test(selector) || /:light\(/i.test(selector);
 }
 
-function needsCandidateScope(selector: string): boolean {
+function readsCandidate(selector: string): boolean {
   if (readsLightTree(selector)) return true;
   if (/:scope(?![a-z0-9_-])/i.test(selector) || selector.includes('>>') || /:nth-match\(/i.test(selector) || /:(?:left-of|right-of|above|below|near)\(/i.test(selector)) return true;
   const trimmed = selector.trim();
-  if (/^(?:xpath=|text(?::light)?=|["']|\/\/|\.\.|(?:\(+\s*\/))/i.test(trimmed) || /^\.(?:\.|\/|$)/.test(trimmed)) return true;
+  if (/(?:^|,)\s*(?:\/\*[\s\S]*?\*\/\s*)*[>+~]/.test(trimmed.replace(/^\*?css=/i, ''))) return true;
+  return /^(?:xpath=|text(?::light)?=|["']|\/\/|\.\.|(?:\(+\s*\/))/i.test(trimmed) || /^\.(?:\.|\/|$)/.test(trimmed);
+}
+
+function needsCandidateScope(selector: string): boolean {
+  if (readsCandidate(selector)) return true;
   let quote = '';
   let parenDepth = 0;
   let bracketDepth = 0;
@@ -296,20 +301,20 @@ function directFilter(expression: LocatorExpression): AllCandidateFilter | undef
         return false;
     }
   };
-  const visit = (part: LocatorExpression, inHas: boolean, underHas: boolean): boolean => {
+  const visit = (part: LocatorExpression, inHas: boolean, underHas: boolean, scoping: boolean): boolean => {
     switch (part.kind) {
       case 'index':
-        return visit(part.source, inHas, underHas);
+        return visit(part.source, inHas, underHas, scoping);
       case 'union':
-        return visit(part.left, inHas, underHas) && visit(part.right, inHas, underHas);
+        return visit(part.left, inHas, underHas, scoping) && visit(part.right, inHas, underHas, scoping);
       case 'filter':
         return (
-          visit(part.source, inHas, underHas) &&
-          (part.has === undefined || visit(part.has, true, true)) &&
-          (part.hasNot === undefined || visit(part.hasNot, true, true))
+          visit(part.source, inHas, underHas, scoping) &&
+          (part.has === undefined || visit(part.has, true, true, false)) &&
+          (part.hasNot === undefined || visit(part.hasNot, true, true, false))
         );
       case 'query': {
-        if (part.scope !== undefined && !visit(part.scope, false, underHas)) return false;
+        if (part.scope !== undefined && !visit(part.scope, inHas, underHas, true)) return false;
         switch (part.query.kind) {
           case 'role':
             if (part.query.value.kind !== 'string') return false;
@@ -351,8 +356,8 @@ function directFilter(expression: LocatorExpression): AllCandidateFilter | undef
           if (!isSelectorOnly(node.scope)) return false;
           const chained = !underHas && readsLightTree(node.selector) && scopeSelectors(node.scope) !== undefined;
           if (needsCandidateScope(node.selector) && !chained) return false;
-          if (!visit(node.scope, false, underHas)) return false;
-        } else if ((inHas && needsCandidateScope(node.selector)) || (underHas && readsLightTree(node.selector))) {
+          if (!visit(node.scope, inHas, underHas, true)) return false;
+        } else if ((inHas && (scoping ? readsCandidate(node.selector) : needsCandidateScope(node.selector))) || (underHas && readsLightTree(node.selector))) {
           return false;
         }
         add({ kind: 'keep' });
@@ -360,7 +365,7 @@ function directFilter(expression: LocatorExpression): AllCandidateFilter | undef
       }
     }
   };
-  if (!visit(expression, false, false) || filters.length === 0) return undefined;
+  if (!visit(expression, false, false, false) || filters.length === 0) return undefined;
   return filters.length === 1 ? filters[0] : { kind: 'any', filters };
 }
 
