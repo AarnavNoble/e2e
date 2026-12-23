@@ -82,6 +82,12 @@ const PAGES: Readonly<Record<string, string>> = {
     for (const control of document.querySelectorAll('select, input')) control.addEventListener('change', () => { globalThis.active = navigator.userActivation.isActive; });
     document.querySelector('#draft').addEventListener('focus', () => { globalThis.active = navigator.userActivation.isActive; });
   </script></body>`,
+  '/page-classes': `<!doctype html><head><script>
+    const builtins = Object.getOwnPropertyNames(globalThis).filter((name) => /^[A-Z]\\w*$/.test(name) && Object.getOwnPropertyDescriptor(globalThis, name).configurable);
+    const script = document.createElement('script');
+    script.textContent = builtins.map((name) => 'class ' + name + ' {}').join('\\n');
+    document.head.append(script);
+  </script></head><body><button onclick="this.textContent = 'Saved'">Save</button><input type="password" value="hunter2"><div style="height:2000px">Tall</div></body>`,
   '/hostile-query': `<!doctype html><body style="margin:0"><input type="password" value="secret" style="position:absolute;left:0;top:0;width:200px;height:100px;border:0;padding:0;background:rgb(255,0,0);color:rgb(255,0,0)"><script>
     document.querySelectorAll = () => [];
     Element.prototype.querySelectorAll = () => [];
@@ -623,6 +629,23 @@ describe('CdpPage regressions on real Chromium', () => {
       } finally {
         await own.close();
       }
+    }
+  });
+
+  it('locates, taps, swipes, captures, and sets the clock on a page that declares a top-level class named after every built-in', async () => {
+    const own = await tab('/page-classes');
+    try {
+      expect(await own.evaluateMainWorld<boolean>(own.mainFrame, 'Map === globalThis.Map || Element === globalThis.Element')).toBe(false);
+      const [save] = await nodesOn(own, role('button', 'Save'));
+      await performOnNode(own, registry, save!.ref, { kind: 'tap' }, call());
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.querySelector("button").textContent')).toBe('Saved');
+      await performOnNode(own, registry, { id: ROOT_NODE_ID, revision: '' }, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 200 }, call());
+      await expect.poll(() => own.evaluateMainWorld<number>(own.mainFrame, 'window.scrollY')).toBeGreaterThan(0);
+      expect((await captureScreenshot(own, {}, call())).size).toBeGreaterThan(0);
+      await own.applyClock({ method: 'setFixedTime', ms: 86_400_000 });
+      expect(await own.clockNow()).toBe(86_400_000);
+    } finally {
+      await own.close();
     }
   });
 

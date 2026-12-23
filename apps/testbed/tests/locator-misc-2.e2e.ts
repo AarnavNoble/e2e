@@ -98,9 +98,8 @@ test.describe('locator misc 2', { platforms: ['web'], tags: ['playwright'] }, ()
     await promise;
   });
 
-  test('locator.count should work with deleted Map in main world', { fail: 'locators resolve in Playwright\'s main world, which a page that replaces `Map` breaks; Playwright resolves its own in a utility world, but e2e\'s closed-shadow reach and locate reads need the main world' }, async ({ screen }) => {
-    await screen.navigate('/empty.html');
-    await screen.evaluate('() => { window.Map = 1; }');
+  test('locator.count should work with deleted Map in main world', { fail: 'locators resolve in the main world, which a page script that replaces `window.Map` before the first locator call breaks; Playwright resolves its own in a utility world, but e2e\'s closed-shadow reach and locate reads need the main world' }, async ({ screen }) => {
+    await screen.navigate(content('<script>window.Map = 1;</script>'));
     await screen.locator('#searchResultTableDiv .x-grid3-row').count();
     await expect(screen.locator('#searchResultTableDiv .x-grid3-row')).toHaveCount(0);
   });

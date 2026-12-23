@@ -2,6 +2,7 @@ import { CallBudget, callAborted, ConfigurationError, EngineError, raceAbort, Te
 import { CLOSED_SHADOW_ROOTS_KEY, placeMasks, removeMasks, SECURE_FIELD_SELECTOR, type MaskState } from '@e2e-dev/dom';
 import type { Session } from './cdp/connection.ts';
 import { translateCdpError } from './errors.ts';
+import { withOwnBuiltins } from './own-builtins.ts';
 import { newObjectGroup, paintsWithoutWorld, type CdpPage } from './page.ts';
 
 const PIXEL_CAPTURE_TIMEOUT_MS = 10_000;
@@ -246,7 +247,7 @@ function endsCapture(cause: unknown): boolean {
 }
 
 function inFrame<T>(page: CdpPage, frameId: string, world: 'main' | 'isolated', source: string, args: readonly unknown[], timeoutMs: number, signal?: AbortSignal): Promise<T | undefined> {
-  const run = args.length === 0 ? `(${source})()` : source;
+  const run = withOwnBuiltins(args.length === 0 ? `(${source})()` : source);
   const evaluated = world === 'main' ? page.evaluateMainWorld<T>(frameId, run, args) : page.evaluateIsolated<T>(frameId, run, args);
   const work = signal === undefined ? evaluated : raceAbort(evaluated, signal, 'screenshot masks');
   return withTimeout(work, Math.max(1, timeoutMs), busy).catch((cause: unknown) => {

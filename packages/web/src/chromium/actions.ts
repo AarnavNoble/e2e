@@ -35,6 +35,7 @@ import type { MouseButton } from './cdp/input.ts';
 import { classifyCdpActionError, classifyCdpInputError, isDisconnectedError, isPreMutationDetached, isStaleProtocolError, lostFocus, notActionable, stale } from './errors.ts';
 import { nextFrame, reportChecked, type NodeOps, type PressVerdict } from './in-page/node-ops.ts';
 import { locate } from './locate.ts';
+import { withOwnBuiltins } from './own-builtins.ts';
 import { newObjectGroup, WORLD_NAME, type CdpPage } from './page.ts';
 import { ROOT_NODE_ID, unchangedSinceLocate, type CdpRefRegistry, type RefHome } from './read.ts';
 
@@ -686,7 +687,7 @@ async function attach(budget: CallBudget, input: { page: CdpPage; frameId: strin
   if (upload.directory) {
     const armed = frame.session.send('Runtime.callFunctionOn', {
       objectId: input.objectId,
-      functionDeclaration: `function () {
+      functionDeclaration: withOwnBuiltins(`function () {
         const events = ['input', 'change', 'cancel'];
         this.__e2eDirDone = new Promise((resolve) => {
           const onDone = () => { cleanup(); resolve(true); };
@@ -696,7 +697,7 @@ async function attach(budget: CallBudget, input: { page: CdpPage; frameId: strin
           for (const type of events) this.addEventListener(type, onDone, true);
           this.__e2eDirCleanup = cleanup;
         });
-      }`,
+      }`),
       returnByValue: true,
     });
     await armed;

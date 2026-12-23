@@ -320,7 +320,7 @@ describe('readDocument CDP transfer', () => {
         });
         return { result: {} };
       }
-      if (command.method === 'Runtime.evaluate' && typeof command.params['expression'] === 'string' && command.params['expression'].startsWith('(function (')) {
+      if (command.method === 'Runtime.evaluate' && typeof command.params['expression'] === 'string' && command.params['expression'].includes('=> (function (')) {
         readSource = command.params['expression'];
         return { result: { result: { type: 'function', objectId: 'fn-read' } } };
       }

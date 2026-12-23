@@ -6,6 +6,7 @@ import { withConnectionBudget, type ConnectionBudget } from '../operation-budget
 import type { Connection, Session } from './cdp/connection.ts';
 import { isDisconnectedError } from './errors.ts';
 import { connectChromium, type LaunchedChromium } from './launch.ts';
+import { withOwnBuiltins } from './own-builtins.ts';
 
 export type CdpEndpointResolver = (signal: AbortSignal) => string | CdpTarget | Promise<string | CdpTarget>;
 
@@ -65,7 +66,7 @@ async function verifyFrames(connection: Connection, session: Session): Promise<v
   const check = async ({ frame, childFrames }: Protocol.Page.FrameTree): Promise<void> => {
     const uniqueContextId = worlds.get(frame.id);
     const tracked = uniqueContextId !== undefined && await session.send('Runtime.evaluate', {
-      uniqueContextId, expression: `(${recoverDocument.toString()})(${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)}, ${JSON.stringify(REGISTRY_KEY)})`,
+      uniqueContextId, expression: withOwnBuiltins(`(${recoverDocument.toString()})(${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)}, ${JSON.stringify(REGISTRY_KEY)})`),
     });
     if (tracked && tracked.exceptionDetails) throw recoveryFailed('the document could not clear stale node references');
     if (!tracked || tracked.result.value !== true) {
