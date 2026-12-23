@@ -1147,8 +1147,10 @@ async function pointerDrag(
       const first = locator === undefined ? whole({ x: (from.x + initial.x) / 2, y: (from.y + initial.y) / 2 }) : start;
       if (first !== undefined) await budget.send(() => mouse.move(first.x, first.y, gesture(budget)));
       const to = locator === undefined ? initial : await locator.confirm();
+      const dragged = mouse.dragging();
       if (first === undefined || !mouse.isAt(to.x, to.y)) await budget.send(() => mouse.move(to.x, to.y, gesture(budget)));
       await budget.send(() => release());
+      if (dragged) await mouse.move(to.x, to.y, gesture(budget)).catch(() => undefined);
       return;
     }
     const to = initial;

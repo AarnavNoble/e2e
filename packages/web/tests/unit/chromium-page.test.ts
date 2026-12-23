@@ -319,6 +319,22 @@ const PAGES: Readonly<Record<string, string>> = {
       onpointerup = () => { document.querySelector('output').value = axis + ' ' + over; };
     });
   </script></body>`,
+  '/reorders-on-drop': `<!doctype html><body style="margin:0"><style>ul { margin: 0; padding: 0 } li { height: 40px; width: 300px; list-style: none }</style><ul id="list"></ul><script>
+    let items = ['A', 'B', 'C', 'D', 'E'];
+    let dragged;
+    const list = document.querySelector('#list');
+    const render = () => { list.innerHTML = items.map((item) => \`<li draggable="true" id="\${item}">Task \${item}</li>\`).join(''); };
+    list.addEventListener('dragstart', (event) => { dragged = event.target.id; event.dataTransfer.setData('text/plain', dragged); });
+    list.addEventListener('dragover', (event) => event.preventDefault());
+    list.addEventListener('drop', (event) => {
+      event.preventDefault();
+      const target = event.target.closest('li').id;
+      items = items.filter((item) => item !== dragged);
+      items.splice(items.indexOf(target) + 1, 0, dragged);
+      render();
+    });
+    render();
+  </script></body>`,
   '/odd-row-drop': `<!doctype html><body><div id="card" draggable="true" style="height:30px">Draft</div><div id="row" style="height:45px">Review</div><script>
     const row = document.querySelector('#row');
     document.querySelector('#card').addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'Draft'));
@@ -3124,6 +3140,18 @@ describe('CdpPage regressions on real Chromium', () => {
         code: 'ACTION_MAY_HAVE_COMMITTED',
       });
       expect(await own.evaluateMainWorld(own.mainFrame, `window.rmDragStarted`)).toBe(false);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('hovers the dropped row after a dragTo whose drop re-renders the list', async () => {
+    const own = await tab('/reorders-on-drop');
+    try {
+      const source = await onlyNode(own, '#A');
+      const target = await onlyNode(own, '#D');
+      await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call());
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `[...document.querySelectorAll('li')].map((li) => li.id).join('') + ' ' + document.querySelector('li:hover')?.id`)).toBe('BCDAE A');
     } finally {
       await own.close();
     }
