@@ -2420,6 +2420,15 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     byKey.set(key, picked);
     return picked;
   };
+  let layoutScores: Map<Element, number> | undefined;
+  let leadIs: { readonly pseudo: PwPseudo; readonly scores: Map<Element, number> | undefined } | undefined;
+  const withLayoutScores = <T,>(scores: Map<Element, number> | undefined, run: () => T): T => {
+    const outer = layoutScores;
+    layoutScores = scores;
+    const result = run();
+    layoutScores = outer;
+    return result;
+  };
   const matchesCompound = (
     element: Element,
     parsed: { readonly css: string; readonly pseudos: readonly PwPseudo[] },
@@ -2448,13 +2457,16 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       } else if (pseudo.kind === 'not') {
         if (matchesSelectorList(element, pseudo.arg, scope, limit, allowLimit, queryRoot, light)) return false;
       } else if (pseudo.kind === 'is') {
-        if (!matchesSelectorList(element, pseudo.arg, scope, limit, allowLimit, queryRoot, light)) return false;
+        const matchesList = (): boolean => matchesSelectorList(element, pseudo.arg, scope, limit, allowLimit, queryRoot, light);
+        if (!(pseudo === leadIs?.pseudo ? withLayoutScores(leadIs.scores, matchesList) : matchesList())) return false;
       } else if (pseudo.kind === 'light') {
         if (!matchesSelectorList(element, pseudo.arg, scope, limit, allowLimit, queryRoot, true)) return false;
       } else if (pseudo.kind === 'nth-match') {
         if (element !== nthMatchPick(queryRoot, pseudo.arg, pseudo.index, light)) return false;
       } else if (isLayoutPseudo(pseudo)) {
-        if (layoutScore(pseudo.kind, element, layoutAnchors(queryRoot, pseudo.arg, light), pseudo.maxDistance) === undefined) return false;
+        const score = layoutScore(pseudo.kind, element, layoutAnchors(queryRoot, pseudo.arg, light), pseudo.maxDistance);
+        if (score === undefined) return false;
+        layoutScores?.set(element, score);
       }
     }
     return true;
@@ -2561,10 +2573,14 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     });
     validateItems(parsed);
   };
-  const sortsInDocOrder = (compound: { readonly css: string; readonly pseudos: readonly PwPseudo[] }): boolean => {
-    if (compound.css !== '*') return false;
+  const leadIsOf = (compound: { readonly css: string; readonly pseudos: readonly PwPseudo[] }): (PwPseudo & { readonly arg: string }) | undefined => {
+    if (compound.css !== '*') return undefined;
     const lead = compound.pseudos.find((p) => p.kind === 'is' || p.kind === 'light' || p.kind === 'nth-match');
-    if (lead?.kind !== 'is') return false;
+    return lead?.kind === 'is' ? lead : undefined;
+  };
+  const sortsInDocOrder = (compound: { readonly css: string; readonly pseudos: readonly PwPseudo[] }): boolean => {
+    const lead = leadIsOf(compound);
+    if (lead === undefined) return false;
     const args = split(lead.arg, (idx) => (lead.arg[idx] === ',' ? 1 : 0));
     if (args.length > 1) return true;
     const inner = complex(stripLeadingComments(args[0] ?? '').trim()).compounds.at(-1);
@@ -2649,29 +2665,27 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       if (candidates.length === 0) return [];
     }
     if (!scoped && !hasPseudo && items.every((item) => item.combinators.length === 0)) return candidates.filter((element) => elMatches(element, text));
-    const matched = candidates.filter((element) => {
+    const scores = new Map<Element, number>();
+    const leadScores = new Map<Element, number>();
+    const soleTerminal = items.length === 1 ? items[0]!.compounds.at(-1) : undefined;
+    const lead = soleTerminal === undefined ? undefined : leadIsOf(soleTerminal);
+    const outerLead = leadIs;
+    leadIs = soleTerminal === undefined || lead === undefined ? undefined : { pseudo: lead, scores: sortsInDocOrder(soleTerminal) ? undefined : leadScores };
+    const matched = withLayoutScores(items.length === 1 ? scores : undefined, () => candidates.filter((element) => {
       const fromSibling = siblingCandidates.has(element);
       return items.some((item) => {
         if (fromSibling && !item.leadingSibling) return false;
         if (item.terminalLight && rootNodeOf(element) !== scopeRootNode) return false;
         return matchesFrom(element, item.compounds, item.combinators, item.compounds.length - 1, from, limit, item.scoped, scope, light);
       });
-    });
-    const layoutPseudos = items.length === 1
-      ? items[0]!.compounds.at(-1)!.pseudos.filter(isLayoutPseudo)
-      : [];
-    let ordered = matched;
-    if (layoutPseudos.length > 0) {
-      const scoreOf = (el: Element): number => {
-        let total = 0;
-        for (const p of layoutPseudos) {
-          total += layoutScore(p.kind, el, layoutAnchors(scope, p.arg, light), p.maxDistance) ?? Number.MAX_SAFE_INTEGER;
-        }
-        return total;
-      };
-      ordered = matched.map((el, at) => ({ el, score: scoreOf(el), at })).toSorted((a, b) => a.score - b.score || a.at - b.at).map(({ el }) => el);
-    }
-    return ordered;
+    }));
+    leadIs = outerLead;
+    if (scores.size === 0 && leadScores.size === 0) return matched;
+    const rank = (byElement: ReadonlyMap<Element, number>, el: Element): number => byElement.get(el) ?? Number.MAX_SAFE_INTEGER;
+    return matched
+      .map((el, at) => ({ el, at }))
+      .toSorted((a, b) => rank(scores, a.el) - rank(scores, b.el) || rank(leadScores, a.el) - rank(leadScores, b.el) || a.at - b.at)
+      .map(({ el }) => el);
   };
   const queryText = (scope: QueryRoot, body: string, light = false): Element[] => {
     const trimmed = body.trim();

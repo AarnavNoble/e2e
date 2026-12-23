@@ -500,6 +500,19 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright(':is(:is(.seat, .berth))', ['3a', '9a']);
   });
 
+  it('orders layout matches by the last layout pseudo-class, including one inside :is(), as Playwright does', async () => {
+    await setBoth(`
+      <style>button, div { display: block; width: 100px; height: 40px }</style>
+      <div id="front">Front</div><button data-testid="1a">1A</button><button data-testid="2a">2A</button><div id="exit">Exit</div>
+    `);
+    await expectSameAsPlaywright('button:below(#front):above(#exit)', ['2a', '1a']);
+    await expectSameAsPlaywright('button:above(#exit):below(#front)', ['1a', '2a']);
+    await expectSameAsPlaywright(':is(button:above(#exit))', ['2a', '1a']);
+    await expectSameAsPlaywright('button:is(:above(#exit))', ['2a', '1a']);
+    await expectSameAsPlaywright(':is(button:above(#exit), span)', ['1a', '2a']);
+    await expectSameAsPlaywright(':is(:is(button:above(#exit), span))', ['1a', '2a']);
+  });
+
   it('validates CSS syntax up front while matching Playwright on empty-prefix non-CSS chains, shorthand quotes, and uppercase pseudo-classes', async () => {
     await setBoth(`
       <article data-testid="art">First</article>
