@@ -1032,7 +1032,7 @@ async function holding<T>(page: CdpPage, budget: CallBudget, down: () => Promise
 }
 
 async function hover(step: Step): Promise<void> {
-  const target = await actionableTarget(step, false);
+  const target = await actionableTarget(step, false, { followFrame: true });
   step.budget.check();
   const group = newObjectGroup();
   let watched: { readonly page: CdpPage; readonly frameId: string; readonly objectId: string } | undefined;
@@ -1056,7 +1056,7 @@ async function hover(step: Step): Promise<void> {
     if (watched === undefined) release();
     else void op(watched, 'pointerReached').catch(() => undefined).finally(release);
   }
-  await confirmUnderPointer(step, target, false);
+  await confirmUnderPointer(step, target, false, true);
 }
 
 async function frameMoved(step: Step, target: ActionableTarget): Promise<boolean> {

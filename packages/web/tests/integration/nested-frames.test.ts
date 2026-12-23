@@ -397,20 +397,23 @@ describe('nested frame locators', () => {
       expect(untouched!.states?.checked).toBe(false);
     });
 
-    it('clicks inside an ancestor iframe that never stops moving, as Playwright does', async () => {
+    it.each([
+      ['clicks', 'tap', 'onclick'],
+      ['hovers', 'hover', 'onmousemove'],
+    ] as const)('%s inside an ancestor iframe that never stops moving, as Playwright does', async (_, kind, handler) => {
       await page.setContent(`
         <style>@keyframes float { to { transform: translateX(72px) } }</style>
         <iframe
           id="moving"
           title="moving"
           style="width:320px;height:180px;border:0;animation:float 800ms linear infinite alternate"
-          srcdoc="${attribute('<body style="margin:0"><button id="go" style="width:240px;height:45px" onclick="this.textContent = \'Clicked\'">Go</button></body>')}"
+          srcdoc="${attribute(`<body style="margin:0"><button id="go" style="width:240px;height:45px" ${handler}="this.textContent = 'Done'">Go</button></body>`)}"
         ></iframe>
       `);
       await expect.poll(() => handle.locate(withinFrames(['#moving'], buttonNamed('Go')), operation).catch(() => [])).toHaveLength(1);
       const [btn] = await handle.locate(withinFrames(['#moving'], buttonNamed('Go')), operation);
-      await handle.perform(btn!.ref, { kind: 'tap' }, call({ signal, timeoutMs: 3_000 }));
-      expect(await page.evaluate(() => document.querySelector<HTMLIFrameElement>('#moving')!.contentDocument!.querySelector('#go')!.textContent)).toBe('Clicked');
+      await handle.perform(btn!.ref, { kind }, call({ signal, timeoutMs: 3_000 }));
+      expect(await page.evaluate(() => document.querySelector<HTMLIFrameElement>('#moving')!.contentDocument!.querySelector('#go')!.textContent)).toBe('Done');
     });
 
     it.each([

@@ -329,8 +329,8 @@ function polygonArea(polygon: readonly ViewportPoint[]): number {
   return Math.abs(twice) / 2;
 }
 
-export async function confirmUnderPointer(target: NodeTarget, found: ActionableTarget, enabled = true): Promise<void> {
-  const missed = await missedUnderPointer(target, found, enabled);
+export async function confirmUnderPointer(target: NodeTarget, found: ActionableTarget, enabled = true, followFrame = false): Promise<void> {
+  const missed = await missedUnderPointer(target, found, enabled, followFrame);
   if (missed !== undefined) throw stale(missed);
 }
 
