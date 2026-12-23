@@ -33,7 +33,7 @@ export function validateJudgmentResponse(value: unknown): ProtocolValidation<Jud
   if (record['protocolVersion'] !== 'agent-judgment-2') return fail('unknown protocolVersion');
   const verdict = record['verdict'];
   if (!isJudgmentVerdict(verdict)) return fail('verdict must be "holds", "fails", or "inconclusive"');
-  const explanation = asBoundedString(record['explanation'], 0, EXPLANATION_MAX_LENGTH);
+  const explanation = asExplanation(record['explanation']);
   if (explanation === null) return fail('explanation must be a bounded string');
   return {
     ok: true,
@@ -112,7 +112,7 @@ export function validateExtractResponse(value: unknown): ProtocolValidation<Extr
   if (record['found'] !== false) return fail('found must be true or false');
   const missing = record['missing'];
   if (missing === null || missing === undefined) return { ok: true, value: { found: false, missing: undefined } };
-  const bounded = asBoundedString(missing, 0, EXPLANATION_MAX_LENGTH);
+  const bounded = asExplanation(missing);
   if (bounded === null) return fail('missing must be a bounded string or null');
   return { ok: true, value: { found: false, missing: bounded.trim() === '' ? undefined : bounded } };
 }
@@ -140,13 +140,6 @@ function asClosedRecord(
   return value as Record<string, unknown>;
 }
 
-function asBoundedString(value: unknown, min: number, max: number): string | null {
-  if (typeof value !== 'string') return null;
-  const length = codePointLength(value);
-  if (length < min || length > max) return null;
-  return value;
-}
-
-function codePointLength(value: string): number {
-  return [...value].length;
+function asExplanation(value: unknown): string | null {
+  return typeof value === 'string' && [...value].length <= EXPLANATION_MAX_LENGTH ? value : null;
 }

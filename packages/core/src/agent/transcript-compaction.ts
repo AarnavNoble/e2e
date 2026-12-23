@@ -120,17 +120,9 @@ const SCREENSHOT_ELIDED_NOTICE: TextPart = {
   text: '[earlier screenshot elided; the newest screenshots show the current screen]',
 };
 
-export interface CompactScreenshotHistoryOptions {
-  readonly preserve?: number;
-  readonly batch?: number;
-}
-
-export function compactScreenshotHistory(
-  messages: ModelMessage[],
-  options: CompactScreenshotHistoryOptions = {},
-): ModelMessage[] {
-  const stale = transcriptParts(messages).filter(carriesImage).length - (options.preserve ?? SCREENSHOT_PRESERVE_COUNT);
-  if (stale < (options.batch ?? SCREENSHOT_ELIDE_BATCH)) return messages;
+export function compactScreenshotHistory(messages: ModelMessage[]): ModelMessage[] {
+  const stale = transcriptParts(messages).filter(carriesImage).length - SCREENSHOT_PRESERVE_COUNT;
+  if (stale < SCREENSHOT_ELIDE_BATCH) return messages;
   return rewriteOldestParts(messages, stale, {
     user: (part) => (isImage(part) ? SCREENSHOT_ELIDED_NOTICE : undefined),
     tool: (part) => {

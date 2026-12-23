@@ -130,16 +130,22 @@ describe('compactScreenHistory', () => {
   });
 
   it('keeps the notice that replaced a screenshot when the screen beside it is elided', () => {
-    const messages = [opening, pixelScreenResult('c1', 'b1'), pixelScreenResult('c2', 'b2')];
-    const compacted = compactScreenHistory(compactScreenshotHistory(messages, { preserve: 1, batch: 1 }), { keepStaleBytes: 0 });
-    expect(toolOutput(compacted[1]!)).toEqual({
+    const messages = [opening, ...['1', '2', '3', '4', '5'].map((n) => pixelScreenResult(`c${n}`, `b${n}`))];
+    const compacted = compactScreenHistory(compactScreenshotHistory(messages), { keepStaleBytes: 0 });
+    for (const index of [1, 2, 3]) {
+      expect(toolOutput(compacted[index]!)).toEqual({
+        type: 'content',
+        value: [
+          { type: 'text', text: expect.stringContaining('[earlier screen elided') },
+          { type: 'text', text: '[earlier screenshot elided; the newest screenshots show the current screen]' },
+        ],
+      });
+    }
+    expect(toolOutput(compacted[4]!)).toEqual({
       type: 'content',
-      value: [
-        { type: 'text', text: expect.stringContaining('[earlier screen elided') },
-        { type: 'text', text: '[earlier screenshot elided; the newest screenshots show the current screen]' },
-      ],
+      value: [{ type: 'text', text: expect.stringContaining('[earlier screen elided') }, image],
     });
-    expect(compacted[2]).toEqual(messages[2]);
+    expect(compacted[5]).toEqual(messages[5]);
   });
 
   it('shrinks a pixel-mode history on the budget-free pass the overflow retry runs after the cache-friendly pass kept it', () => {
