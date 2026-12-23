@@ -2290,6 +2290,32 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('keeps the networkidle a document without a load event reached when a hash navigation follows an open request', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.navigate(`${origin}/open-frame`, { timeoutMs: 5_000, waitUntil: 'networkidle' });
+      await own.evaluateMainWorld(own.mainFrame, 'fetch("/stream").then(response => response.body.getReader().read())');
+      await own.navigate(`${origin}/open-frame#shipments`, { timeoutMs: 5_000, waitUntil: 'networkidle' });
+      expect(own.url()).toBe(`${origin}/open-frame#shipments`);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('keeps the networkidle a document reached when a hash navigation follows an open request', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.waitForLoadState('networkidle', 5_000);
+      await own.evaluateMainWorld(own.mainFrame, 'fetch("/stream").then(response => response.body.getReader().read())');
+      await own.navigate(`${origin}/plain#shipments`, { timeoutMs: 5_000, waitUntil: 'networkidle' });
+      expect(own.url()).toBe(`${origin}/plain#shipments`);
+      await own.evaluateMainWorld(own.mainFrame, 'new Promise((resolve) => { const frame = document.createElement("iframe"); frame.srcdoc = "<script>fetch(\'/stream\')</script>"; frame.onload = resolve; document.body.append(frame); })');
+      await expect(own.navigate(`${origin}/plain#returns`, { timeoutMs: 1_000, waitUntil: 'networkidle' })).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    } finally {
+      await own.close();
+    }
+  });
+
   it('waits for a nested worker request only until its document goes away', async () => {
     const own = await tab('/plain');
     try {
