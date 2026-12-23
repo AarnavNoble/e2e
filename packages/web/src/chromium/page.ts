@@ -110,9 +110,30 @@ const CALL_FOLLOW_LABEL = withOwnBuiltins(`function (id) {
 
 const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
   const mayAffectGeometry = ${mayAffectGeometry.toString()};
-  const matrixOf = (style) => {
+  const translationOf = (style, element) => {
+    if (!style.translate || style.translate === 'none') return undefined;
+    const found = [];
+    let current = '';
+    let depth = 0;
+    for (const char of style.translate) {
+      if (char === '(') depth += 1;
+      else if (char === ')') depth -= 1;
+      if (char === ' ' && depth === 0) {
+        found.push(current);
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    const [tx, ty = '0px', tz = '0px'] = [...found, current];
+    const resolve = (value, size) => value.replace(/(-?[0-9.]+)%/g, (_, share) => (parseFloat(share) * size) / 100 + 'px');
+    return 'translate3d(' + resolve(tx, element.offsetWidth ?? 0) + ',' + resolve(ty, element.offsetHeight ?? 0) + ',' + tz + ')';
+  };
+  const matrixOf = (style, element) => {
     if (typeof DOMMatrix !== 'function') return undefined;
     const parts = [];
+    const translation = translationOf(style, element);
+    if (translation !== undefined) parts.push(translation);
     if (style.rotate && style.rotate !== 'none') {
       const turn = style.rotate.split(' ');
       parts.push(turn.length === 1 ? 'rotate(' + turn[0] + ')' : turn.length === 2 ? 'rotate' + turn[0].toUpperCase() + '(' + turn[1] + ')' : 'rotate3d(' + turn.join(',') + ')');
@@ -122,44 +143,98 @@ const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
       parts.push('scale3d(' + sx + ',' + sy + ',' + sz + ')');
     }
     if (style.transform && style.transform !== 'none') parts.push(style.transform);
-    return parts.length === 0 ? undefined : new DOMMatrix(parts.join(' '));
+    if (parts.length === 0) return undefined;
+    try {
+      return new DOMMatrix(parts.join(' '));
+    } catch (cause) {
+      if (translation === undefined) throw cause;
+      return parts.length === 1 ? undefined : new DOMMatrix(parts.slice(1).join(' '));
+    }
   };
   const zoomOf = (computed) => {
     const value = parseFloat(computed.zoom);
     return Number.isFinite(value) && value > 0 ? value : 1;
   };
   const above = (element) => element.assignedSlot ?? element.parentElement ?? (element.getRootNode().host ?? null);
+  const topSelector = [':modal', ':popover-open', ':fullscreen'].filter((selector) => {
+    try {
+      Element.prototype.matches.call(this, selector);
+      return true;
+    } catch {
+      return false;
+    }
+  }).join(', ');
+  const onTop = (element) => topSelector !== '' && Element.prototype.matches.call(element, topSelector);
+  const drawsTransform = (element, computed) => computed.display !== 'contents' && (computed.display !== 'inline' || element === this || element instanceof SVGElement);
+  const laidAt = (element) => {
+    let x = 0;
+    let y = 0;
+    for (let at = element; at instanceof HTMLElement; at = at.offsetParent) {
+      x += at.offsetLeft;
+      y += at.offsetTop;
+      const parent = at.offsetParent;
+      if (parent instanceof HTMLElement) {
+        x += parent.clientLeft - parent.scrollLeft;
+        y += parent.clientTop - parent.scrollTop;
+      }
+    }
+    return { x, y };
+  };
+  const levelOf = (element, computed) => {
+    const origin = computed.transformOrigin.split(' ').map((part) => parseFloat(part) || 0);
+    const perspective = parseFloat(computed.perspective);
+    const perspectiveOrigin = computed.perspectiveOrigin.split(' ').map((part) => parseFloat(part) || 0);
+    return { element, matrix: matrixOf(computed, element), origin, perspective: perspective > 0 ? perspective : undefined, perspectiveOrigin };
+  };
   const measure = () => {
     const style = getComputedStyle(this);
     const width = this.offsetWidth;
     const height = this.offsetHeight;
-    const origin = style.transformOrigin.split(' ').map((part) => parseFloat(part) || 0);
-    const matrix = matrixOf(style);
     let zoom = zoomOf(style);
-    // The transforms around the iframe, outermost last: [a, b, c, d] maps (px, py) to (a * px + c * py, b * px + d * py).
-    let around = [1, 0, 0, 1];
+    const levels = [levelOf(this, style)];
     const hasGeoAnim = (el) => el.getAnimations?.().some((animation) => (animation.pending || animation.playState === 'running') && mayAffectGeometry(animation)) ?? false;
     let animated = hasGeoAnim(this);
+    let layered = onTop(this);
     for (let at = above(this); at !== null; at = above(at)) {
-      if (!animated && hasGeoAnim(at)) animated = true;
       const atStyle = getComputedStyle(at);
       zoom *= zoomOf(atStyle);
-      const outer = matrixOf(atStyle);
-      if (outer === undefined) continue;
-      const [a, b, c, d] = around;
-      around = [outer.a * a + outer.c * b, outer.b * a + outer.d * b, outer.a * c + outer.c * d, outer.b * c + outer.d * d];
+      if (layered) continue;
+      if (!animated && hasGeoAnim(at)) animated = true;
+      layered = onTop(at);
+      if (!drawsTransform(at, atStyle)) continue;
+      const level = levelOf(at, atStyle);
+      if (level.matrix !== undefined || level.perspective !== undefined) levels.push(level);
     }
+    const offsets = levels.map((level, index) => {
+      const next = levels[index + 1];
+      if (next === undefined) return { x: 0, y: 0 };
+      const inner = laidAt(level.element);
+      const outer = laidAt(next.element);
+      return { x: inner.x - outer.x, y: inner.y - outer.y };
+    });
     const map = (px, py) => {
       let mapped = { x: px, y: py };
-      if (matrix !== undefined) {
-        const at = matrix.transformPoint({ x: px - origin[0], y: py - origin[1], z: 0, w: 1 });
+      for (let index = 0; index < levels.length; index += 1) {
+        const { element, matrix, origin } = levels[index];
+        const next = levels[index + 1];
+        const offset = offsets[index];
+        const deep = next?.perspective !== undefined && next.element === above(element) && typeof DOMMatrix === 'function';
+        if (matrix === undefined && !deep) {
+          mapped = { x: mapped.x + offset.x, y: mapped.y + offset.y };
+          continue;
+        }
+        let step = new DOMMatrix();
+        if (deep) {
+          const [ox = 0, oy = 0] = next.perspectiveOrigin;
+          step = step.translate(ox, oy).multiply(new DOMMatrix('perspective(' + next.perspective + 'px)')).translate(-ox, -oy);
+        }
+        step = step.translate(offset.x, offset.y);
+        if (matrix !== undefined) step = step.translate(origin[0] ?? 0, origin[1] ?? 0, origin[2] ?? 0).multiply(matrix).translate(-(origin[0] ?? 0), -(origin[1] ?? 0), -(origin[2] ?? 0));
+        const at = step.transformPoint({ x: mapped.x, y: mapped.y, z: 0, w: 1 });
         const w = at.w === 0 ? 1 : at.w;
-        mapped = { x: at.x / w + origin[0], y: at.y / w + origin[1] };
+        mapped = { x: at.x / w, y: at.y / w };
       }
-      return {
-        x: (around[0] * mapped.x + around[2] * mapped.y) * zoom,
-        y: (around[1] * mapped.x + around[3] * mapped.y) * zoom,
-      };
+      return { x: mapped.x * zoom, y: mapped.y * zoom };
     };
     const corners = [map(0, 0), map(width, 0), map(0, height), map(width, height)];
     const bounds = this.getBoundingClientRect();

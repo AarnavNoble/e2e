@@ -39,6 +39,8 @@ const ROUTES: Readonly<Record<string, string>> = {
   '/unchanged': framed('scale:1;rotate:0deg'),
   '/in-inline': framed('', (iframe) => `<span style="transform:scale(2)">${iframe}</span>`),
   '/in-contents': framed('', (iframe) => `<div style="display:contents;transform:scale(2)">${iframe}</div>`),
+  '/in-perspective': framed('transform:rotateY(50deg)', (iframe) => `<div style="perspective:300px">${iframe}</div>`),
+  '/in-perspective-pushed': framed('translate:0 0 120px;transform:rotateY(30deg)', (iframe) => `<div style="perspective:300px">${iframe}</div>`),
   '/in-dialog': framed('', (iframe) => `<div style="transform:scaleX(-1)"><dialog style="margin:0;padding:0;border:0;width:300px;height:140px">${iframe}</dialog></div><script>document.querySelector('dialog').showModal()</script>`),
   '/offset-calc': framed('translate:calc(10% + 2px) 3px'),
   '/fractional': framed('width:33.3333%'),
@@ -87,6 +89,15 @@ describe('an iframe a CSS transform draws', () => {
     for (const route of ['/moved', '/scaled', '/pushed', '/offset-calc', '/dialog-tilted', '/flipped-twice', '/turned-back', '/bordered-perspective', '/bordered-scaled', '/full-turn']) {
       await session.screen.navigate(route);
       await session.screen.frameLocator('iframe').getByRole('button', 'Right').tap({ position: { x: 10, y: 10 } });
+      expect(await session.screen.evaluate<string[]>('window.clicked'), route).toEqual(['Right']);
+    }
+  }, 60_000);
+
+  it('taps an element of a frame in a modal dialog under a transformed ancestor, in an inline element a transform does not draw, and turned under a perspective', async () => {
+    await using session = await launch(prepared);
+    for (const route of ['/in-dialog', '/in-inline', '/in-perspective', '/in-perspective-pushed']) {
+      await session.screen.navigate(route);
+      await session.screen.frameLocator('iframe').getByRole('button', 'Right').tap({ timeout: 3000 });
       expect(await session.screen.evaluate<string[]>('window.clicked'), route).toEqual(['Right']);
     }
   }, 60_000);
@@ -155,6 +166,8 @@ describe('an iframe a CSS transform draws', () => {
         '/unchanged': { x: 50, y: 50, width: 100, height: 40 },
         '/in-inline': { x: 50, y: 50, width: 100, height: 40 },
         '/in-contents': { x: 50, y: 50, width: 100, height: 40 },
+        '/in-perspective': undefined,
+        '/in-perspective-pushed': undefined,
         '/in-dialog': { x: 50, y: 50, width: 100, height: 40 },
         '/offset-calc': { x: 72, y: 53, width: 100, height: 40 },
         '/fractional': { x: 50, y: 50, width: 100, height: 40 },
