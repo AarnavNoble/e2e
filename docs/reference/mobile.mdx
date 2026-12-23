@@ -425,7 +425,11 @@ export default {
 
 `app.launchArguments` and `app.permissions` ride every fresh launch of the
 pinned app: `app.open()` and the launch `screen.navigate()` makes.
-`context.storage.clear()` resets the permissions with the data.
+`context.storage.clear()` resets the permissions with the data. The next fresh
+launch applies `app.permissions` again, and the OS asks for the others. A local
+or Limrun iOS simulator keeps the notification permission, which `simctl` cannot
+reset. If the simulator's runtime cannot reset them, or Revyl declines the
+reset, it keeps them all and the clear still succeeds.
 
 ```ts title="e2e.config.ts"
 export default {

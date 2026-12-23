@@ -37,7 +37,7 @@ import {
 } from '@e2e-dev/core/engine';
 import { obj } from './objects.ts';
 import type { MobileAppDeclaration } from './app.ts';
-import { appNotInstalled, daemonRequestSent, densityUnknown, isAppNotRunning, isDensityUnknown, isIncompleteAndroidCapture, isNoActiveRecording, isNoSession, isSessionAlreadyActive, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr, translateError } from './errors.ts';
+import { appNotInstalled, daemonRequestSent, densityUnknown, isAppNotRunning, isDensityUnknown, isIncompleteAndroidCapture, isNoActiveRecording, isNoSession, isProviderRefusal, isSessionAlreadyActive, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr, translateError } from './errors.ts';
 import { pointerInteraction, DEFAULT_LONG_PRESS_MS, MAX_TAP_COUNT } from './actions.ts';
 import { resolveExpression } from './locate.ts';
 import { stopProviderRecording, type ProviderRecording } from './provider-recording.ts';
@@ -2351,6 +2351,13 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
         throw appNotInstalled(error, app, this.where, 'clear app state of');
       });
       this.forgetRemovedApp(app, app, true);
+      if (this.options.platform !== 'ios') return;
+      try {
+        await this.permission('all', 'reset', app, operation.signal);
+      } catch (cause) {
+        const unsupportedReset = cause instanceof EngineError && cause.code === 'UNSUPPORTED_CAPABILITY';
+        if (!unsupportedReset && !isProviderRefusal(cause)) throw cause;
+      }
     });
   }
 

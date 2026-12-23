@@ -95,7 +95,10 @@ describe('lifecycle', () => {
     expect(h.fake.lastArgs('apps.open')).toMatchObject({ app: 'Settings', relaunch: true });
     await handle.openApp!({ app }, operation());
     await handle.reset!(operation());
-    expect(h.fake.lastArgs('settings.update')).toMatchObject({ setting: 'clear-app-state', app: 'Settings' });
+    expect(h.fake.calls.slice(-2).map((call) => call.args)).toMatchObject([
+      { setting: 'clear-app-state', app: 'Settings' },
+      { setting: 'permission', permission: 'all', state: 'reset', app: 'Settings' },
+    ]);
     await handle.dispose(cleanup());
   });
 
@@ -105,7 +108,7 @@ describe('lifecycle', () => {
     const handle = await h.open();
     await handle.openApp!(undefined, operation());
     await handle.reset!(operation());
-    expect(h.fake.lastArgs('settings.update')).toEqual({ platform: 'ios', setting: 'clear-app-state', state: 'clear', app: 'Settings' });
+    expect(h.fake.lastArgs('settings.update')).toEqual({ platform: 'ios', setting: 'permission', permission: 'all', state: 'reset', app: 'Settings' });
     await expect(handle.observe!({}, operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
     expect(h.fake.methods().filter((m) => m === 'apps.open')).toHaveLength(1);
     await handle.openApp!(undefined, operation());
@@ -463,7 +466,7 @@ describe('lifecycle', () => {
     await h.handle.openApp!({ restart: true }, operation());
     expect(h.fake.lastArgs('apps.open')).toEqual({ snapshot: false, app: 'com.example.app', platform: 'ios', relaunch: true });
     await h.handle.reset!(operation());
-    expect(h.fake.lastArgs('settings.update')).toEqual({ platform: 'ios', setting: 'clear-app-state', state: 'clear', app: 'com.example.app' });
+    expect(h.fake.lastArgs('settings.update')).toEqual({ platform: 'ios', setting: 'permission', permission: 'all', state: 'reset', app: 'com.example.app' });
     expect(h.fake.methods().filter((m) => m === 'apps.install')).toHaveLength(1);
 
     await h.surface.installApp('build/App.app', {}, signal);

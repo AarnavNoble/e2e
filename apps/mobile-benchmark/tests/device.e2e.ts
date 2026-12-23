@@ -1,12 +1,13 @@
 import { expect, openScenario, test } from './fixtures.ts';
 
+const ALERT_PLATFORMS = process.env.CI === 'true' ? { platforms: ['android'] } : {};
+
 test.describe('permission prompt', () => {
   test.beforeEach(async ({ context }) => {
     await context.setPermission('microphone', 'reset');
     await openScenario(context, 'Permission Prompt');
   });
 
-  const ALERT_PLATFORMS = process.env.CI === 'true' ? { platforms: ['android'] } : {};
   test('allowing the system dialog enables the microphone', ALERT_PLATFORMS, async ({ context, screen }) => {
     await screen.getByTestId('request-permission').tap();
     await context.alert('accept');
@@ -24,6 +25,15 @@ test.describe('permission prompt', () => {
     await screen.getByTestId('request-permission').tap();
     await expect(screen.getByTestId('success-message')).toHaveText('Microphone enabled');
   });
+});
+
+test('storage.clear() makes the app ask for a granted permission again', ALERT_PLATFORMS, async ({ context, screen }) => {
+  await context.setPermission('microphone', 'grant');
+  await context.storage.clear();
+  await openScenario(context, 'Permission Prompt');
+  await screen.getByTestId('request-permission').tap();
+  await context.alert('accept');
+  await expect(screen.getByTestId('success-message')).toHaveText('Microphone enabled');
 });
 
 test('permissions all grants the microphone without a system dialog', async ({ app, context, screen }) => {

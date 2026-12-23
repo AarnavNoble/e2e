@@ -156,6 +156,10 @@ export function isSessionAlreadyActive(cause: unknown): boolean {
   return SESSION_ALREADY_ACTIVE.test(normalizeAgentDeviceError(cause).message);
 }
 
+export function isProviderRefusal(error: unknown): boolean {
+  return error instanceof Error && details(error.cause).reason === 'provider-refused';
+}
+
 export function translateError(cause: unknown, operation: string, where?: string): Error {
   if (isClassified(cause)) return cause;
   if (cause instanceof Error && cause.name === 'AbortError') return cancelled(`${operation} cancelled`);
