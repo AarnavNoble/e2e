@@ -3242,7 +3242,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       }
       const style = getComputedStyle(el);
       if (style.display === 'contents') {
-        for (let child = firstChildOf(el); child !== null; child = nextSiblingOf(child)) {
+        const assigned = el instanceof HTMLSlotElement ? el.assignedNodes() : [];
+        for (const child of assigned.length > 0 ? assigned : Array.from(rawChildNodesOf(el))) {
           if (nodeTypeOf(child) === 1 && !isAriaHidden(child as Element)) return false;
           if (nodeTypeOf(child) === 3 && style.visibility === 'visible') {
             const range = ownerDocOf(el).createRange();

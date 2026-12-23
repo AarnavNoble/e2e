@@ -260,6 +260,13 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=button[name="Down 5%"s]', ['shown-chart-ref']);
   });
 
+  it('leaves aria-hidden text out of a raw role= name read through aria-labelledby from a slot with assigned content, as Playwright does', async () => {
+    await setBoth('<guest-field><span slot="label">Guest <span aria-hidden="true">*</span></span></guest-field>', () => {
+      document.querySelector('guest-field')!.attachShadow({ mode: 'open' }).innerHTML = '<slot name="label" id="label"></slot><input aria-labelledby="label" data-testid="guest">';
+    });
+    await expectSameAsPlaywright('role=textbox[name="Guest"]', ['guest']);
+  });
+
   it('aligns raw role= names that hold a presentational icon, whose alt and title add nothing', async () => {
     await setBoth(`
       <button data-testid="pres-alt"><img role="presentation" alt="icon">Dismiss</button>
