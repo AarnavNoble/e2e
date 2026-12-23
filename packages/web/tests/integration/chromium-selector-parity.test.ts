@@ -490,6 +490,16 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect((await handle.locate(byRole('banner'), op)).map((node) => node.testId)).toEqual(['feed-header']);
   });
 
+  it('orders a single-selector :is() like its inner selector across an open shadow root, and a selector list in document order', async () => {
+    await setBoth('<seat-map></seat-map><button class="seat" data-testid="9a">9A</button>', () => {
+      document.querySelector('seat-map')!.attachShadow({ mode: 'open' }).innerHTML = '<button class="seat" data-testid="3a">3A</button>';
+    });
+    await expectSameAsPlaywright(':is(.seat)', ['9a', '3a']);
+    await expectSameAsPlaywright(':where(.seat):visible', ['9a', '3a']);
+    await expectSameAsPlaywright(':is(.seat, .berth)', ['3a', '9a']);
+    await expectSameAsPlaywright(':is(:is(.seat, .berth))', ['3a', '9a']);
+  });
+
   it('validates CSS syntax up front while matching Playwright on empty-prefix non-CSS chains, shorthand quotes, and uppercase pseudo-classes', async () => {
     await setBoth(`
       <article data-testid="art">First</article>

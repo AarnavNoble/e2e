@@ -2561,6 +2561,15 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     });
     validateItems(parsed);
   };
+  const sortsInDocOrder = (compound: { readonly css: string; readonly pseudos: readonly PwPseudo[] }): boolean => {
+    if (compound.css !== '*') return false;
+    const lead = compound.pseudos.find((p) => p.kind === 'is' || p.kind === 'light' || p.kind === 'nth-match');
+    if (lead?.kind !== 'is') return false;
+    const args = split(lead.arg, (idx) => (lead.arg[idx] === ',' ? 1 : 0));
+    if (args.length > 1) return true;
+    const inner = complex(stripLeadingComments(args[0] ?? '').trim()).compounds.at(-1);
+    return inner !== undefined && sortsInDocOrder(parseCompound(inner));
+  };
   const css = (scope: QueryRoot, text: string, light = false): Element[] => {
     const trimmed = text.trim();
     const topNth = parseTopLevelNthMatch(trimmed);
@@ -2617,10 +2626,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     const from = isElementScope ? (scope as Element) : ((scope as Partial<Document>).documentElement ?? null);
     if (scoped && from !== null && nodeTypeOf(rootNodeOf(from)) === 11 && (rootNodeOf(from) as ShadowRoot).mode === 'closed') return [];
     const limit = isElementScope ? (scope as Element) : null;
-    const useDocOrder = !light && (items.length > 1 || items.some((item) => {
-      const terminal = item.compounds.at(-1)!;
-      return terminal.css === '*' && terminal.pseudos.some((p) => p.kind === 'is');
-    }));
+    const useDocOrder = !light && (items.length > 1 || items.some((item) => sortsInDocOrder(item.compounds.at(-1)!)));
     const candidates: Element[] = [];
     if (scoped && isElementScope) candidates.push(scope as Element);
     const deepTraversal = useDocOrder ? deepDocOrder : deep;
