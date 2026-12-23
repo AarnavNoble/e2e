@@ -878,7 +878,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const line = el as SVGLineElement;
       points = [[line.x1.animVal.value, line.y1.animVal.value], [line.x2.animVal.value, line.y2.animVal.value]];
     } else if (tag === 'polyline' || tag === 'polygon') {
-      const list = (el as SVGPolylineElement).points;
+      const list = (el as SVGPolylineElement).animatedPoints;
       points = Array.from({ length: list.numberOfItems }, (_, k): Point => [list.getItem(k).x, list.getItem(k).y]);
     }
     return points === null || points.length === 0 ? mappedBox(matrix, box, 0) : boxAround(points.map((point) => mappedPoint(matrix, point)));
@@ -896,7 +896,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (!shape.startsWith('M')) return undefined;
       joins = !/^Mnn(?:L?nn|[HV]n)$/.test(shape);
     } else if (tag === 'polyline' || tag === 'polygon') {
-      const points = (el as SVGPolylineElement).points.numberOfItems;
+      const points = (el as SVGPolylineElement).animatedPoints.numberOfItems;
       if (points === 0) return undefined;
       joins = tag === 'polygon' || points !== 2;
     } else if (tag !== 'line' && (box.width <= 0 || box.height <= 0)) {

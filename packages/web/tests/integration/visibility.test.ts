@@ -185,6 +185,14 @@ describe('the bounding box', () => {
     expect(reader!.height / 2).toBeCloseTo(size.height, 1);
   });
 
+  it('of an SVG shape: a non-scaling polyline measured on the points an animation sets', async () => {
+    await page.setContent('<body style="margin:0"><svg width="200" height="100"><polyline id="box" points="20,90 120,80" fill="none" stroke="teal" stroke-width="4" vector-effect="non-scaling-stroke"><set attributeName="points" to="20,90 60,60 120,80 180,40" begin="0s"/></polyline></svg></body>');
+    await page.waitForFunction(() => document.querySelector<SVGPolylineElement>('#box')!.animatedPoints.numberOfItems === 4);
+    const { reader, playwright } = await boxOf('#box');
+    expect(reader).toEqual({ x: 12, y: 32, width: 176, height: 66 });
+    expect(reader).toEqual(playwright);
+  });
+
   it('of an SVG shape: a stroked line under display: none', async () => {
     await page.setContent('<body style="margin:8px"><div style="zoom:2"><svg width="300" height="200"><g style="display:none"><line id="box" x1="20" x2="240" y1="70" y2="70" stroke="teal" stroke-width="12"/></g></svg></div></body>');
     expect((await boxOf('#box')).reader).toBeNull();
