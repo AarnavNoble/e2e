@@ -245,11 +245,8 @@ describe('names from content and precedence', () => {
       <input type="submit" data-testid="submit-default">
       <input type="text" value="typed" data-testid="text">
     `);
-    await page.getByTestId('submit').evaluate((el: HTMLInputElement) => { el.value = 'Saving…'; });
-    const options = { testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' as const } };
-    const reads = await Promise.all(
-      (await page.locator('[data-testid]').all()).map((locator) => locator.evaluate(readSemanticsFunction<typeof options.mode>, options)),
-    );
+    await page.on(testIdSelector('submit'), (el) => { (el as HTMLInputElement).value = 'Saving…'; });
+    const reads = await Promise.all(['submit', 'button', 'reset', 'submit-default', 'text'].map((id) => page.readNode(testIdSelector(id))));
     expect(reads.map((raw) => [raw.testId, raw.text])).toEqual([
       ['submit', 'Saving…'],
       ['button', 'Cancel'],
@@ -257,7 +254,7 @@ describe('names from content and precedence', () => {
       ['submit-default', ''],
       ['text', ''],
     ]);
-    expect(await page.getByText('Saving…', { exact: true }).getAttribute('data-testid')).toBe('submit');
+    expect(await page.testIds({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Saving…', exact: true } } })).toEqual(['submit']);
   });
 
   it('leaves noscript fallback markup out of names and label text, as the role and label selectors do', async () => {
