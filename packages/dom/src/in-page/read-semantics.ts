@@ -2392,6 +2392,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const projectedText = (el: Element, style: CSSStyleDeclaration | undefined): string => {
     if (projection.lineText) return lineTextOf(el);
+    if (isButtonInput(el)) return valueOf(el);
     if (style?.visibility === 'visible') return shadowTextOf(el);
     if (style === undefined || !isHtml(el)) return paintableTextOf(el);
     const shown = shadowTextOf(el);

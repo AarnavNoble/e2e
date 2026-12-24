@@ -276,6 +276,29 @@ describe('names from content and precedence', () => {
     expect(JSON.stringify(reads)).not.toContain('hunter2');
   });
 
+  it('reads a button input\'s caption as its text, as the text selector does, and no other input\'s value', async () => {
+    await page.setContent(`
+      <input type="submit" value="Save" data-testid="submit">
+      <input type="button" value="Cancel" data-testid="button">
+      <input type="reset" value="Clear" data-testid="reset">
+      <input type="submit" data-testid="submit-default">
+      <input type="text" value="typed" data-testid="text">
+    `);
+    await page.getByTestId('submit').evaluate((el: HTMLInputElement) => { el.value = 'Saving…'; });
+    const options = { testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' as const } };
+    const reads = await Promise.all(
+      (await page.locator('[data-testid]').all()).map((locator) => locator.evaluate(readSemanticsFunction<typeof options.mode>, options)),
+    );
+    expect(reads.map((raw) => [raw.testId, raw.text])).toEqual([
+      ['submit', 'Saving…'],
+      ['button', 'Cancel'],
+      ['reset', 'Clear'],
+      ['submit-default', ''],
+      ['text', ''],
+    ]);
+    expect(await page.getByText('Saving…', { exact: true }).getAttribute('data-testid')).toBe('submit');
+  });
+
   it('leaves noscript fallback markup out of names and label text, as the role and label selectors do', async () => {
     await page.setContent(`
       <a href="#" data-testid="lazy-image"><img alt=""><noscript><img src="shoe.jpg" alt="Running shoe"></noscript>Running shoe</a>
