@@ -193,7 +193,7 @@ export async function actionableTarget(
       checked = viewed;
     } else if (probed.ok) {
       checked = probed;
-      if (probed.turned !== undefined && target.frameId === target.page.mainFrame) {
+      if (probed.turned !== undefined) {
         const aimed = await beforeDeadline(target, aimAtQuads(target, probed.turned));
         if (aimed === ENDED || target.call.signal.aborted) return reason;
         if (typeof aimed === 'string') {

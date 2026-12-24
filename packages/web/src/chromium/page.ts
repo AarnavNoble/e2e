@@ -438,6 +438,12 @@ function argument(value: unknown): Protocol.Runtime.CallArgument {
   return { value };
 }
 
+function drawnUpright(border: readonly number[]): boolean {
+  const [x1 = Number.NaN, y1 = Number.NaN, x2 = Number.NaN, y2 = Number.NaN, x3 = Number.NaN, y3 = Number.NaN, x4 = Number.NaN, y4 = Number.NaN] = border;
+  const near = (value: number): boolean => Math.abs(value) < 0.01;
+  return near(y2 - y1) && near(x4 - x1) && near(x3 - x2 - x4 + x1) && near(y3 - y2 - y4 + y1) && x2 > x1 && y4 > y1;
+}
+
 type FontFamilies = Protocol.Page.SetFontFamiliesRequest;
 
 const PLATFORM_FONTS: Readonly<Record<'linux' | 'mac' | 'win', FontFamilies>> = {
@@ -1349,7 +1355,8 @@ export class CdpPage {
   }
 
   async contentQuads(frameId: string, registryId: string): Promise<readonly (readonly number[])[]> {
-    const { session } = this.live(frameId);
+    const frame = this.live(frameId);
+    const { session } = frame;
     const objectGroup = newObjectGroup();
     try {
       const objectId = await this.resolveRegistryId(frameId, registryId, objectGroup);
@@ -1357,22 +1364,21 @@ export class CdpPage {
         if (cause instanceof ProtocolError && /Could not compute content quads/i.test(cause.message)) return { quads: [] };
         throw cause;
       });
-      if (frameId === this.mainFrameId || quads.length === 0) return quads;
-      const { result } = await session.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function () { return this.ownerDocument.documentElement; }', objectGroup });
-      if (result.objectId === undefined) return [];
-      const drawn = await session.send('DOM.getBoxModel', { objectId: result.objectId }).catch((cause: unknown) => {
+      if (frame.parentId === undefined || quads.length === 0 || this.live(frame.parentId).session !== session) return quads;
+      const { backendNodeId } = await session.send('DOM.getFrameOwner', { frameId });
+      const drawn = await session.send('DOM.getBoxModel', { backendNodeId }).catch((cause: unknown) => {
         if (cause instanceof ProtocolError && /Could not compute box model/i.test(cause.message)) return null;
         throw cause;
       });
-      const laid = await this.callOn<{ left: number; top: number; width: number }>(frameId, result.objectId, 'function () { const { left, top, width } = this.getBoundingClientRect(); return { left, top, width }; }');
-      if (drawn === null || laid.width <= 0) return [];
-      const xs = drawn.model.border.filter((_, index) => index % 2 === 0);
-      const ys = drawn.model.border.filter((_, index) => index % 2 === 1);
-      const left = Math.min(...xs);
-      const top = Math.min(...ys);
-      const scale = (Math.max(...xs) - left) / laid.width;
-      if (!(scale > 0)) return [];
-      return quads.map((quad) => quad.map((value, index) => index % 2 === 0 ? laid.left + (value - left) / scale : laid.top + (value - top) / scale));
+      const owner = await this.resolveBackendNode(frame.parentId, backendNodeId, objectGroup);
+      const zoom = await this.callOn<number>(frame.parentId, owner, 'function () { return this.currentCSSZoom ?? 1; }');
+      const view = await this.callOn<{ width: number; height: number }>(frameId, objectId, 'function () { const view = this.ownerDocument.defaultView; return { width: view.innerWidth, height: view.innerHeight }; }');
+      if (!(zoom > 0) || view.width <= 0 || view.height <= 0) return [];
+      if (drawn === null || !drawnUpright(drawn.model.content)) return [];
+      const [left = Number.NaN, top = Number.NaN, right = Number.NaN, , , bottom = Number.NaN] = drawn.model.content;
+      const scaleX = (right - left) / view.width;
+      const scaleY = (bottom - top) / view.height;
+      return quads.map((quad) => quad.map((value, index) => index % 2 === 0 ? (value * zoom - left) / scaleX : (value * zoom - top) / scaleY));
     } finally {
       this.releaseGroup(frameId, objectGroup);
     }
@@ -1383,10 +1389,7 @@ export class CdpPage {
       if (cause instanceof ProtocolError && /Could not compute box model/i.test(cause.message)) return null;
       throw cause;
     });
-    if (answer === null) return false;
-    const [x1 = Number.NaN, y1 = Number.NaN, x2 = Number.NaN, y2 = Number.NaN, x3 = Number.NaN, y3 = Number.NaN, x4 = Number.NaN, y4 = Number.NaN] = answer.model.border;
-    const near = (value: number): boolean => Math.abs(value) < 0.01;
-    return near(y2 - y1) && near(x4 - x1) && near(x3 - x2 - x4 + x1) && near(y3 - y2 - y4 + y1) && x2 > x1 && y4 > y1;
+    return answer !== null && drawnUpright(answer.model.border);
   }
 
   async checkFrameAncestors(frameId: string, inert = true): Promise<Readiness> {
