@@ -35,6 +35,14 @@ data</intro-slot></div>
 data <x-icon></x-icon></p>
   <p data-testid="intro-contents" class="intro" style="white-space: pre-line"><span style="display: contents; position: absolute">How to export</span>
 data <x-icon></x-icon></p>
+  <style>.lead::first-letter { text-transform: uppercase } .noted::before { content: "note: " } .shout { text-transform: uppercase } .shout::first-letter { text-transform: none }</style>
+  <p data-testid="lead" class="lead">"paid <x-icon></x-icon></p>
+  <p data-testid="noted" class="lead noted">paid <x-icon></x-icon></p>
+  <p data-testid="shout" class="shout">paid <x-icon></x-icon></p>
+  <p data-testid="boxed" class="lead"><button>paid</button> <x-icon></x-icon></p>
+  <p data-testid="nested" class="shout"><span>paid <x-icon></x-icon></span></p>
+  <p data-testid="prefixed" class="lead"><span class="noted">paid <x-icon></x-icon></span></p>
+  <p data-testid="broken" class="lead"><br>paid <x-icon></x-icon></p>
   <drop-down data-testid="menu"><div>Delete item</div></drop-down>
   <details data-testid="folded"><summary>More</summary><p data-testid="inside">Folded <x-icon></x-icon></p></details>
   <div contenteditable data-testid="editor"><div>A   B</div><x-icon></x-icon></div>
@@ -128,6 +136,13 @@ describe('text an open shadow root renders', () => {
     expect(await texts(byTestId('intro-host'))).toEqual(['ONLY SHADOW data *']);
     expect(await texts(byTestId('intro-abs'))).toEqual(['zz HOW TO EXPORT data *']);
     expect(await texts(byTestId('intro-contents'))).toEqual(['HOW TO EXPORT data *']);
+    expect(await texts(byTestId('lead'))).toEqual(['"Paid *']);
+    expect(await texts(byTestId('noted'))).toEqual(['paid *']);
+    expect(await texts(byTestId('shout'))).toEqual(['pAID *']);
+    expect(await texts(byTestId('boxed'))).toEqual(['paid *']);
+    expect(await texts(byTestId('nested'))).toEqual(['pAID *']);
+    expect(await texts(byTestId('prefixed'))).toEqual(['paid *']);
+    expect(await texts(byTestId('broken'))).toEqual(['paid *']);
     expect(await texts(byTestId('menu'))).toEqual(['Menu']);
   });
 
