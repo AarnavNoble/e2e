@@ -1830,6 +1830,42 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it.each(['visible', 'hidden'])('scrolls only the page to a tap target below the viewport that already fits in its smooth-scrolling list (row overflow %s)', async (overflow) => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>body{margin:0;height:2400px} section{margin-top:600px;height:220px;overflow:auto;scroll-behavior:smooth} button{margin-top:150px;height:50px}</style><section><div style="height:1200px;overflow:${overflow}"><button id="target" onclick="this.dataset.at = [this.closest(&quot;section&quot;).scrollTop, scrollY]">Buy</button></div></section>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#target')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#target').dataset.at`)).toBe('0,475');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('scrolls a scaled outer pane by its own pixels to a tap target that already fits in its smooth-scrolling list', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>body{margin:0} #pane{height:250px;overflow:auto;transform:scale(2);transform-origin:0 0} section{margin-top:600px;height:220px;overflow:auto;scroll-behavior:smooth} button{margin-top:150px;height:50px}</style><div id="pane"><div style="height:2000px"><section><div style="height:1200px"><button id="target" onclick="this.dataset.at = [this.closest(&quot;section&quot;).scrollTop, this.closest(&quot;#pane&quot;).scrollTop]">Buy</button></div></section></div></div>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#target')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#target').dataset.at`)).toBe('0,650');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it.each([
+    ['a scrolling body', 'html{overflow:hidden;height:100%} body{height:100%;overflow:auto} main{padding-top:600px}', '0,1225'],
+    ['a fixed panel taller than the viewport', 'main{position:fixed;top:0;height:1000px}', '425,0'],
+  ])('keeps a tap target that fits in its smooth-scrolling list in view inside %s', async (_, layout, at) => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>body{margin:0} ${layout} section{height:1000px;overflow:auto;scroll-behavior:smooth} button{margin-top:900px;height:50px}</style><main><section><div style="height:2000px"><button id="target" onclick="this.dataset.at = [this.closest(&quot;section&quot;).scrollTop, document.body.scrollTop]">Buy</button></div></section></main><div style="height:1500px"></div>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#target')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#target').dataset.at`)).toBe(at);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('drags with HTML drag events inside a frame an ancestor scales', async () => {
     const own = await tab('/scaled-drag');
     try {
