@@ -346,16 +346,21 @@ describe('agent action on a stale node', () => {
   });
 
   it('rejects positional row labels (numbers, ordinals, Rank N) when controls have no unique testId', async () => {
-    for (const [first, second] of [
-      ['1', '2'],
-      ['1st', '2nd'],
-      ['Rank 1', 'Rank 2'],
+    const withMenu = (row: SemanticNode): SemanticNode => ({
+      ...row,
+      children: [...row.children!, { ref: { id: `more-${row.ref.id}`, revision: '' }, role: 'button', name: 'More' }],
+    });
+    for (const [first, second, shape] of [
+      ['1', '2', (row: SemanticNode) => row],
+      ['1st', '2nd', (row: SemanticNode) => row],
+      ['Rank 1', 'Rank 2', (row: SemanticNode) => row],
+      ['Rank 1', 'Rank 2', withMenu],
     ] as const) {
       const result = await runStaleTap({
         observe: (gen, performs) =>
           performs > 0
-            ? [listRow(gen, 'beta', first), listRow(gen, 'alpha', second)]
-            : [listRow(gen, 'alpha', first), listRow(gen, 'beta', second)],
+            ? [shape(listRow(gen, 'beta', first)), shape(listRow(gen, 'alpha', second))]
+            : [shape(listRow(gen, 'alpha', first)), shape(listRow(gen, 'beta', second))],
         targetId: (gen) => `btn-alpha-${gen}`,
       });
       expect(result.failure, first).toMatchObject({ code: 'LOCATOR_NOT_FOUND' });

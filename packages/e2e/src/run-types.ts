@@ -251,16 +251,17 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> extends
   filters?: readonly TestFilter[];
   /**
    * The app under test and its dependencies, keyed by name: `server()` for a
-   * process such as a dev server, `defineService` for anything else. Services
-   * start in key order before the engines, each after the services in its
-   * `needs`, and stop in reverse order after the engines. A run starts every
-   * service without `autoStart: false`, plus each one a selected target names
-   * in its engine's `app: { service }` or in `needs` (and their `needs`).
-   * `e2e run` and `e2e explore` share one instance of each across all workers
-   * and targets, and `e2e mcp` shares each service across sessions open on one
-   * config file. Tests read their values through the `services` fixture, and
-   * `defineService` `start` and `server()` `env` functions receive the values
-   * of their `needs`.
+   * process such as a dev server, `defineService` for anything else.
+   * Independent services start in parallel before the engines start, and each
+   * waits only for the services in its `needs`. After the engines stop,
+   * services stop in reverse order, before the services they need. A run
+   * starts every service without `autoStart: false`, plus each one a selected
+   * target names in its engine's `app: { service }` or in `needs` (and their
+   * `needs`). `e2e run` and `e2e explore` share one instance of each across
+   * all workers and targets, and `e2e mcp` shares each service across sessions
+   * open on one config file. Tests read their values through the `services`
+   * fixture, and `defineService` `start` and `server()` `env` functions
+   * receive the values of their `needs`.
    */
   services?: ServiceMap;
   /**

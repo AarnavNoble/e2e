@@ -51,7 +51,8 @@ function shownReason(needle: string, shown: Iterable<string>): 'whole-node' | 'm
   return mintedToken ? 'minted-token' : undefined;
 }
 
-function isLiteral(needle: string, instruction: string, params: Readonly<Record<string, JsonValue>> | undefined): boolean {
+export function isLiteral(value: string, instruction: string, params: Readonly<Record<string, JsonValue>> | undefined): boolean {
+  const needle = normalize(value);
   return normalize(instruction).includes(needle) || paramStrings(params).some((text) => normalize(text).includes(needle));
 }
 

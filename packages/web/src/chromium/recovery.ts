@@ -1,17 +1,15 @@
 import { callAborted, EngineError, sleep } from '@e2e-dev/core/engine';
 import { CLOSED_SHADOW_ROOTS_KEY, REGISTRY_KEY } from '@e2e-dev/dom';
 import type { Protocol } from 'devtools-protocol';
-import type { CdpTarget } from '../browser-connection.ts';
+import type { CdpEndpointResolver } from '../browser-connection.ts';
 import { withConnectionBudget, type ConnectionBudget } from '../operation-budget.ts';
 import type { Connection, Session } from './cdp/connection.ts';
 import { closedWhileAttaching, isDisconnectedError, isNavigationRaceError } from './errors.ts';
 import { connectChromium, type LaunchedChromium } from './launch.ts';
 import { withOwnBuiltins } from './own-builtins.ts';
-import { addReaderScripts, paintsWithoutWorld, WORLD_NAME, type CdpPage } from './page.ts';
+import { addReaderScripts, paintsWithoutWorld, usesIsolatedEngine, WORLD_NAME, type CdpPage } from './page.ts';
 
 const FRAME_RETRY_MS = 10;
-
-export type CdpEndpointResolver = (signal: AbortSignal) => string | CdpTarget | Promise<string | CdpTarget>;
 
 export interface CdpTargetIdentity {
   readonly targetId: string;
@@ -142,7 +140,7 @@ export function attachPersistentChromium(
       }
       const owned = new Set([targetId, ...previous.otherTargetIds ?? []]);
       const pages = targetInfos.filter((info) => info.type === 'page' && owned.has(info.targetId));
-      const isolatedEngine = !('moliVersion' in await root.send('Browser.getVersion').catch(() => ({})));
+      const isolatedEngine = usesIsolatedEngine(await root.send('Browser.getVersion').catch(() => ({})));
       const detachedIds = new Set<string>();
       const offDetached = root.on('Target.detachedFromTarget', ({ sessionId }) => detachedIds.add(sessionId));
       await Promise.all(pages.map(async (page) => {

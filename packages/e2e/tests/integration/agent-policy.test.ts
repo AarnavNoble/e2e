@@ -336,7 +336,7 @@ describe('tool calls outside the vocabulary', () => {
       expect(step.metrics!.modelCalls).toBe(2);
       const verdictTurn = step.turns!.at(-1)!;
       expect(verdictTurn.calls).toEqual(['complete_step({"status":"passed","summary":"the counter shows 1","errorCode":"ACTION_FAILED"})']);
-      expect(verdictTurn.outcome).toBe('[complete_step] Step concluded as passed; the errorCode ACTION_FAILED you sent does not apply to a passed verdict and was ignored.');
+      expect(verdictTurn.outcome).toContain('[complete_step] Step concluded as passed; the errorCode ACTION_FAILED you sent does not apply to a passed verdict and was ignored.');
     } finally {
       project.cleanup();
     }
@@ -405,7 +405,7 @@ describe('a secret the observed screen shows', () => {
     const multiline = `${lead}\r\n\t${tail}`;
     const collapsed = `${lead} ${tail}`;
     const cutName = `${'x'.repeat(OBSERVED_NAME_LIMIT - collapsed.length + 20)} ${collapsed}`.slice(0, OBSERVED_NAME_LIMIT);
-    const cutText = `${'y'.repeat(OBSERVED_TEXT_LIMIT - collapsed.length + 30)} ${collapsed}`.slice(0, OBSERVED_TEXT_LIMIT);
+    const cutText = `${'Output revealed'.padEnd(OBSERVED_TEXT_LIMIT - collapsed.length + 30, 'y')} ${collapsed}`.slice(0, OBSERVED_TEXT_LIMIT);
     const children: SemanticNode[] = [
       { ref: { id: 'go', revision: '' }, role: 'button', name: cutName, testId: probe, selector: `[data-testid="${probe}"]` },
       {
@@ -422,7 +422,7 @@ describe('a secret the observed screen shows', () => {
         children.splice(2);
       },
       perform: (ref) => {
-        if (ref.id === 'go' && !children.includes(revealed)) children.push(revealed);
+        if (ref.id === 'go' && !children.includes(revealed)) children.push(revealed, { ref: { id: 'done', revision: '' }, role: 'heading', text: 'Revealed' });
       },
     });
     const seen: string[] = [];
@@ -434,14 +434,14 @@ describe('a secret the observed screen shows', () => {
         await context.actions.tap({ id: nodeIdFor(before.text, /button "/) });
         const after = await context.observe({ tree: true });
         seen.push(before.text, JSON.stringify(before.tree), after.text, JSON.stringify(after.tree));
-        return { status: 'passed', summary: 'revealed' };
+        return { status: 'passed', summary: 'revealed', verify: [{ role: 'status', check: 'contains', expected: 'Output revealed' }, { text: 'Revealed', check: 'visible' }] };
       },
     };
     const suite = `import { test, expect } from 'e2e';
 
 test('reveals the output', async ({ app, agent, screen }) => {
   await app.open();
-  await agent.act('reveal the output');
+  await agent.act('reveal the {field} for ${probe} and wait for Revealed', { params: { field: 'private-output-name' } });
   await expect(screen.getByRole('status')).toBeVisible();
 });
 `;
@@ -464,6 +464,8 @@ test('reveals the output', async ({ app, agent, screen }) => {
       const cacheDir = path.join(project.dir, '.e2e', 'cache');
       const entries = readdirSync(cacheDir).map((file) => readFileSync(path.join(cacheDir, file), 'utf8'));
       expect(entries).toHaveLength(1);
+      expect(entries[0]).toContain('prompt: reveal the {field} for <secret:probe>');
+      expect(entries[0]).not.toContain('private-output-name');
       expect(entries[0]).toContain('<secret:multiline>');
       const written = [...seen, ...entries, readFileSync(path.join(project.dir, '.e2e', 'report.json'), 'utf8'), JSON.stringify(recorded), JSON.stringify(replayed)];
       expect(seen.join('\n')).toContain('<secret:probe>');

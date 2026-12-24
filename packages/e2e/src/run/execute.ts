@@ -1009,15 +1009,14 @@ export class TargetExecutor implements SerialHost {
     if (appLog.length > 0) record.appLog = [...appLog];
 
     if (contextRecordings) {
-      const settlement =
-        record.status === 'interrupted'
-          ? undefined
-          : {
-              lastVerifiedStepIndex: failure === undefined ? steps.lastVerifiedStepIndex : lastVerifiedAtFailure,
-              implicatesUnconfirmed: failure === undefined || implicatesUnconfirmed,
-              survived: soft.survived,
-            };
-      const writes = await contextRecordings.settle(settlement);
+      const writes = await contextRecordings.settle({
+        status: record.status,
+        failed: failure !== undefined,
+        lastVerifiedStepIndex: steps.lastVerifiedStepIndex,
+        lastVerifiedAtFailure,
+        implicatesUnconfirmed,
+        survived: soft.survived,
+      });
       for (const step of record.steps) {
         const write = writes.get(step.index);
         if (step.cache !== undefined && write !== undefined) step.cache.write = write;

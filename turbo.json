@@ -22,13 +22,13 @@
     },
     "test": {
       "dependsOn": ["build", "^build"],
-      "env": ["CI_RUNTIME"],
+      "env": ["CI_RUNTIME", "E2E_REQUIRE_E2E_BROWSERS"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.github/workflows/spec.yml", "$TURBO_ROOT$/.github/actions/**"],
       "outputs": []
     },
     "test:integration": {
       "dependsOn": ["build", "^build"],
-      "env": ["CI_RUNTIME"],
+      "env": ["CI_RUNTIME", "E2E_REQUIRE_E2E_BROWSERS"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.github/workflows/spec.yml", "$TURBO_ROOT$/.github/actions/**"],
       "outputs": []
     }

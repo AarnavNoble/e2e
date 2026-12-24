@@ -226,11 +226,11 @@ export type RunEventFact =
     }
   | {
       /**
-       * One step of the run's setup, before any test: `started` as it begins,
-       * `finished` once it is done, with how long it took. After collection,
-       * service startup and engine provisioning overlap before `collected`.
-       * A step that fails ends as a `run-error`
-       * instead, and a step the interrupt cuts short reports nothing more.
+       * One setup step before tests run: `started` as it begins, and
+       * `finished` when it completes with `durationMs`. Multiple `service` and
+       * `prepare` steps can run at the same time. A step that fails ends as a
+       * `run-error` instead, and a step cut short by an interrupt or another
+       * step's failure emits no further event.
        */
       readonly type: 'setup';
       readonly step: SetupStep;

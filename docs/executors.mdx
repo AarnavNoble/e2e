@@ -150,6 +150,8 @@ export default {
 | `ctx.target` | The target's `name`, `platform`, and `verbs`, the actions its engine supports. Offer only these to the model. `tapModifiers` is true when `tap`, `doubleTap`, and `secondaryTap` take `{ modifiers }` |
 | `ctx.signal` | Aborts on cancellation, at the step deadline, or on any other hard stop. The deadline can't stop work that ignores it |
 | `ctx.replayedPrefix` | Set when a cache replay ran part of the step first. See [Replay cache](#replay-cache) |
+| `ctx.recordChecks(proposal)` | Set when the step can be recorded. Turns the checks your model proposes into [`verify`](#the-verdict) entries, or returns a string that says why it rejected them |
+| `ctx.verifyOnly` | `true` when the step may only read the screen and return [a verdict](#the-verdict). Every action is refused |
 | `ctx.model`, `ctx.providerOptions` | The agent's configured model and `providerOptions`, when set |
 | `ctx.agentContext` | The agent's `context` plus the test's `agentContext` |
 | `ctx.ledger` | The completed steps of the test |
@@ -240,15 +242,39 @@ budget is spent, the deadline passed, or the test was cancelled. The runner
 refuses any other use, and a passed verdict with a code, with
 `MODEL_OUTPUT_INVALID`.
 
-For a model your executor drives itself, `createVerdictTool(ctx.step.kind)`
+For a model your executor drives itself,
+`createVerdictTool(ctx.step.kind, { checks: ctx.recordChecks ?? false })`
 from `e2e/agent` is the built-in agent's `complete_step`. Give the model its
 `tool` and `VERDICT_RULES`, then return `verdict()`. On an `act` step it drops
 `ASSERTION_INCONCLUSIVE` from a failed verdict.
 
+A passed `act` verdict can include `verify`, a list of
+[replay checks](/cache#replay-checks) that prove the step worked. e2e tests
+them against the screen before it saves the recording, and a step without
+valid checks isn't cached.
+
+With `ctx.recordChecks`, the model can send a check like
+`{ node: "n42", check: "exact", expected: "Order confirmed" }` in
+`complete_step`. The runner resolves the observed node to a locator.
+A rejected check leaves the verdict open for correction. The agent may
+inspect the result again, but cannot repeat the action. Omit `verify`
+to finish a successful step without recording it. Executors returning a
+`StepVerdict` directly must supply durable locators in `verify`, typed as
+`ReplayCheck` from `e2e`.
+
+`decisionExecutor` picks one visible text for this check: a status, alert, or
+log message, a heading, or text of up to 120 characters on an element with a
+test ID.
+
+When `ctx.verifyOnly` is true, inspect the current screen and return a verdict.
+Do not repeat actions. Replay can stop before the first action, between
+actions, or after the last one. Check `ctx.replayedPrefix` for what ran.
+
 ## Replay cache
 
 `cache` on a `StepExecutor` sets how its `act` steps use the
-[replay cache](/cache). `assert` steps are never cached.
+[replay cache](/cache). Custom executors always run their own `assert`
+steps. Only the built-in judge can [reuse assertion checks](/cache#assertion-checks).
 
 `'inherit'`, the default, follows the configured cache mode: a recorded step
 replays without calling `runStep`. `'off'` never replays or records. Use it
@@ -279,13 +305,11 @@ changing an agent's executor keeps its entries.
 ## Driving the page yourself
 
 Use `ctx.actions` in a custom executor. Its `ctx` describes the agent step
-and does not expose a Playwright page.
+and does not expose the browser page.
 
-For direct Playwright access in a test on Firefox or WebKit, pass the test's
-`context` to [`surfaceOf(context)`](/reference/web#surfaceof) (returns
-`undefined` on Chromium, which drives the browser directly over CDP). An engine
-can serve several contexts at once, so the engine alone cannot identify the
-right page. Direct Playwright calls bypass action authorization and replay.
+Use [`surfaceOf(context)`](/reference/web#surfaceof) in a web test to get
+its `CdpLiveSurface` on Chromium, Firefox, or WebKit. Direct CDP calls
+bypass action authorization and replay.
 
 ## Provider keys
 

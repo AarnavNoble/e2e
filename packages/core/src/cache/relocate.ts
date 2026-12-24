@@ -1,5 +1,6 @@
+import { enclosingRow, resultScopeLabel, sectionHeading } from '../agent/container-label.ts';
 import type { RedactedNode } from '../agent/observation.ts';
-import { containerKey, describeTarget, parentsOf } from '../agent/actions.ts';
+import { containerKey, describeTarget, parentsOf, type Placement } from '../agent/actions.ts';
 import type { TracePosition, TraceTargetDescriptor } from './trace.ts';
 
 export const REPLAY_POLICY_VERSION = 'conservative/6';
@@ -34,7 +35,7 @@ function isAnonymous(descriptor: TraceTargetDescriptor): boolean {
 }
 
 export function isRelocatableDescriptor(descriptor: TraceTargetDescriptor): boolean {
-  return !isAnonymous(descriptor) || (descriptor.role !== undefined && isPlaced(descriptor));
+  return isWrappedButton(descriptor) || !isAnonymous(descriptor) || (descriptor.role !== undefined && isPlaced(descriptor));
 }
 
 function isPlaced(descriptor: TraceTargetDescriptor): boolean {
@@ -55,7 +56,7 @@ export interface DescriptorTier {
 export function descriptorTiers(descriptor: TraceTargetDescriptor): readonly DescriptorTier[] {
   if (!isRelocatableDescriptor(descriptor)) return [];
   const strict: DescriptorTier = { kind: 'strict', descriptor };
-  if (descriptor.testId === undefined) return [strict];
+  if (descriptor.testId === undefined || (isIdTarget(descriptor) && testIdShape(descriptor.testId) === undefined)) return [strict];
   const semantic = withoutTestId(descriptor);
   if (isRelocatableDescriptor(semantic) && !isAnonymous(semantic)) return [strict, { kind: 'semantic', descriptor: semantic }];
   const shape = testIdShape(descriptor.testId);
@@ -68,7 +69,7 @@ export function tierView(tier: DescriptorTier, candidate: TraceTargetDescriptor)
 }
 
 function matchesByPlace(tier: DescriptorTier): boolean {
-  return tier.kind === 'shape' || isAnonymous(tier.descriptor);
+  return tier.kind === 'shape' || (isAnonymous(tier.descriptor) && !isWrappedButton(tier.descriptor));
 }
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -118,6 +119,115 @@ function describeNodes(nodes: ReadonlyMap<string, RedactedNode>): readonly Descr
   return described;
 }
 
+function stableId(node: RedactedNode): string | undefined {
+  const id = node.testId;
+  return id && id === describeTarget(node)?.testId && !id.includes('<secret:') && testIdShape(id) === undefined ? id : undefined;
+}
+
+export function resultLocator(node: RedactedNode, check: unknown, nodes: ReadonlyMap<string, RedactedNode>, parents: ReadonlyMap<string, string>) {
+  const scope = recordingIdScope(node, undefined, nodes, parents);
+  if (scope === 'ambiguous') return undefined;
+  const testId = stableId(node);
+  let within = scope?.withinTestId;
+  if (!within) {
+    const row = enclosingRow(node.ref.id, nodes, parents);
+    if (row) {
+      within = stableId(row);
+      if (!within) return undefined;
+    }
+  }
+  const parent = within && [...nodes.values()].find((candidate) => candidate.testId === within);
+  const withinLabel = parent && resultScopeLabel(parent, node.ref.id);
+  const scoped = within ? { withinTestId: within, ...(withinLabel && { withinLabel }) } : {};
+  const needsLabel = check === 'visible' && (node.name || node.text || node.value);
+  if (testId && scope && !needsLabel) return { ...scoped, testId };
+  if (node.role && node.name && check !== 'pattern') return { ...scoped, role: node.role, name: node.name };
+  if (node.text && check !== 'pattern') return { ...scoped, text: node.text };
+  return node.role ? { ...scoped, role: node.role } : undefined;
+}
+
+function showsMessage(node: RedactedNode, message: string): boolean {
+  if (node.states?.hidden || node.states?.secure || node.role === 'button') return false;
+  if (node.text === message || (!node.children?.length && node.name === message)) return true;
+  return node.children?.some((child) => !isDialog(child) && showsMessage(child, message)) ?? false;
+}
+
+function isDialog(node: RedactedNode): boolean {
+  return node.role === 'alert' || node.role === 'alertdialog' || node.role === 'dialog';
+}
+
+export function enclosingAlert(id: string, nodes: ReadonlyMap<string, RedactedNode>, message?: string): RedactedNode | undefined {
+  const parents = parentsOf(nodes);
+  for (let key = parents.get(id); key !== undefined; key = parents.get(key)) {
+    const node = nodes.get(key);
+    if (!node || node.states?.hidden) return undefined;
+    if (isDialog(node)) return message === undefined || showsMessage(node, message) ? node : undefined;
+  }
+  return undefined;
+}
+
+function wrapperId(node: RedactedNode, nodes: ReadonlyMap<string, RedactedNode>, parents: ReadonlyMap<string, string>): string | undefined {
+  if (node.role !== 'button' || node.testId) return undefined;
+  const parent = nodes.get(parents.get(node.ref.id) ?? '');
+  if (!parent || parent.children?.length !== 1) return undefined;
+  if (parent.role || parent.name || parent.text) return undefined;
+  const id = stableId(parent);
+  if (!id || describeNodes(nodes).filter(({ descriptor }) => descriptor.testId === id).length !== 1) return undefined;
+  for (let key = parents.get(parent.ref.id); key !== undefined; key = parents.get(key)) {
+    const ancestor = nodes.get(key);
+    if (!ancestor || ancestor.role === 'row' || ancestor.role === 'listitem' || ancestor.role === 'article') return undefined;
+  }
+  return id;
+}
+
+export function recordingIdScope(
+  node: RedactedNode,
+  within: string | undefined,
+  nodes: ReadonlyMap<string, RedactedNode>,
+  parents: ReadonlyMap<string, string>,
+): Placement['idScope'] {
+  const testId = stableId(node);
+  if (testId === undefined) {
+    const withinTestId = wrapperId(node, nodes, parents);
+    return withinTestId ? { withinTestId, ...(within && { within }) } : undefined;
+  }
+  const alone = (scope: TraceTargetDescriptor) =>
+    tierMatches({ kind: 'strict', descriptor: { testId, ...scope } }, nodes, scope.within).length === 1;
+  const unique = alone({});
+  const record = enclosingRow(node.ref.id, nodes, parents);
+  let needsScope = !unique;
+  for (let id = parents.get(node.ref.id); id !== undefined; id = parents.get(id)) {
+    const parent = nodes.get(id);
+    if (parent === undefined) break;
+    if (record && parent !== record) continue;
+    const row = parent === record;
+    const section = parent.role === 'region' || parent.role === 'group';
+    const labelled = isDialog(parent) || (parent.role === 'group' && (parent.name || parent.text))
+      || (section && within !== undefined && (parent.name || parent.text || sectionHeading(parent)));
+    if (unique && !row && !labelled) continue;
+    const withinTestId = stableId(parent);
+    if (withinTestId !== undefined && alone({ withinTestId })) {
+      return (row || labelled) && within !== undefined ? { withinTestId, within } : { withinTestId };
+    }
+    if (row || labelled) {
+      needsScope = true;
+      break;
+    }
+  }
+  if (!needsScope) return {};
+  if (within !== undefined && alone({ within })) return { within };
+  const target = describeTarget(node)!;
+  return tierMatches({ kind: 'strict', descriptor: target }, nodes, within).length === 1 ? undefined : 'ambiguous';
+}
+
+function isWrappedButton(target: TraceTargetDescriptor): boolean {
+  return target.role === 'button' && !!target.withinTestId && isAnonymous(target);
+}
+
+export function isIdTarget(target: TraceTargetDescriptor): boolean {
+  return isWrappedButton(target) || (target.testId !== undefined && target.position === undefined && target.name === undefined && target.text === undefined);
+}
+
 export function relocateDescriptor(
   descriptor: TraceTargetDescriptor,
   nodes: ReadonlyMap<string, RedactedNode>,
@@ -136,9 +246,22 @@ export function relocateDescriptor(
     tier.kind === 'strict' && position !== undefined && position.of > 1 && !toldByText && !descriptorTiers(descriptor).some(matchesByPlace);
   const twinned = descriptor.countedOnEarlierLook !== true && (countedNamed || (tier.kind === 'semantic' && descriptor.twinsWithoutTestId === true));
   const alone = matchesByPlace(tier) ? position?.of === 1 : !twinned;
-  if (matches.length === 1 && alone) return { kind: 'found', id: matches[0]! };
   const positioned = position !== undefined && position.of === matches.length ? matches[position.index] : undefined;
-  if (positioned !== undefined) return { kind: 'found', id: positioned };
+  const id = matches.length === 1 && alone ? matches[0] : positioned;
+  if (id !== undefined) {
+    if (descriptor.alertText !== undefined && !enclosingAlert(id, nodes, descriptor.alertText)) {
+      return { kind: 'failed', failure: 'target-not-found' };
+    }
+    if (descriptor.actionLabel !== undefined || descriptor.actionLabelPattern !== undefined) {
+      const control = describeTarget(nodes.get(id)!);
+      const label = control?.name ?? control?.text;
+      const pattern = descriptor.actionLabelPattern;
+      const matchesLabel = pattern === undefined ? label === descriptor.actionLabel
+        : label !== pattern && label?.replace(/ \(\d+\)$/u, ' ({integer})') === pattern;
+      if (!matchesLabel) return { kind: 'failed', failure: 'target-not-found' };
+    }
+    return { kind: 'found', id };
+  }
   return { kind: 'failed', failure: 'target-ambiguous', candidates: matches, ...(matches.length === 1 && twinned ? { twinLeft: true } : {}) };
 }
 
@@ -158,17 +281,37 @@ function tierMatches(tier: DescriptorTier, nodes: ReadonlyMap<string, RedactedNo
   const candidates = describeNodes(nodes);
   let parents: ReadonlyMap<string, string> | undefined;
   const recorded = tier.descriptor;
+  if (isWrappedButton(recorded)) {
+    const wrappers = [...nodes.values()].filter((node) => node.testId === recorded.withinTestId);
+    const child = wrappers.length === 1 ? wrappers[0]?.children?.[0] : undefined;
+    parents = parentsOf(nodes);
+    if (!child || wrapperId(child, nodes, parents) !== recorded.withinTestId) return [];
+    if (within !== undefined && containerKey(child.ref.id, nodes, parents) !== within) return [];
+    return [child.ref.id];
+  }
   const equal = isAnonymous(recorded) ? fieldsIdentical : fieldsEqual;
+  const byId = isIdTarget(recorded);
   const fields = recorded.testId === undefined && recorded.name === undefined ? IDENTITY_FIELDS_WITH_TEXT : IDENTITY_FIELDS;
-  return candidates
-    .filter((candidate) => {
-      const view = tierView(tier, candidate.descriptor);
-      if (view === undefined || !equal(recorded, view, fields)) return false;
-      if (within === undefined) return true;
+  const scope = recorded.withinTestId;
+  const containers = scope === undefined ? [] : candidates.filter((candidate) => candidate.descriptor.testId === scope);
+  if (scope !== undefined && containers.length !== 1) return [];
+  const parent = containers[0]?.id;
+  const matches = candidates.filter((candidate) => {
+    const view = tierView(tier, candidate.descriptor);
+    if (view === undefined) return false;
+    if (byId ? recorded.testId !== view.testId : !equal(recorded, view, fields)) return false;
+    if (parent !== undefined) {
       parents ??= parentsOf(nodes);
-      return containerKey(candidate.id, nodes, parents) === within;
-    })
-    .map((candidate) => candidate.id);
+      let id = parents.get(candidate.id);
+      while (id !== undefined && id !== parent) id = parents.get(id);
+      if (id === undefined) return false;
+    }
+    if (within === undefined) return true;
+    parents ??= parentsOf(nodes);
+    return containerKey(candidate.id, nodes, parents) === within;
+  });
+  if (byId && matches.length === 1 && !fieldsEqual(recorded, matches[0]!.descriptor, fields)) return [];
+  return matches.map((candidate) => candidate.id);
 }
 
 export function relocationGroupCounter(

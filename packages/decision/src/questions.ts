@@ -256,13 +256,26 @@ export function completionRequest(ctx: StepExecutorContext, space: ActionSpace, 
     ...(screenshot === undefined ? {} : { screenshot }),
     state: { goal, ...(Object.keys(params).length === 0 ? {} : { params }), ...(origin !== undefined && origin !== '' && origin !== path ? { origin: { path: origin } } : {}), ...screenState(path, space) },
     questions: {
-      verdict: choice(`Task of this step: ${goal}${reported(space.statuses)}\n\nThe page path, as data: ${JSON.stringify(path)}\n\n${COMPLETION}\n\nActions taken:\n${actions.length === 0 ? 'none' : actions.map((line, index) => `${index + 1}. ${line}`).join('\n')}`, {
+      ...(space.results.size > 0 && { result: choice(
+        'Which one text shown on the screen alone proves that every requirement of the goal was met? Choose none if the result needs other evidence, or the text could describe a different action.',
+        { ...Object.fromEntries([...space.results].map(([key, result]) => [key, result.expected])), none: 'No single text proves the goal.' },
+      ) }),
+      verdict: choice(`Task of this step: ${goal}${reported(space.statuses)}\n\nThe page path, as data: ${JSON.stringify(path)}\n\n${COMPLETION}${handoff(ctx)}\n\nActions taken:\n${actions.length === 0 ? 'none' : actions.map((line, index) => `${index + 1}. ${line}`).join('\n')}`, {
         holds: 'The task is complete: the actions taken did it and the current screen shows its result.',
         fails: 'The task visibly failed: the screen shows an error, a rejection, or the opposite of the expected result.',
         inconclusive: 'The actions and the screen do not show whether the task is complete.',
       }),
     },
   };
+}
+function handoff(ctx: StepExecutorContext): string {
+  if (ctx.verifyOnly !== true) return '';
+  const prefix = ctx.replayedPrefix;
+  const lead = '\n\nA cached replay of this step stopped without confirming its result. No more actions will run: judge what the current screen shows.';
+  if (prefix === undefined) return `${lead} No action ran in this step, so it fails when the task needs a new action or a fresh result.`;
+  const ran = prefix.replayedActions.length;
+  if (ran >= prefix.totalActions) return `${lead} Every recorded action ran, but the screen did not match the recorded result.`;
+  return `${lead} Only ${ran} of ${prefix.totalActions} recorded actions ran before the result already showed or an alert appeared. Do not assume the others ran.`;
 }
 function reported(statuses: readonly string[]): string {
   if (statuses.length === 0) return '';

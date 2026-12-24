@@ -53,7 +53,16 @@ runs:
         if [ -n "$AGENT_DEVICE_VERSION" ]; then
           node "$GITHUB_WORKSPACE/.github/scripts/agent-device.cjs" override npm
         fi
-        npm install --no-audit --no-fund
+        for attempt in 1 2 3; do
+          if npm install --no-audit --no-fund; then
+            break
+          fi
+          if [ "$attempt" = 3 ]; then
+            exit 1
+          fi
+          echo "::warning::npm install attempt $attempt failed"
+          sleep $((attempt * 20))
+        done
         if [ -n "$AGENT_DEVICE_VERSION" ]; then
           node "$GITHUB_WORKSPACE/.github/scripts/agent-device.cjs" verify npm
         fi

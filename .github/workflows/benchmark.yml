@@ -96,10 +96,11 @@ jobs:
         env:
           # The reporter posts the comment with the job's token.
           GITHUB_TOKEN: ${{ inputs.agent-device-version == '' && github.token || '' }}
-        run: pnpm --filter @e2e-dev/web-benchmark run test
-      # The engine's tree against Chrome's accessibility tree and Playwright's
-      # getByRole on every scenario, against the disagreements committed in
-      # packages/web/tests/crosscheck/expected.txt. `test` built the app.
+        # One worker per vCPU of the runner; CI defaults to one.
+        run: pnpm --filter @e2e-dev/web-benchmark run test --workers 4
+      # Compare the engine's tree with Chrome's accessibility tree on every
+      # scenario. Expected differences are in packages/web/tests/crosscheck/expected.txt.
+      # The test step already built the app.
       - name: Cross-check the tree
         env:
           CROSSCHECK_BENCHMARK_URL: http://127.0.0.1:4280
@@ -170,7 +171,7 @@ jobs:
           GITHUB_TOKEN: ${{ inputs.agent-device-version == '' && github.token || '' }}
         # Replay without model credentials. Judgments and actions that need
         # a live model run in the next step.
-        run: pnpm --filter @e2e-dev/web-benchmark run test:agent --strict-cache --exclude-tag live
+        run: pnpm --filter @e2e-dev/web-benchmark run test:agent --strict-cache --exclude-tag live --workers 4 --fully-parallel
       # Also after a red strict pass, so one run shows both; not when the job never got that far.
       - name: Run the live tests
         if: ${{ !cancelled() && (steps.strict.outcome == 'success' || steps.strict.outcome == 'failure') }}

@@ -565,8 +565,8 @@ it('taps a button inside nested cross-site iframes at deviceScaleFactor 2 when o
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('test server has no port');
 
-  const { installedExecutable } = install;
-  using shell = vi.spyOn(install, 'installedExecutable').mockImplementation(async (name, env, headed) => headed && installedExecutable(name, env, headed));
+  const { runnableExecutable } = install;
+  using shell = vi.spyOn(install, 'runnableExecutable').mockImplementation((name, env) => runnableExecutable(name, env, true));
   await using prepared = prepare(web({ app: { url: `http://127.0.0.1:${address.port}` }, deviceScaleFactor: 2 }));
   await using session = await launch(prepared);
   expect(shell).toHaveBeenCalledWith('chromium', process.env, false);

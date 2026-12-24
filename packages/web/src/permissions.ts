@@ -1,5 +1,5 @@
 import { ConfigurationError, rejectUnknownKeys, type AppPermissionState } from '@e2e-dev/core/engine';
-import type { BrowserName } from './browser-connection.ts';
+import { BROWSER_TITLES, type BrowserName } from './browser-connection.ts';
 
 const BROWSER_PERMISSIONS = {
   chromium: [
@@ -7,8 +7,8 @@ const BROWSER_PERMISSIONS = {
     'geolocation', 'gyroscope', 'local-fonts', 'local-network-access', 'magnetometer', 'microphone', 'midi',
     'midi-sysex', 'notifications', 'payment-handler', 'screen-wake-lock', 'storage-access',
   ],
-  firefox: ['geolocation', 'local-network-access', 'notifications', 'persistent-storage', 'push', 'screen-wake-lock'],
-  webkit: ['camera', 'clipboard-read', 'geolocation', 'microphone', 'notifications', 'screen-wake-lock'],
+  firefox: ['camera', 'clipboard-read', 'clipboard-write', 'geolocation', 'microphone', 'notifications', 'persistent-storage'],
+  webkit: ['camera', 'clipboard-read', 'clipboard-write', 'geolocation', 'microphone', 'notifications', 'screen-wake-lock'],
 } as const satisfies Record<BrowserName, readonly string[]>;
 
 function isPermissionState(state: unknown): state is AppPermissionState {
@@ -38,6 +38,17 @@ export function validatePermissions(browser: BrowserName, declared: unknown): vo
   }
 }
 
+export function requireConnectedPermissions(browser: BrowserName, permissions: unknown): void {
+  if (permissions === 'all') return;
+  const supported: readonly string[] = BROWSER_PERMISSIONS[browser];
+  const refused = grantedPermissions(browser, permissions).filter((name) => !supported.includes(name));
+  if (refused.length === 0) return;
+  throw new ConfigurationError(
+    'UNSUPPORTED_CAPABILITY',
+    `the connected browser is ${BROWSER_TITLES[browser]}, which cannot grant app.permissions ${refused.join(', ')}; it takes ${supported.join(', ')}`,
+  );
+}
+
 export function grantedPermissions(browser: BrowserName, permissions: unknown): readonly string[] {
   if (permissions === 'all') return BROWSER_PERMISSIONS[browser];
   if (typeof permissions !== 'object' || permissions === null) return [];
@@ -48,6 +59,7 @@ export async function grantPermissions(
   context: { grantPermissions(permissions: string[]): Promise<void>; clearPermissions(): Promise<void> },
   names: readonly string[],
   skipUnknown: boolean,
+  types: Readonly<Record<string, string>>,
 ): Promise<void> {
   let left = [...names];
   while (left.length > 0) {
@@ -55,7 +67,7 @@ export async function grantPermissions(
       await context.grantPermissions(left);
       return;
     } catch (error) {
-      const unknown = skipUnknown ? unknownPermission(error, left) : undefined;
+      const unknown = skipUnknown ? unknownPermission(error, left, types) : undefined;
       if (unknown === undefined) throw error;
       left = left.filter((name) => name !== unknown);
       await context.clearPermissions();
@@ -63,8 +75,8 @@ export async function grantPermissions(
   }
 }
 
-function unknownPermission(error: unknown, names: readonly string[]): string | undefined {
+function unknownPermission(error: unknown, names: readonly string[], types: Readonly<Record<string, string>>): string | undefined {
   const type = /Unknown permission type: ([A-Za-z]+)/.exec(error instanceof Error ? error.message : '')?.[1];
   if (type === undefined) return undefined;
-  return names.find((name) => name === type || name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()) === type);
+  return names.find((name) => types[name] === type || name === type || name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()) === type);
 }

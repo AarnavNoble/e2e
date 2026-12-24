@@ -104,7 +104,7 @@ properties set to `undefined` and rejects `undefined` entries in arrays.
   [`agents` entry](/reference/config#agents) declares them:
   `{ default: { model } }`. Use `defineTool` values directly. Only the runner's
   config accepts tool factories. The AI SDK loads on the first agent call.
-- `cache`: the replay cache of `agent.act`, as the
+- `cache`: the replay cache of `agent.act` and `agent.assert`, as the
   [config's `cache`](/reference/config) declares it. See
   [Replay recorded steps](/core#replay-recorded-steps).
 - `headed`: shows the browser window, or brings a desktop app to the front

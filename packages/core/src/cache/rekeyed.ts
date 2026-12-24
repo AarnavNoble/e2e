@@ -1,6 +1,7 @@
 import type { ResolvedCacheConfig } from '../config/resolve.ts';
 import { FileCacheStore, MAX_CACHE_WIRE_BYTES } from './store.ts';
-import type { TraceKeyContext, TraceProvenance } from './trace.ts';
+import { callDigest } from './identity.ts';
+import type { ActionTrace, TraceProvenance } from './trace.ts';
 
 export class StoredRecordings {
   private readonly store: FileCacheStore;
@@ -10,8 +11,8 @@ export class StoredRecordings {
     this.store = store;
   }
 
-  async underAnotherKey(keyHash: string, step: TraceProvenance): Promise<{ readonly keyHash: string; readonly keyedBy?: TraceKeyContext } | 'unlisted' | undefined> {
-    const key = stepKey(step);
+  async underAnotherKey(keyHash: string, step: TraceProvenance): Promise<{ readonly keyHash: string; readonly keyedBy?: ActionTrace['keyedBy'] } | 'unlisted' | undefined> {
+    const key = callDigest(step);
     if (key === undefined) return undefined;
     let listing: ReadonlyMap<string, readonly string[]>;
     try {
@@ -36,10 +37,9 @@ export class StoredRecordings {
 
   private async list(): Promise<ReadonlyMap<string, readonly string[]>> {
     const steps = new Map<string, string[]>();
-    for (const keyHash of await this.store.keyHashes()) {
-      const read = await this.store.read(keyHash);
-      if (read.status !== 'hit' || read.entry.payload.truncated === true) continue;
-      const key = read.entry.payload.recordedFor === undefined ? undefined : stepKey(read.entry.payload.recordedFor);
+    for (const { keyHash, read } of await this.store.recordings()) {
+      if (!keyHash || read.status !== 'hit' || read.entry.payload.truncated === true || read.entry.payload.assertionDigest) continue;
+      const key = callDigest(read.entry.payload.recordedFor);
       if (key !== undefined) steps.set(key, [...(steps.get(key) ?? []), keyHash]);
     }
     return steps;
@@ -49,10 +49,4 @@ export class StoredRecordings {
 export function storedRecordingsFor(cache: ResolvedCacheConfig): StoredRecordings | undefined {
   if (cache.strict === false || cache.mode === 'off' || cache.store !== undefined) return undefined;
   return new StoredRecordings(new FileCacheStore({ directory: cache.dir, maxBytes: MAX_CACHE_WIRE_BYTES, writable: false }));
-}
-
-function stepKey(step: TraceProvenance): string | undefined {
-  const { testId, targetId, instructionDigest, paramsDigest, callIndex, agent, actor, identityDigest } = step;
-  if (paramsDigest === undefined || callIndex === undefined || agent === undefined) return undefined;
-  return JSON.stringify([testId, targetId, instructionDigest, paramsDigest, callIndex, agent, identityDigest ?? null, actor ?? null]);
 }

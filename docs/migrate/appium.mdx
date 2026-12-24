@@ -128,9 +128,9 @@ test('signs in', async ({ app, screen }) => {
   wait goes away.
 
 Where a run of scripted taps breaks often, one `agent.act` goal can replace
-it. The [replay cache](/cache) records its actions once a later check
-passes, and the next run replays them without a model call. A password
-belongs in [configured credentials](/authentication), which the model never
+it. The [replay cache](/cache) records its actions once the step passes with
+checks that prove it worked, and the next run replays them without a model
+call. A password belongs in [configured credentials](/authentication), which the model never
 sees:
 
 ```ts

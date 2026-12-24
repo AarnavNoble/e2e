@@ -7,6 +7,8 @@ import { isUnique } from '../params.ts';
 import type { ActOptions, AgentParams, JsonValue, Secret } from '../types.ts';
 import { AgentError, isAgentErrorCode } from './error.ts';
 import { BLOCKABLE_CODES, type StepVerdict } from './executor.ts';
+import { readChecks } from '../cache/checks.ts';
+import { isPlainObject } from '../internal/options.ts';
 
 const MAX_SUMMARY_CHARS = 2_000;
 
@@ -201,7 +203,7 @@ function projectParams(value: unknown, pointer: string, found: FoundParams, ance
   return projected;
 }
 
-export function validateVerdict(verdict: unknown, executorName: string, redact: (text: string) => string): StepVerdict {
+export function validateVerdict(verdict: unknown, executorName: string, redact: (text: string) => string, exempt: readonly string[] = []): StepVerdict {
   const invalid = (issue: string): never => {
     throw new AgentError(
       'MODEL_OUTPUT_INVALID',
@@ -231,9 +233,25 @@ export function validateVerdict(verdict: unknown, executorName: string, redact: 
       `blocked requires a blockable errorCode (one of ${[...BLOCKABLE_CODES].join(', ')})`,
     );
   }
+  const verify = status === 'passed' ? readChecks(redactChecks(candidate['verify'], redact), { exempt }) : undefined;
   return {
     status,
     summary: redact(summary.trim()).slice(0, MAX_SUMMARY_CHARS),
     ...(code === undefined ? {} : { errorCode: code }),
+    ...(verify === undefined ? {} : { verify }),
   };
+}
+
+function redactChecks(value: unknown, redact: (text: string) => string): unknown {
+  if (!Array.isArray(value)) return undefined;
+  return Array.from(value as unknown[], (check) => {
+    if (!isPlainObject(check)) return check;
+    const out: Record<string, unknown> = {};
+    for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(check))) {
+      if (!('value' in descriptor)) return undefined;
+      const field: unknown = descriptor.value;
+      Object.defineProperty(out, key, { value: typeof field === 'string' ? redact(field) : field, enumerable: true, writable: true, configurable: true });
+    }
+    return out;
+  });
 }

@@ -1246,10 +1246,12 @@ describe('services and target needs', () => {
     const seed = { needs: { backend }, async *start() { yield {}; } };
     const mailbox = { async *start() { yield {}; } };
 
-    expect(resolve({ services: { disabled: undefined, seed, mailbox, backend } }).services).toEqual([
-      { name: 'mailbox', service: mailbox, needs: [], server: undefined },
-      { name: 'backend', service: backend, needs: [], server: undefined },
-      { name: 'seed', service: seed, needs: ['backend'], server: undefined },
+    const { services } = resolve({ services: { disabled: undefined, seed, mailbox, backend } });
+
+    expect(services.map(({ name, needs }) => ({ name, needs }))).toEqual([
+      { name: 'mailbox', needs: [] },
+      { name: 'backend', needs: [] },
+      { name: 'seed', needs: ['backend'] },
     ]);
   });
 

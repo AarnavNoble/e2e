@@ -445,14 +445,14 @@ The OpenAI SDK reads `OPENAI_BASE_URL` and `OPENAI_API_KEY` on its own. Any API 
   </Tab>
 </Tabs>
 
-Pass your config's type to `test.extend` so the `services` fixture is typed in
-your tests:
+Pass your config to [`createTest`](/reference/test#createtest) so the
+`services` fixture is typed in your tests:
 
 ```ts title="tests/fixtures.ts"
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest } from 'e2e';
+import config from '../e2e.config.ts';
 
-export const test = base.extend<{}, {}, typeof config>({});
+export const test = createTest(config);
 ```
 
 ## Write the test

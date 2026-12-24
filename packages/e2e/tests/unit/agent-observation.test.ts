@@ -14,12 +14,13 @@ import {
 } from '@e2e-dev/core/lib/agent/observation';
 import { OBSERVED_NAME_LIMIT, OBSERVED_TEXT_LIMIT } from '@e2e-dev/core/lib/engine/contract';
 import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
-import { describeDelta } from '@e2e-dev/core/lib/cache/anchors';
 import { ObservationFeed } from '@e2e-dev/core/lib/agent/observation-feed';
+import { replayTrace } from '@e2e-dev/core/lib/agent/replay';
 import { OperationQueue } from '@e2e-dev/core/lib/internal/operation-queue';
 import type { AgentContext } from '@e2e-dev/core/lib/agent/invocation';
 import type { StepAccounting } from '@e2e-dev/core/lib/agent/step-accounting';
 import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
+import { makeHost, trace } from '../helpers/replay-host.ts';
 
 function node(id: string, extra: Partial<SemanticNode> = {}): SemanticNode {
   return { ref: { id, revision: 'r1' }, ...extra };
@@ -66,6 +67,28 @@ function makeFeed(capture: () => Promise<Observation>, api: 'agent.act' | 'agent
     instructionBytes: 0,
   });
 }
+
+it.each([
+  [{ onPath: '/checkout' }, 'target-not-found'],
+  [{}, 'target-not-found'],
+] as const)('keeps the replay guard for %j when the capture budget expires in the queue', async (scope, stopReason) => {
+  const capture = vi.fn(async () => observation(node('pay', { role: 'button', name: 'Pay' })));
+  const feed = makeFeed(capture);
+  const host = makeHost({});
+  host.observe = (mode, _target, clock) => {
+    vi.setSystemTime(Date.now() + clock!.remainingMs());
+    return feed.probe(mode, clock);
+  };
+  vi.useFakeTimers();
+  try {
+    const recorded = trace([{ name: 'tap', summary: 'pay', target: { role: 'button', name: 'Pay' }, ...scope }]);
+    expect(await replayTrace(host, recorded)).toMatchObject({ completed: false, executed: 0, stopReason });
+    expect(capture).not.toHaveBeenCalled();
+    expect(host.calls).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it('enforces tree-only observation requests, projection, and unavailable-tree fallback', async () => {
   let raw: Observation = { ...observation(node('root'), PIXELS), redaction: { secureNodeCount: 0, maskedRegionCount: 0 } };
@@ -291,8 +314,7 @@ describe('prepareObservation', () => {
     expect(prepared.nodes.get('n6')).toEqual(tree.children?.[4]);
     expect(prepared.nodes.get('n7')).toEqual(tree.children?.[5]);
     expect(prepared.nodes.get('n9')).toMatchObject({ name: 'say <secret:phrase> now', testId: '<secret:phrase>' });
-    const anchors = describeDelta(new Map(), prepared.nodes, false).appeared;
-    for (const shown of [prepared.text, JSON.stringify(projectTree(prepared.tree)), JSON.stringify(anchors)]) {
+    for (const shown of [prepared.text, JSON.stringify(projectTree(prepared.tree)), JSON.stringify([...prepared.nodes.values()])]) {
       expect(shown).toContain('<secret:multi>');
       expect(shown).not.toContain(lead.slice(0, 8));
       expect(shown).not.toContain('horse');

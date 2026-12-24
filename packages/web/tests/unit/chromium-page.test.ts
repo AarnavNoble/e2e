@@ -14,7 +14,7 @@ import { launchChromium, type LaunchedChromium } from '../../src/chromium/launch
 import { locate } from '../../src/chromium/locate.ts';
 import { CdpPage, type CdpDialog } from '../../src/chromium/page.ts';
 import { CdpRefRegistry, measureCdpViewportIntersection as measureViewportIntersection, observePage, ROOT_NODE_ID, walkFrames, type ReadSettings } from '../../src/chromium/read.ts';
-import { frameNode, selectorNode } from '../../src/locators.ts';
+import { frameNode, selectorNode } from '../helpers/locators.ts';
 import { blobBytes, decodePng } from '../helpers/png.ts';
 
 const MAIN = `<!doctype html><html><head><title>Chromium page</title></head><body>
@@ -204,7 +204,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/cancel-upload': `<!doctype html><body><input id="u" type="file" oncancel="this.dataset.cancelled = 'yes'"><button id="pick" onclick="document.querySelector('#u').click()">Pick</button></body>`,
   '/own-scroll-into-view': `<!doctype html><body><div style="position:relative;margin-top:1000px;overflow:auto;height:160px"><div style="height:500px">Teams</div><team-option style="display:block" onclick="this.textContent = 'Selected'">Sales</team-option></div><script>customElements.define('team-option', class extends HTMLElement { scrollIntoView() { this.parentElement.scrollTop = this.offsetTop; } });</script></body>`,
   '/pane-below-window': `<!doctype html><style>body { margin: 0 } .shell { position: fixed; inset: 0 } header { height: 64px } main { height: 100vh; overflow: auto } main button { display: block; height: 30px; margin: 0 }</style><div class="shell"><header>Rooms</header><main></main></div><script>for (let i = 0; i < 60; i++) { const b = document.createElement('button'); b.id = 'r' + i; b.textContent = 'Room ' + i; b.onclick = () => { b.textContent = 'Opened'; }; document.querySelector('main').append(b); }</script>`,
-  '/rotated-clipped': `<!doctype html><body><button style="position:fixed;left:-64px;top:90px;width:160px;height:26px;transform:rotate(45deg);transform-origin:left center" onclick="this.textContent = 'Clicked'">Release</button></body>`,
+  '/rotated-clipped': `<!doctype html><body style="margin:0"><button style="position:fixed;left:-64px;top:90px;width:160px;height:26px;transform:rotate(45deg);transform-origin:left center" onclick="this.textContent = 'Clicked'">Release</button></body>`,
   '/motion-path-clipped': `<!doctype html><body><button style="position:fixed;top:0;left:0;offset-path:path('M0 320 L100 420');offset-distance:10%;width:200px;height:44px" onclick="this.textContent = 'Clicked'">Release</button></body>`,
   '/rotated-clipped-frames': `<!doctype html><body style="margin:0">
     <iframe id="near" src="/rotated-clipped" style="position:absolute;left:150px;top:0;width:320px;height:280px;border:0"></iframe>
@@ -218,6 +218,9 @@ const PAGES: Readonly<Record<string, string>> = {
   '/perspective-card': `<!doctype html><body><div id="card" style="margin:180px 300px;width:380px;line-height:24px;transform:perspective(600px) rotateY(45deg) rotateZ(-10deg)" onclick="this.dataset.hit = event.target.textContent">
     <div>Boarding pass</div><div>Seoul to Paris</div><div>Flight 52</div><div>Terminal 1</div><div>Gate 18</div><div>Seat 24A</div><div>Group 2</div><div>Boarding 09:00</div><div>Departure 09:30</div>
   </div></body>`,
+  '/perspective-card-frame': '<!doctype html><body style="margin:0"><iframe id="card-frame" src="/perspective-card" style="display:block;width:760px;height:480px;border:0"></iframe></body>',
+  '/turned-button': `<!doctype html><body style="margin:0"><button id="b" style="margin:120px;width:160px;height:40px;transform:rotate(25deg)" onclick="this.textContent = 'Clicked'">Go</button></body>`,
+  '/turned-button-frame': '<!doctype html><body style="margin:0"><iframe id="f" src="/turned-button" style="display:block;margin:100px;width:420px;height:300px;border:0"></iframe></body>',
   '/upload': '<!doctype html><body><input id="u" type="file"></body>',
   '/reuse-upload': `<!doctype html><body><input id="u" type="file" multiple hidden><button id="all" onclick="const input = document.querySelector('#u'); input.click(); input.multiple = false">Import all</button></body>`,
   '/directory-upload': `<!doctype html><body><input id="d" type="file" webkitdirectory onchange="event.stopImmediatePropagation(); globalThis.imported = [this.files[0].webkitRelativePath, this.files[0].name]"></body>`,
@@ -260,6 +263,8 @@ const PAGES: Readonly<Record<string, string>> = {
     document.addEventListener('click', (event) => hits.push(event.target.textContent));
   </script></body>`,
   '/renames-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.textContent = 'Delete'">Save</button><script>globalThis.taps = 0;</script></body>`,
+  '/busy-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.setAttribute('aria-disabled', 'true')">Reserve</button><script>globalThis.taps = 0;</script></body>`,
+  '/busy-on-hover-frame': `<!doctype html><body><iframe id="f" srcdoc="<button onclick='parent.taps += 1' onpointerenter=&quot;this.setAttribute('aria-disabled', 'true')&quot;>Reserve</button>"></iframe><script>globalThis.taps = 0;</script></body>`,
   '/deferred-overlay': `<!doctype html><body><div id="card" style="position:relative;width:200px;height:120px"><button onclick="globalThis.taps += 1" style="width:100%;height:100%">Blue jacket</button></div><script>globalThis.taps = 0;</script></body>`,
   '/onclick-property': `<!doctype html><body><p>Or <span id="wired">resend</span> the code</p><script>
     document.querySelector('#wired').onclick = () => {};
@@ -423,6 +428,13 @@ const PAGES: Readonly<Record<string, string>> = {
     row.addEventListener('drop', (event) => {
       const box = row.getBoundingClientRect();
       row.textContent = event.clientY < box.top + box.height / 2 ? 'Before' : 'After';
+    });
+  </script></body>`,
+  '/fractional-row-drop': `<!doctype html><body><div id="card" style="height:2.4rem">Write notes</div><div id="row" style="height:2.4rem">Send email</div><output></output><script>
+    const row = document.querySelector('#row');
+    row.addEventListener('pointerup', (event) => {
+      const box = row.getBoundingClientRect();
+      document.querySelector('output').value = event.clientY < box.top + box.height / 2 ? 'Before' : 'After';
     });
   </script></body>`,
   '/drag-loses-both': `<!doctype html><body><div id="src" draggable="true" style="width:60px;height:30px;background:#ccc">Drag</div><div id="dst" ondragover="event.preventDefault()" style="width:60px;height:30px;background:#eee">Drop</div><script>
@@ -636,7 +648,7 @@ describe('CdpPage on real Chromium', () => {
 
   it('uploads payloads, drags with HTML drag events, scrolls to an edge, and measures the viewport', async () => {
     const upload = await one(selectorNode('#upload'));
-    for (const [name, type] of [['june.csv', 'text/csv'], ['june.unknownext', 'application/octet-stream'], ['boundary.geojson', 'application/geo+json'], ['setup.exe', 'application/octet-stream']] as const) {
+    for (const [name, type] of [['june.csv', 'text/csv'], ['june.unknownext', 'application/octet-stream'], ['boundary.geojson', 'application/geo+json'], ['setup.exe', 'application/octet-stream'], ['notes.constructor', 'application/octet-stream']] as const) {
       await performOnNode(page, registry, upload.ref, { kind: 'setInputFilePayloads', files: [{ name, mimeType: '', buffer: new TextEncoder().encode('id') }] }, call());
       expect(await evaluate<string>('document.querySelector("#upload").files[0].type')).toBe(type);
     }
@@ -1718,6 +1730,20 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it.each([
+    { route: '/busy-on-hover', reserve: role('button', 'Reserve') },
+    { route: '/busy-on-hover-frame', reserve: frameNode('#f', role('button', 'Reserve')) },
+  ])('still taps a button that marks itself aria-disabled as the pointer enters ($route)', async ({ route, reserve }) => {
+    const own = await tab(route);
+    try {
+      const [button] = await nodesOn(own, reserve);
+      await performOnNode(own, registry, button!.ref, { kind: 'tap' }, call());
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps')).toBe(1);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('taps a fully visible shape inside a nested svg without scrolling the page', async () => {
     const own = await tab('/plain');
     try {
@@ -1815,6 +1841,42 @@ describe('CdpPage regressions on real Chromium', () => {
         results.push(Number(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#target').dataset.scrollY`)));
       }
       expect(results).toEqual(cases.map(({ expected }) => expected));
+    } finally {
+      await own.close();
+    }
+  });
+
+  it.each(['visible', 'hidden'])('scrolls only the page to a tap target below the viewport that already fits in its smooth-scrolling list (row overflow %s)', async (overflow) => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>body{margin:0;height:2400px} section{margin-top:600px;height:220px;overflow:auto;scroll-behavior:smooth} button{margin-top:150px;height:50px}</style><section><div style="height:1200px;overflow:${overflow}"><button id="target" onclick="this.dataset.at = [this.closest(&quot;section&quot;).scrollTop, scrollY]">Buy</button></div></section>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#target')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#target').dataset.at`)).toBe('0,475');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('scrolls a scaled outer pane by its own pixels to a tap target that already fits in its smooth-scrolling list', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>body{margin:0} #pane{height:250px;overflow:auto;transform:scale(2);transform-origin:0 0} section{margin-top:600px;height:220px;overflow:auto;scroll-behavior:smooth} button{margin-top:150px;height:50px}</style><div id="pane"><div style="height:2000px"><section><div style="height:1200px"><button id="target" onclick="this.dataset.at = [this.closest(&quot;section&quot;).scrollTop, this.closest(&quot;#pane&quot;).scrollTop]">Buy</button></div></section></div></div>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#target')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#target').dataset.at`)).toBe('0,650');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it.each([
+    ['a scrolling body', 'html{overflow:hidden;height:100%} body{height:100%;overflow:auto} main{padding-top:600px}', '0,1225'],
+    ['a fixed panel taller than the viewport', 'main{position:fixed;top:0;height:1000px}', '425,0'],
+  ])('keeps a tap target that fits in its smooth-scrolling list in view inside %s', async (_, layout, at) => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>body{margin:0} ${layout} section{height:1000px;overflow:auto;scroll-behavior:smooth} button{margin-top:900px;height:50px}</style><main><section><div style="height:2000px"><button id="target" onclick="this.dataset.at = [this.closest(&quot;section&quot;).scrollTop, document.body.scrollTop]">Buy</button></div></section></main><div style="height:1500px"></div>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#target')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#target').dataset.at`)).toBe(at);
     } finally {
       await own.close();
     }
@@ -1994,6 +2056,18 @@ describe('CdpPage regressions on real Chromium', () => {
       const target = await onlyNode(own, '#row');
       await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000));
       expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#row').textContent`)).toBe('Before');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('drops at the centre rounded to hundredths, so a pointer list reads a fractional-height row as above its middle', async () => {
+    const own = await tab('/fractional-row-drop');
+    try {
+      const source = await onlyNode(own, '#card');
+      const target = await onlyNode(own, '#row');
+      await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('output').value`)).toBe('Before');
     } finally {
       await own.close();
     }
@@ -2447,6 +2521,33 @@ describe('CdpPage regressions on real Chromium', () => {
       const [card] = await nodesOn(own, selectorNode('#card'));
       await performOnNode(own, registry, card!.ref, { kind: 'tap' }, call());
       expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.querySelector("#card").dataset.hit')).toBe('Gate 18');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('taps the middle of the drawn shape of an element under perspective inside an iframe, not of its box', async () => {
+    const own = await tab('/perspective-card-frame');
+    try {
+      await expect.poll(() => own.frames().filter((each) => each.mainWorldId !== undefined).length).toBe(2);
+      const [card] = await nodesOn(own, frameNode('#card-frame', selectorNode('#card')));
+      await performOnNode(own, registry, card!.ref, { kind: 'tap' }, call());
+      const inner = own.frames().find((each) => each.frameId !== own.mainFrame)!;
+      expect(await own.evaluateMainWorld<string>(inner.frameId, 'document.querySelector("#card").dataset.hit')).toBe('Gate 18');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it.each(['transform:rotate(20deg)', 'transform:scale(2, 1)', 'zoom:1.5'])('taps a rotated element inside an iframe drawn with %s', async (style) => {
+    const own = await tab('/turned-button-frame');
+    try {
+      await expect.poll(() => own.frames().filter((each) => each.mainWorldId !== undefined).length).toBe(2);
+      await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#f').style.cssText += ';${style}'`);
+      const [button] = await nodesOn(own, frameNode('#f', selectorNode('#b')));
+      await performOnNode(own, registry, button!.ref, { kind: 'tap' }, call());
+      const inner = own.frames().find((each) => each.frameId !== own.mainFrame)!;
+      expect(await own.evaluateMainWorld<string>(inner.frameId, 'document.querySelector("#b").textContent')).toBe('Clicked');
     } finally {
       await own.close();
     }

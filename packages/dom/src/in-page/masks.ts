@@ -28,7 +28,16 @@ export function placeMasks(selector: string): MaskState {
   ].join(' '));
   const rawShadowRoot: ((this: Element) => ShadowRoot | null) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'shadowRoot')?.get;
   const rawRect = Element.prototype.getBoundingClientRect;
+  const rawGetAttribute = Element.prototype.getAttribute;
+  const rawSetAttribute = Element.prototype.setAttribute;
   const shadowOf = (el: Element): ShadowRoot | null => (rawShadowRoot !== undefined ? rawShadowRoot.call(el) : el.shadowRoot) ?? closed?.get(el) ?? null;
+  const styleOf = (el: Element): CSSStyleDeclaration | undefined => {
+    for (let proto: object | null = Reflect.getPrototypeOf(el); proto !== null; proto = Reflect.getPrototypeOf(proto)) {
+      const get: ((this: Element) => CSSStyleDeclaration) | undefined = Object.getOwnPropertyDescriptor(proto, 'style')?.get;
+      if (get !== undefined) return get.call(el);
+    }
+    return undefined;
+  };
   const adopted: (Document | ShadowRoot)[] = [];
   const visit = (root: Document | ShadowRoot): void => {
     adopted.push(root);
@@ -41,9 +50,15 @@ export function placeMasks(selector: string): MaskState {
   visit(document);
 
   const held: { readonly animation: Animation; readonly time: CSSNumberish | null; readonly rate: number; readonly fill?: { readonly effect: AnimationEffect; readonly mode: FillMode } }[] = [];
+  const inline: { readonly element: Element; readonly style: CSSStyleDeclaration; readonly value: string; readonly text: string; readonly written: string | null }[] = [];
   const layer = document.createElement('div');
   const undo = (measure?: () => void): void => {
     for (const root of adopted) root.adoptedStyleSheets = root.adoptedStyleSheets.filter((sheet) => sheet !== caret);
+    for (const { element, style, value, text, written } of inline) {
+      const untouched = rawGetAttribute.call(element, 'style') === written;
+      if (style.getPropertyValue('caret-color') === 'transparent' && style.getPropertyPriority('caret-color') === 'important') style.setProperty('caret-color', value, 'important');
+      if (untouched && rawGetAttribute.call(element, 'style') !== text) rawSetAttribute.call(element, 'style', text);
+    }
     layer.remove();
     try {
       measure?.();
@@ -60,6 +75,17 @@ export function placeMasks(selector: string): MaskState {
   };
   try {
     for (const root of adopted) root.adoptedStyleSheets = [...root.adoptedStyleSheets, caret];
+    for (const root of adopted) {
+      for (const element of root.querySelectorAll('[style]')) {
+        const style = styleOf(element);
+        if (style === undefined) continue;
+        const value = style.getPropertyValue('caret-color');
+        if (style.getPropertyPriority('caret-color') !== 'important' || value === 'transparent') continue;
+        const text = rawGetAttribute.call(element, 'style') ?? '';
+        style.setProperty('caret-color', 'transparent', 'important');
+        inline.push({ element, style, value, text, written: rawGetAttribute.call(element, 'style') });
+      }
+    }
     const animations = new Set<Animation>();
     for (const root of adopted) {
       for (const animation of root.getAnimations()) animations.add(animation);

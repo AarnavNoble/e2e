@@ -1187,8 +1187,9 @@ export interface CacheConfig {
    * cache does not cover (never recorded, a `gap` or `truncated`
    * recording, an unreadable store) fails with `REPLAY_MISSING`. Retries
    * replay too, and the run never writes or deletes an entry, whatever
-   * the mode. `agent.assert`, `waitFor`, and `extract` still call their
-   * model. `--strict-cache` sets it for one run. Default `false`.
+   * the mode. `agent.assert` reuses a matching recording and calls its
+   * judge on a miss; `waitFor` and `extract` always call their model.
+   * `--strict-cache` sets it for one run. Default `false`.
    */
   strict?: boolean;
 }

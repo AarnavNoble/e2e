@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineCall, EngineLaunchOptions } from '@e2e-dev/core/engine';
-import { PlaywrightSurface } from '../../src/surface.ts';
-import { webSettings, type WebWorker } from '../../src/worker.ts';
+import { ChromiumSurface } from '../../src/chromium/surface.ts';
+import type { ChromiumWorker } from '../../src/chromium/worker.ts';
+import { webSettings } from '../../src/worker.ts';
 import { call } from '../helpers/harness.ts';
 
 function operation(signal = new AbortController().signal): EngineCall {
   return call({ signal, timeoutMs: 1_000 });
 }
 
-function unopened(): PlaywrightSurface {
+function unopened(): ChromiumSurface {
   const worker = { settings: webSettings({}, {}, undefined), app: { base: { href: 'https://shop.test/' } }, configuredInitScripts: () => [] };
-  const construct = PlaywrightSurface as unknown as new (worker: WebWorker, options: EngineLaunchOptions, dir: string) => PlaywrightSurface;
-  return new construct(worker as unknown as WebWorker, { signal: new AbortController().signal }, '/nonexistent');
+  const construct = ChromiumSurface as unknown as new (worker: ChromiumWorker, options: EngineLaunchOptions, dir: string) => ChromiumSurface;
+  return new construct(worker as unknown as ChromiumWorker, { signal: new AbortController().signal }, '/nonexistent');
 }
 
-describe('PlaywrightSurface.guard', () => {
+describe('ChromiumSurface.guard', () => {
   it('refuses an already-cancelled operation as CANCELLED', async () => {
     const surface = unopened();
     const controller = new AbortController();
@@ -28,12 +29,15 @@ describe('PlaywrightSurface.guard', () => {
   it('stops waiting on a call once the operation aborts mid-flight', async () => {
     const surface = unopened();
     const controller = new AbortController();
-    const pending = surface.guard(
-      operation(controller.signal),
-      'step',
-      () => new Promise<never>(() => undefined),
-    );
+    let enter!: () => void;
+    const entered = new Promise<void>((resolve) => { enter = resolve; });
+    const pending = surface.guard(operation(controller.signal), 'step', () => {
+      enter();
+      return new Promise<never>(() => undefined);
+    });
+    const rejected = expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
+    await entered;
     controller.abort();
-    await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
+    await rejected;
   });
 });

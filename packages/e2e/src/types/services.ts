@@ -1,14 +1,15 @@
 /** Context passed to a service's `start` function. `Needs` is the service's `needs`. */
 export type ServiceStartContext<Needs = {}> = {
   /**
-   * Aborts in these cases:
+   * Aborts when:
    *
-   * - Startup is cancelled, or the service doesn't yield within
-   *   `startupTimeout` (60 seconds by default).
-   * - When the services are no longer needed, the code after `yield` doesn't
-   *   finish within `shutdownTimeout` (10 seconds by default).
-   * - Ctrl+C is pressed a second time in `e2e run` or `e2e explore`, either
-   *   during the tests or while services are stopping.
+   * - Startup is cancelled, another service fails while this one is still
+   *   starting, or the service doesn't yield within `startupTimeout` (60
+   *   seconds by default).
+   * - Cleanup after `yield` doesn't finish within `shutdownTimeout` (10
+   *   seconds by default).
+   * - Ctrl+C is pressed a second time in `e2e run` or `e2e explore`, during
+   *   the tests or while services are stopping.
    */
   readonly signal: AbortSignal;
   /**
@@ -49,8 +50,8 @@ export type Service<Value extends object = object, AutoStart extends boolean = t
    */
   autoStart?: AutoStart;
   /**
-   * Milliseconds the service gets to yield (default 60000). When the timeout
-   * passes, the service's signal aborts and startup fails with
+   * Milliseconds `start` gets to yield after its `needs` are ready (default
+   * 60000). If it times out, `signal` aborts and startup fails with
    * `SERVICE_START_FAILED`.
    */
   startupTimeout?: number;

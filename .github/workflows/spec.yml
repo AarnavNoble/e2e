@@ -300,6 +300,13 @@ jobs:
         uses: ./.github/actions/chromium
         with:
           only-shell: ${{ matrix.suite == 'packages' }}
+      # The pinned `e2e-browser` Firefox, for the web engine's own tests. The
+      # built CLI installs it, and the leg below reuses that build.
+      - name: Install Firefox
+        if: ${{ matrix.suite == 'web' }}
+        run: |
+          pnpm exec turbo run build --filter=@e2e-dev/web
+          node packages/web/dist/bin.js install firefox --with-deps
       # Each leg runs the packages of one or two of the root `test:*` scripts
       # through Turborepo, which builds what they need and reuses a result that
       # passed before: a package added to a script there is added here too.
@@ -320,6 +327,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           SUITE: ${{ matrix.suite }}
           PACKAGES: ${{ needs.changes.outputs.packages }}
+          # Fails the web leg without Firefox rather than skipping its tests.
+          E2E_REQUIRE_E2E_BROWSERS: ${{ matrix.suite == 'web' && 'firefox' || '' }}
         run: |
           turbo=(pnpm exec turbo run --log-order=stream --log-prefix=none)
           case "$SUITE" in

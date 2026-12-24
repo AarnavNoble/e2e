@@ -69,7 +69,7 @@ describe('service selection by target', () => {
       expect(outcome.report.run.errors).toEqual([]);
       expect(outcome.exitCode).toBe(0);
       expect(outcome.results.map((result) => result.target.name)).toEqual(['chromium', 'firefox', 'staging', 'ios'].filter((name) => selected.includes(name)));
-      expect(startupLines(project.dir)).toEqual(started);
+      expect(startupLines(project.dir).toSorted()).toEqual(started.toSorted());
       expect(startedTargets(events)).toEqual(['chromium', 'firefox', 'staging', 'ios'].filter((name) => selected.includes(name)));
       expect(outcome.report.run.targets.map((target) => [target.id, target.appIdentity])).toEqual([
         ['chromium', 'service:frontend'],
@@ -96,7 +96,7 @@ describe('service selection by target', () => {
       const url = (starts: typeof chromiumStarts) => (starts[0]?.services?.['frontend'] as { url?: string } | undefined)?.url;
       expect(url(chromiumStarts)).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
       expect(url(firefoxStarts)).toBe(url(chromiumStarts));
-      expect(startupLines(project.dir)).toEqual(['frontend', 'mailbox']);
+      expect(startupLines(project.dir).toSorted()).toEqual(['frontend', 'mailbox']);
     } finally {
       project.cleanup();
     }

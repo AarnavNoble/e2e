@@ -498,8 +498,9 @@ ignoreSnapshots: process.platform !== 'linux', // default: false
   screen or a stored screenshot. `.not` passes too.
 - It writes nothing, with `--update-snapshots` too.
 - `--ignore-snapshots` turns it on for one run. No flag turns it off.
-- The replay cache counts it as a pass: an `agent.act` recording it follows
-  is kept as checked.
+- The replay cache counts it as a pass: when a later step fails in the same
+  attempt, an `agent.act` recording made before the skipped comparison is
+  still saved.
 - [`--since-last-run`](/reference/cli#since-last-run) keeps the passes of a
   run with it on apart, so the next run without it runs those tests.
 
@@ -519,7 +520,8 @@ targets: [
 ],
 ```
 
-- `{ engine: web({ app: { url } }) }` is a complete target.
+- `{ engine: web({ app: { url } }) }` is a complete target. See
+  [`browser`](/reference/web#browser) for the browsers it can launch.
 - A test whose `platforms` leaves out the target's platform, or whose
   [`targets`](/reference/test#targets) leaves out its name, is skipped for
   it. A `test.setup` that a selected test depends on must be runnable there,
@@ -594,7 +596,7 @@ The engine driving the surface: `web(...)`, `mobile(...)`, or any
 [app under test](#the-app-under-test).
 
 ```ts
-engine: web({ browser: 'firefox', app: { url: 'http://localhost:3000' } }),
+engine: web({ locale: 'de-DE', app: { url: 'http://localhost:3000' } }),
 ```
 
 Each target uses the platform its engine declares.
@@ -905,16 +907,17 @@ target's engine can grant.
 - A `web()` target takes `'grant'` only and grants it to every page of the
   attempt, on any origin. Headless Chromium refuses a permission left out. See
   [Granting browser permissions](/web#granting-browser-permissions). `'all'`
-  grants each name in the table below for its browser.
+  grants every name listed for the launched or connected browser.
 
 | Browser | Names |
 | --- | --- |
 | `chromium` | `accelerometer`, `ambient-light-sensor`, `background-sync`, `camera`, `clipboard-read`, `clipboard-write`, `geolocation`, `gyroscope`, `local-fonts`, `local-network-access`, `magnetometer`, `microphone`, `midi`, `midi-sysex`, `notifications`, `payment-handler`, `screen-wake-lock`, `storage-access` |
-| `firefox` | `geolocation`, `local-network-access`, `notifications`, `persistent-storage`, `push`, `screen-wake-lock` |
-| `webkit` | `camera`, `clipboard-read`, `geolocation`, `microphone`, `notifications`, `screen-wake-lock` |
+| `firefox` | `camera`, `clipboard-read`, `clipboard-write`, `geolocation`, `microphone`, `notifications`, `persistent-storage` |
+| `webkit` | `camera`, `clipboard-read`, `clipboard-write`, `geolocation`, `microphone`, `notifications`, `screen-wake-lock` |
 
-A browser provider or `connect` takes the `chromium` names, Lightpanda
-included. On `chromium`, `local-network-access` also grants the
+With a browser provider or `connect`, individual names must be on the Chromium
+list, and `'all'` uses the list of the connected browser.
+`local-network-access` also grants the
 `local-network` and `loopback-network` permissions when the browser has them.
 
 #### A served app
@@ -956,8 +959,7 @@ engine: web({ app: { url: pathToFileURL('dist/index.html').href } }),
   that holds only the app, not in a project root beside `.env`. See
   [Navigation](/reference/security#navigation).
 - A file has no site and no origin. Observations read a frame only while the browser shows it
-  blank or `srcdoc`, which includes a blank frame the page wrote into
-  (Firefox shows that frame at the page's URL, so there it stays out); a
+  blank or `srcdoc`, which includes a blank frame the page wrote into; a
   frame that loads another file stays out, even when it moves there while
   the page is being read.
 - The agent works from the tree alone: it is sent no screenshot.
@@ -1209,8 +1211,8 @@ attempt that passed writes no file.
 trace: 'on',
 video: 'retain-on-failure',
 targets: [
-  { name: 'chromium', engine: web({ app: { url } }) },
-  { name: 'firefox', engine: web({ browser: 'firefox', app: { url } }), video: 'on-first-retry' },
+  { name: 'desktop', engine: web({ app: { url } }) },
+  { name: 'phone', engine: web({ app: { url }, viewport: { width: 390, height: 844 } }), video: 'on-first-retry' },
 ],
 ```
 
@@ -1312,7 +1314,7 @@ engine.
 
 | Recorder | Files under the attempt's artifact directory |
 | --- | --- |
-| Browser engine, Playwright screencast | `video/video.webm`, one segment per page the attempt showed, later ones as `video/video-part<n>.webm`. [`web({ screencast })`](/reference/web#options) sets the frame size and quality |
+| Browser engine | `video/video.webm`, one segment per page the attempt showed, later ones as `video/video-part<n>.webm`. [`web({ screencast })`](/reference/web#options) sets the frame size and quality |
 | Mobile engine, agent-device | `video/video.mp4` |
 | A provider's own recording ([`BrowserProvider.record`](/reference/web#recording-on-the-provider), [`DeviceProvider.record`](/mobile#hosted-devices)) | the file the provider wrote, as `video/<file>`: Kernel's is `video/replay.mp4`. Or a link to a recording the service keeps, recorded with `url` in place of `path`; the runner never downloads it |
 
@@ -1714,15 +1716,16 @@ export default defineConfig({
 with the value you want tests to get, and stop the dependency after the
 `yield`. The code after `yield` runs when the services are no longer needed.
 `start` receives `{ signal, services, projectRoot, env, notice, fail }`.
-`signal` aborts when startup is cancelled or the service doesn't yield within
-`startupTimeout`, when the code after `yield` doesn't finish within
-`shutdownTimeout`, and when Ctrl+C is pressed a second time in `e2e run` or
-`e2e explore`, during the tests or while services are stopping. Call
-`notice(message)` to emit a progress line, and call `fail(cause)` to report an
-unexpected crash after `yield`. In `e2e run`, `fail(cause)` fails unfinished
-dependent targets with `APP_UNREACHABLE` (or the cause's error code) and skips
-their queued tests. In `e2e mcp` and `e2e session`, it logs a warning and the
-next session starts the service again.
+`signal` aborts when startup is cancelled, when another service fails while this
+one is still starting, when the service doesn't yield within `startupTimeout`,
+when cleanup after `yield` doesn't finish within `shutdownTimeout`, or when
+Ctrl+C is pressed a second time in `e2e run` or `e2e explore` during the tests
+or while services are stopping. Call `notice(message)` to emit a progress line,
+and call `fail(cause)` to report an unexpected crash after `yield`. In
+`e2e run`, `fail(cause)` fails unfinished dependent targets with
+`APP_UNREACHABLE` (or the cause's error code) and skips their queued tests. In
+`e2e mcp` and `e2e session`, it logs a warning and the next session starts the
+service again.
 
 On a service, `startupTimeout` and `shutdownTimeout` are the time limits in
 milliseconds for starting (default 60000) and stopping (default 10000).
@@ -1742,20 +1745,21 @@ const payments = defineService({
 });
 ```
 
-Service lifecycle:
+Independent services start in parallel, and each waits only for the services in
+its `needs` to be ready. Each service's `startupTimeout` counts from when its
+`needs` are ready. Started services stop in reverse order, before the services
+in their `needs`.
 
-- `e2e run` and `e2e explore`: services start one at a time while the engines
-  provision, and before any engine starts. Each starts after the services in its `needs`, with ties
-  following key order in `services`. After the engines stop, services stop in
-  reverse start order. A run with no tests to run starts none.
-- `e2e mcp`: a service starts when the first session on a config file opens for
-  a target that uses it, either directly or through another service's `needs`.
-  It stops after every service that needs it and every session using it have
-  stopped.
+- `e2e run` and `e2e explore`: services start before the engines start and stop
+  after the engines stop. A run with no tests to run starts none.
+- `e2e mcp` and `e2e session`: a service starts when the first session on a
+  config file opens for a target that uses it, either directly or through
+  another service's `needs`, and stops after every session using it has stopped.
 
-If a service fails to start, e2e stops every service that already started. An
-entry set to `undefined` doesn't start anything, and its value in tests is
-`undefined`.
+If a service fails to start, e2e cancels services still starting and stops
+services that already started. In `e2e mcp` and `e2e session`, services needed
+by another session keep running. An entry set to `undefined` doesn't start
+anything, and its value in tests is `undefined`.
 
 A service can list the services it uses in [`needs`](#needs), keyed by their
 names in `services`. `start` receives their values in `services`:
@@ -1781,10 +1785,11 @@ const seed = defineService({
 
 One instance of each service is shared across all workers. The values are
 available in tests through the [`services` fixture](/reference/test#services),
-in a [`server()`](#server) `env` function, and in a
-[`tools`](#tools) function. In a run or a session, `launch({ target })` gives
-the destination engine only the started services visible to that target.
-It starts no additional services. See [Services](/services) for a full example.
+in the `args` and `env` functions of a [`server()`](#server) that lists them in
+`needs`, and in a [`tools`](#tools) function. In a run or a session,
+`launch({ target })` gives the destination engine only the started services
+visible to that target. It starts no additional services. See
+[Services](/services) for a full example.
 
 | Throws | When |
 | --- | --- |
@@ -1808,9 +1813,21 @@ Whether every run starts the service.
 const api = defineService({ autoStart: false, async *start() { /* ... */ } }); // default: true
 ```
 
-With `false`, a run starts the service only when a selected target names it,
-so a config can hold a backend only its mobile targets use. Its value in
-tests, `env` functions, and tools is then typed `| undefined`.
+With `false`, a run starts the service only when a target running tests names
+it in its engine's [`app: { service }`](#a-served-app) or [`needs`](#needs), or
+when another service that starts lists it in `needs`. A config can then hold a
+backend only its mobile targets use.
+
+Its value is typed `| undefined` except where something always requires it:
+
+- In tests, it's defined on a target that requires it with `app: { service }`
+  or `needs`.
+- In `start`, and in the `args` and `env` functions of [`server()`](#server),
+  it's defined when `needs` always lists it. A conditional
+  `needs: enabled ? { api } : {}` keeps `| undefined`.
+- In [`tools`](#tools) functions, it's defined when TypeScript knows every entry
+  of `targets` and each one requires the service. A conditional list, like
+  `targets: ci ? [shop, blog] : [shop]`, keeps `| undefined`.
 
 <a id="command" />
 <a id="readyurl" />
@@ -2073,8 +2090,8 @@ export default defineConfig({
 ### cache
 
 Replay cache mode or options. In `read-write` mode the replay cache records an
-`agent.act()` only after a later verification passes, such as a locator
-assertion or `agent.assert()`.
+`agent.act()` whose [replay checks](/cache#replay-checks) passed, once the
+test passes.
 
 ```ts
 cache: { mode: 'read-write', dir: '.e2e/cache', strict: true },
@@ -2128,8 +2145,7 @@ cache: { store: createStore(cacheUrl) },
   the entry re-records on the next pass. A store without it stays stale until
   the next confirmed write.
 
-`CacheStore`, `CacheReadResult`, `TraceEntry`, and `ActionTrace` are exported
-from `e2e`.
+`CacheStore`, `CacheReadResult`, and `ReplayCheck` are exported from `e2e`.
 
 #### `dir`
 
@@ -2155,7 +2171,9 @@ cache: { strict: true }, // default: false
 - The run then never writes the cache.
 - With `mode: 'off'` it is `INVALID_CONFIG`. `--no-cache` still overrides a
   config that sets it.
-- `agent.assert`, `agent.waitFor`, and `agent.extract` still call their model.
+- `agent.assert` reuses a [matching recording](/cache#assertion-checks) and
+  calls its judge on a miss. `agent.waitFor` and `agent.extract` always call
+  their model.
 - It applies where the cache does: `e2e explore` and `e2e mcp` sessions
   (except [`open_session {test}`](/reference/mcp#running-a-test)) don't use
   the cache, so they still run `agent.act` live.
@@ -2167,8 +2185,15 @@ See [Fail on a stale recording](/cache#fail-on-a-stale-recording).
 #### Commit the replay cache
 
 `e2e init` adds `.e2e/cache/` to `.gitignore`, so committing entries is
-opt-in. Remove that line to share replays with CI and teammates. CI stays
-`read-only` unless `cache: 'read-write'` is set. See
+opt-in. To share replays with CI and teammates, replace that line with these
+two, which keep locks, backups, and temporary files out of Git:
+
+```gitignore
+.e2e/cache/*
+!.e2e/cache/*.replay.yaml
+```
+
+CI stays `read-only` unless `cache: 'read-write'` is set. See
 [Caching](/cache#commit-the-replay-cache).
 
 </Fold>

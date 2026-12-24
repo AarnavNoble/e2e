@@ -144,17 +144,13 @@ the scheme, host, and port of `app.url`, plus the extras
 
 - Another port on the same host, a subdomain, and a sibling host under a
   shared domain such as `vercel.app` are other origins. A request that
-  starts there carries no `headers`, and a `401` from there gets no answer,
-  except as the next bullets note.
+  starts there carries no `headers`, and a `401` from there gets no answer.
 - `headers` follow the origin a request starts on. A request to an allowed
   origin keeps them through every redirect, to any origin. A request that
   starts elsewhere gets none, even when it redirects to an allowed origin.
 - `basicAuth` answers the origin that sends the `401`. A redirect to another
   origin, such as `http:` to `https:` or the apex to `www`, gets no answer
   unless you list the origin it lands on.
-- On WebKit, `basicAuth` answers a `401` from any origin when an allowed
-  origin is on its scheme's default port (`https://staging.example.com`) or
-  has an IPv6 host.
 - An extra is an `http:` or `https:` origin with no path, query, or
   fragment, such as `https://api.example.com`. Anything else, a `*` in the
   host, and port `0` are `INVALID_CONFIG` at config load.
@@ -165,8 +161,7 @@ Observations leave out child frames from other sites, and `data:` frames.
 The browser engine compares hostnames without a public suffix list, so a
 shared hosting domain such as `vercel.app` counts as one site. On a target
 whose `app.url` is a file, which has no site, only frames the browser shows
-blank or `srcdoc` are read, including a blank frame the page wrote into
-(Firefox shows such a frame at the page's URL, so there it stays out). The
+blank or `srcdoc` are read, including a blank frame the page wrote into. The
 check applies to the document the engine read and to the frame's URL after
 the read, so a frame that moves to another file during the read stays out.
 
@@ -268,7 +263,7 @@ agent's `system`, and an `e2e explore` goal.
 | --- | --- |
 | Forms matched | As written, JSON-escaped, HTML-escaped, percent-encoded, and as `console.log` prints a string inside a value (a long multi-line one continued over lines included), in any letter case (so CSS `text-transform` doesn't hide it), and with whitespace collapsed. |
 | Cut text | Text cut at a length limit is masked when it ends with the first 8 or more characters of a value, or half of a value shorter than 16, as written or whitespace collapsed. |
-| Observed screen | Every string (names, text, values, test ids, attributes, selectors, frame paths) is redacted once, before the model, an executor's tree, a replay cache descriptor, or an end anchor reads it. |
+| Observed screen | Every string (names, text, values, test ids, attributes, selectors, frame paths) is redacted once, before the model, an executor's tree, a replay cache descriptor, or a replay check reads it. |
 | Titles | Redacted when the runner collects the test file. The test id, `--grep`, reporters, and artifact and failure-page file names see `<secret:name>`. Two titles that differ only in a secret value are a duplicate title path. |
 | Executors | A custom executor's `ctx.step` and the built-in agent's prompt carry the marker, so only a handle can type the real value. |
 | Config output | Output printed while the config loads appears after it loads. If the load fails, it's withheld. |
@@ -458,16 +453,16 @@ Cache entries replay actions without a model and aren't signed.
 | Rule | Detail |
 | --- | --- |
 | Validation | Every entry is validated before use. An invalid entry is a miss. |
-| File name | A hash of the expected key. A file larger than 1 MiB is refused. |
+| File name | The test file and title with a short hash of the expected key. A file larger than 1 MiB is refused. |
 | Key | Holds the agent's context only as a hash of its redacted text. |
-| Contents | Actions and a redacted summary. Replay runs only the recorded actions and read-only tool calls. Non-secret typed values are stored verbatim, including values the agent types from a read-only tool's output. A read-only [project tool](/tools#cached-runs) call stores the tool's name, its input, and an unsalted SHA-256 hash of its output (not the output itself). Because the hash is unsalted, a short output such as a six-digit code can be recovered from a committed entry by trying every possible value. A step with a replayable project tool call omits the agent's summary (which could quote tool output) and reports a generic summary on replay. A read-only tool call ends the recording as a gap, keeping only the actions before it, if e2e finds a known secret in its input before the tool runs or in its output when the call ends. |
+| Contents | Actions, replay checks, and a redacted summary. Local YAML files also show the redacted instruction in `prompt`, with parameter placeholders preserved. Replay runs only the recorded actions and read-only tool calls. Non-secret typed values are stored verbatim, including values the agent types from a read-only tool's output. A read-only [project tool](/tools#cached-runs) call stores the tool's name, its input, and an unsalted SHA-256 hash of its output (not the output itself). Because the hash is unsalted, a short output such as a six-digit code can be recovered from a committed entry by trying every possible value. A step with a replayable project tool call omits the agent's summary (which could quote tool output) and reports a generic summary on replay. A read-only tool call ends the recording as a gap, keeping only the actions before it, if e2e finds a known secret in its input before the tool runs or in its output when the call ends. |
 | Project tools | Replay runs only a read-only tool the step still defines, with no `needsApproval` and no `toModelOutput`. It checks the input against the tool's schema before calling it. If a call's input or output holds a configured secret, e2e doesn't store it and hands the step off to the agent there. See [Cached runs](/tools#cached-runs) for the rest. |
 | Tool inputs | Before calling `execute`, e2e checks the stored input against the tool's `inputSchema` and passes that input unchanged. Anyone who edits a cache entry can choose any input the schema accepts, and on hand-off the tool's output reaches the agent. Review changes to committed cache entries like test code. |
 | Secret fills | Store a name and authorize the fill again on replay. |
 | Agent | An entry recorded by one agent never replays for another. |
 | Start screen | An entry that doesn't start with a navigation replays only on the route where it was recorded: the same path and query, with generated ids ignored. A route on the app's own origin matches on any deployment that shares the target's `appIdentity`. A route on another origin keeps that origin. See [Caching](/cache). |
 | CI | A cache mode you didn't set becomes `read-only`, unless you configure a `cache.store`. |
-| Git | `e2e init` ignores `.e2e/cache/`. If you [commit recordings](/cache#commit-the-replay-cache), review their actions and typed values. |
+| Git | `e2e init` ignores `.e2e/cache/`. If you [commit recordings](/cache#commit-the-replay-cache), review their instructions, actions, checks, and typed values. |
 | `cache.store` | Receives every recorded entry and supplies every replayed one. What comes back is validated again. |
 
 ### Artifacts
@@ -503,8 +498,9 @@ after download redaction, with the `redaction` label the report records.
 | Your model provider | Agent steps that call a model. Deterministic tests and fully replayed steps make no model call. |
 | A subscription provider's sign-in and model-list endpoints | `e2e login` and `e2e models` ([Subscriptions](/subscriptions)). A token request answered with a redirect fails instead of following it, and `opencodeConsole()` sends its login only over `https:` to `opencode.ai` and hosts under it. |
 | A `server()` service's readiness URL | Readiness probes for a server the runner starts. |
-| Playwright's browser download | One time, when the browser is missing. |
-| `github.com` (`eugeneware/ffmpeg-static` releases) | One time, on the first Chromium (`@e2e-dev/web`) or Electron (`@e2e-dev/electron`) video recording when `E2E_FFMPEG_PATH` is unset and no VP9-capable `ffmpeg` is cached, on `PATH`, or installed with Playwright (`@e2e-dev/web`). Verified against a pinned SHA-256 before running. |
+| `storage.googleapis.com` (Chrome for Testing downloads) | When the pinned Chromium build is missing. |
+| `downloads.e2e.com` | When a pinned standalone Firefox or WebKit `e2e-browser` build is missing. The web engine verifies the download against its pinned SHA-256 before installation. |
+| `github.com` (`eugeneware/ffmpeg-static` releases) | One time, on the first browser (`@e2e-dev/web`) or Electron (`@e2e-dev/electron`) video recording when `E2E_FFMPEG_PATH` is unset and no VP9-capable `ffmpeg` is cached or on `PATH`. Verified against a pinned SHA-256 before running. |
 | The DevTools endpoint in `web({ connect })` | Every run of that target. |
 | The GitHub API | Only from the `@e2e-dev/github` reporter (pull request comments, and pull request artifacts when `artifact` is set, which can include the HTML report, redacted source frames, and embedded screenshots or videos). |
 | The provider of the `model` you pass | Only from [`decisionFilter()`](/filters): the diff of what the commits change (a file only the working tree changes, by name alone), the test files, and the setup files that save their sessions, redacted as a [text download](#downloads) is, except a value a secret provider returns. |

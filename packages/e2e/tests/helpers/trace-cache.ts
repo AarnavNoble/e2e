@@ -1,7 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
-import type { TraceEntry } from '@e2e-dev/core/lib/cache/trace';
+import { FileCacheStore, MAX_CACHE_WIRE_BYTES } from '@e2e-dev/core/lib/cache/store';
+import type { ActionTrace, TraceEntry } from '@e2e-dev/core/lib/cache/trace';
 import type { E2EConfig, ModelInstance } from '../../src/index.ts';
 import type { StepCacheInfo, StepRecord } from '@e2e-dev/core/lib/run/steps';
 import { installFakeLoopModel, nodeIdFor, type LoopCall, type LoopToolCall } from './fake-loop-model.ts';
@@ -12,6 +12,7 @@ export type Variant = 'record' | 'replay';
 export interface ScriptedFlow {
   readonly act: (call: LoopCall) => LoopToolCall[];
   readonly done: RegExp;
+  readonly verify: (call: LoopCall) => ActionTrace['verify'];
 }
 
 export interface FlowSource {
@@ -23,6 +24,11 @@ export interface FlowSource {
 export interface Flow extends FlowSource {
   readonly script: Readonly<Record<string, ScriptedFlow>>;
   readonly actions: readonly number[];
+}
+
+function paramsOf(call: LoopCall): Record<string, string> {
+  const json = /^Step parameters:\n(.*)$/mu.exec(call.prompt)?.[1];
+  return json === undefined ? {} : (JSON.parse(json) as Record<string, string>);
 }
 
 function instructionOf(call: LoopCall): string {
@@ -55,17 +61,22 @@ const tap = (target: string): LoopToolCall => ({ toolName: 'tap', input: { targe
 const type = (target: string, value: string): LoopToolCall => ({ toolName: 'type', input: { target, value } });
 const typeParam = (target: string, param: string): LoopToolCall => ({ toolName: 'type_param', input: { target, param } });
 
+const statusCheck = (name: string, expected: string): ScriptedFlow['verify'] =>
+  () => [{ role: 'status', name, check: 'exact', expected }];
+
 const incrementTwice: ScriptedFlow = {
   act: (call) => {
     const id = nodeIdFor(call.prompt, /button "Increment"/u);
     return [tap(id), tap(id)];
   },
   done: /"Counter" text="2"/u,
+  verify: statusCheck('Counter', '2'),
 };
 
 const archive: ScriptedFlow = {
   act: (call) => [tap(nodeIdFor(call.prompt, /button "(Archive|Retire)"/u))],
   done: /"Record state" text="archived"/u,
+  verify: statusCheck('Record state', 'archived'),
 };
 
 export const FLOWS: readonly Flow[] = [
@@ -91,6 +102,7 @@ export const FLOWS: readonly Flow[] = [
           return [typeParam(nodeIdFor(call.prompt, /textbox "Company name"/u), '/name'), submit];
         },
         done: /"Company state" text="created"/u,
+        verify: (call) => [{ role: 'heading', name: paramsOf(call)['name']!, check: 'visible' }],
       },
     },
     actions: [2],
@@ -105,6 +117,10 @@ export const FLOWS: readonly Flow[] = [
       'search for {q}': {
         act: (call) => [typeParam(nodeIdFor(call.prompt, /textbox "Query"/u), '/q'), tap(nodeIdFor(call.prompt, /button "Search"/u))],
         done: /"Search state" text="done"/u,
+        verify: (call) => [
+          { role: 'heading', name: 'Results for ' + paramsOf(call)['q']!, check: 'visible' },
+          { role: 'status', name: 'Search state', check: 'exact', expected: 'done' },
+        ],
       },
     },
     actions: [2],
@@ -126,6 +142,7 @@ export const FLOWS: readonly Flow[] = [
       'refresh the feed': {
         act: (call) => [tap(nodeIdFor(call.prompt, /button "Refresh feed"/u))],
         done: /"Marker" text="refreshed"/u,
+        verify: statusCheck('Marker', 'refreshed'),
       },
     },
     actions: [1],
@@ -150,6 +167,7 @@ export const FLOWS: readonly Flow[] = [
           ];
         },
         done: /"Summary" text="nickname=ada/u,
+        verify: statusCheck('Summary', 'nickname=ada motto=carpe diem first=quill second=ember picked=2'),
       },
     },
     actions: [6],
@@ -164,6 +182,7 @@ export const FLOWS: readonly Flow[] = [
       'reserve offer B': {
         act: (call) => [tap(reserveButtonFor(call.prompt, 'B'))],
         done: /"Picked" text="B"/u,
+        verify: statusCheck('Picked', 'B'),
       },
     },
     actions: [1],
@@ -180,6 +199,7 @@ export const FLOWS: readonly Flow[] = [
           return [type(draft, 'draft'), type(draft, '')];
         },
         done: /"Draft state" text="cleared"/u,
+        verify: statusCheck('Draft state', 'cleared'),
       },
     },
     actions: [2],
@@ -197,10 +217,12 @@ export const FLOWS: readonly Flow[] = [
       'increment the counter once': {
         act: (call) => [tap(nodeIdFor(call.prompt, /button "Increment"/u))],
         done: /"Counter" text="1"/u,
+        verify: statusCheck('Counter', '1'),
       },
       'increment the counter one more time': {
         act: (call) => [tap(nodeIdFor(call.prompt, /button "Increment"/u))],
         done: /"Counter" text="3"/u,
+        verify: statusCheck('Counter', '3'),
       },
     },
     actions: [1, 1],
@@ -230,7 +252,7 @@ export function flowsModel(flows: readonly Flow[] = FLOWS): ModelInstance {
     const instruction = instructionOf(call);
     const flow = scripts.get(instruction);
     if (flow === undefined) throw new Error(`unscripted instruction: ${instruction}`);
-    if (flow.done.test(call.lastToolResult)) return [{ toolName: 'complete_step', input: { status: 'passed', summary: `done: ${instruction}` } }];
+    if (flow.done.test(call.lastToolResult)) return [{ toolName: 'complete_step', input: { status: 'passed', verify: flow.verify(call), summary: `done: ${instruction}` } }];
     if (call.lastToolResult !== '') throw new Error(`"${instruction}" did not reach its end state:\n${call.lastToolResult}`);
     return flow.act(call);
   });
@@ -240,24 +262,33 @@ export function cacheConfig(model: ModelInstance): Omit<E2EConfig, 'targets'> {
   return { tests: 'tests/**/*.e2e.ts', agents: { default: { model } }, cache: 'read-write' };
 }
 
-export function readEntries(project: FixtureProject): { readonly file: string; readonly entry: TraceEntry }[] {
-  const dir = path.join(project.dir, '.e2e', 'cache');
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((name) => name.endsWith('.json'))
-    .toSorted()
-    .map((name) => {
-      const file = path.join(dir, name);
-      return { file, entry: JSON.parse(readFileSync(file, 'utf8')) as TraceEntry };
-    });
+interface StoredEntry {
+  readonly file: string;
+  readonly keyHash: string;
+  readonly entry: TraceEntry;
 }
 
-export function entriesFor(project: FixtureProject, title: string): TraceEntry[] {
-  return readEntries(project)
+export async function readEntries(project: FixtureProject | string): Promise<StoredEntry[]> {
+  const directory = typeof project === 'string' ? project : path.join(project.dir, '.e2e', 'cache');
+  const store = new FileCacheStore({ directory, maxBytes: MAX_CACHE_WIRE_BYTES, writable: false });
+  return (await store.recordings()).map(({ name, keyHash, read }) => {
+    if (read.status !== 'hit' || keyHash === undefined) throw new Error('Cannot read ' + name + ': ' + JSON.stringify(read));
+    return { file: path.join(directory, name), keyHash, entry: read.entry };
+  });
+}
+
+export async function replaceRecording(recording: StoredEntry, payload: ActionTrace): Promise<void> {
+  const directory = path.dirname(recording.file);
+  const store = new FileCacheStore({ directory, maxBytes: MAX_CACHE_WIRE_BYTES, writable: true });
+  if (!await store.write(recording.keyHash, payload)) throw new Error('Cannot replace ' + recording.file);
+}
+
+export async function entriesFor(project: FixtureProject, title: string): Promise<TraceEntry[]> {
+  return (await readEntries(project))
     .map(({ entry }) => entry)
     .filter((entry) => {
       const testId = entry.payload.recordedFor?.testId ?? '';
-      return decodeURIComponent(testId.slice(testId.indexOf('::') + 2)) === title;
+      return testId.slice(testId.indexOf('::') + 2) === title;
     });
 }
 

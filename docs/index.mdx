@@ -35,17 +35,17 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
 - **Less test maintenance.** Describe the user goal instead of fragile
   chains of selectors and waits. When the UI shifts, the agent adapts so you
   fix fewer tests.
-- **Fast, cheap reruns.** After an `agent.act` step passes and a later check
-  confirms the result, e2e [caches the recorded actions](/cache). Future runs
+- **Fast, cheap reruns.** After an `agent.act` step passes and its checks
+  confirm the result, e2e [caches the recorded actions](/cache). Future runs
   replay them with zero model calls and fall back to the agent only when the
   app changes.
 
 ## How it works
 
-- **Targets.** Write a test once and run it across Chromium, Firefox, WebKit,
-  iOS simulators, or Android emulators. The [web engine](/web) drives
-  Chromium over CDP (and Firefox and WebKit with Playwright), the [mobile engine](/mobile) drives devices with
-  agent-device, and you can [plug in your own engine](/writing-an-engine).
+- **Targets.** Run the same test across Chromium, Firefox, or WebKit with
+  the [web engine](/web), or across iOS simulators and Android emulators
+  with the [mobile engine](/mobile). You can also
+  [plug in your own engine](/writing-an-engine).
 - **Agent steps.** `agent.act` completes a goal; `agent.assert`,
   `agent.waitFor`, and `agent.extract` inspect the screen. Bring your own
   [subscription](/subscriptions), [API key, or local model](/models).
@@ -67,8 +67,8 @@ CI without calling a model:
   calls a model: a step whose recording is missing, incomplete, or stale
   fails.
 - **Deterministic checks.** `expect(locator)` runs locally with no model.
-  With the built-in agent, `agent.assert`, `agent.waitFor`, and
-  `agent.extract` always call the model.
+  `agent.assert` can [reuse checks](/cache#assertion-checks) on an unchanged
+  screen. It still needs a model for misses, as do `agent.waitFor` and `agent.extract`.
 
 ## Get started
 

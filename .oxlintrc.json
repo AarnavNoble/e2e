@@ -249,7 +249,6 @@
         "packages/e2e/tests/integration/mcp-test-run.test.ts",
         "packages/e2e/tests/integration/screenshot-assertions.test.ts",
         "packages/e2e/tests/integration/services.test.ts",
-        "packages/e2e/tests/integration/shared-processes.test.ts",
         "packages/e2e/tests/integration/step-hold.test.ts",
         "packages/e2e/tests/integration/test-filters.test.ts",
         "packages/e2e/tests/unit/agent-observation.test.ts",

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { EngineCall, LocatorExpression, SemanticNode, VideoFile, VideoSegment } from '@e2e-dev/core/engine';
 import { web, type WebEngine } from '../../src/index.ts';
-import { selectorNode } from '../../src/locators.ts';
+import { selectorNode } from '../helpers/locators.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { chromiumOf, testPage, type TestPage, call, openHandle, startWorker, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
 import { blobBytes, decodePng } from '../helpers/png.ts';
@@ -1220,7 +1220,7 @@ describe('web engine lifecycle', () => {
     });
   });
 
-  it('waits for the web fonts the page is loading before a screenshot and an observation\'s pixels', async () => {
+  it('waits for the web fonts the page is loading, for the whole timeout, before a screenshot and an observation\'s pixels', async () => {
     await withHandle(web({ app: { url: app.url } }), async (handle) => {
       await handle.navigate({ url: `${app.url}/` }, operation());
       const page = await testPage(handle);
@@ -1239,6 +1239,14 @@ describe('web engine lifecycle', () => {
       expect(await loadFont('/late-font?observe')).toBe('loading');
       expect((await handle.observe({ pixels: true }, operation())).pixels).toBeDefined();
       expect(await fontsStatus()).toBe('loaded');
+
+      expect(await loadFont('/late-font?ms=6000')).toBe('loading');
+      await handle.artifacts.screenshot({}, call({ signal: new AbortController().signal, timeoutMs: 15_000 }));
+      expect(await fontsStatus()).toBe('loaded');
+
+      expect(await loadFont('/late-font?ms=600000')).toBe('loading');
+      await expect(handle.artifacts.screenshot({}, call({ signal: new AbortController().signal, timeoutMs: 1_000 }))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+      expect(await fontsStatus()).toBe('loading');
     });
   });
 

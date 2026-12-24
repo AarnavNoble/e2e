@@ -301,6 +301,7 @@ export class ListReporter {
   private readonly inFlight = new Map<string, { readonly step: SetupStep; readonly verb: string; readonly subject: string; readonly startedMs: number; narrated: boolean }>();
   private startupMs = 0;
   private section: 'idle' | 'setup' | 'tests' = 'idle';
+  private startupSince = 0;
   private readonly runUsage = emptyUsage();
   private readonly runModels: ModelTally = new Map();
   private readonly runCache = emptyCacheTally();
@@ -552,15 +553,23 @@ export class ListReporter {
     const { pc } = this;
     const { rowSubject, verb, subject, done } = setupWording(event.step);
     const key = JSON.stringify(event.step.kind === 'service' ? { kind: event.step.kind, label: event.step.label } : event.step);
+    const process = event.step.kind === 'service';
+    const now = Date.now();
     if (event.state === 'started') {
-      this.inFlight.set(key, { step: event.step, verb, subject, startedMs: Date.now(), narrated: false });
+      if (process && ![...this.inFlight.values()].some(({ step }) => step.kind === 'service')) {
+        this.startupSince = now;
+      }
+      this.inFlight.set(key, { step: event.step, verb, subject, startedMs: now, narrated: false });
       this.window.redraw();
       return;
     }
-    const narrated = this.inFlight.get(key)?.narrated ?? false;
+    const started = this.inFlight.get(key);
+    const narrated = started?.narrated ?? false;
     this.inFlight.delete(key);
-    const process = event.step.kind === 'service';
-    if (process) this.startupMs += event.durationMs;
+    if (process) {
+      this.startupMs += started === undefined ? event.durationMs : Math.max(0, now - this.startupSince);
+      this.startupSince = now;
+    }
     if (!process && !narrated && event.outcome === undefined) {
       this.window.redraw();
       return;

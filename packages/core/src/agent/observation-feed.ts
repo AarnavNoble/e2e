@@ -1,10 +1,12 @@
-import { diagnosticCall, type SemanticNode } from '../engine/surface.ts';
+import { diagnosticCall, EngineError, type SemanticNode } from '../engine/surface.ts';
 import { hasTwinsWithoutTestId, matchedTierRank, relocateDescriptor } from '../cache/relocate.ts';
+import { withAbort } from '../internal/time.ts';
 import { TestError } from '../internal/errors.ts';
 import { takesText } from '../internal/roles.ts';
 import type { StepAgentDetails, VisionDegradation } from '../run/steps.ts';
 import type { TraceTargetDescriptor } from '../cache/trace.ts';
-import { describeTarget, withinKey, type Placement } from './actions.ts';
+import { describeTarget, recordingTarget, type Placement } from './actions.ts';
+import { withinParts } from './container-label.ts';
 import type { StepEvidence } from './derived.ts';
 import { AgentError } from './error.ts';
 import type { ExecutorObservation, ExecutorObserveOptions, ExecutorTarget } from './executor.ts';
@@ -20,6 +22,7 @@ import {
   settleObservation,
   type AgentObservation,
   type PendingChange,
+  type SettleClock,
   type RedactedNode,
   type SemanticAgentObservation,
 } from './observation.ts';
@@ -106,12 +109,12 @@ export class ObservationFeed {
     return this.newest;
   }
 
-  probe(mode: SettleMode): Promise<AgentObservation> {
+  probe(mode: SettleMode, clock?: SettleClock): Promise<AgentObservation> {
     return this.queue.run(async () => {
-      const observation = await this.observeNow(mode, false, true);
+      const observation = await this.observeNow(mode, false, true, clock);
       if (this.accounting.metrics.actionSteps === 0) this.opening = observation;
       return observation;
-    });
+    }, clock?.signal);
   }
 
   async settleNow(mode: SettleMode): Promise<void> {
@@ -204,7 +207,7 @@ export class ObservationFeed {
     placement?: Placement,
     allowGlobalStrict = true,
   ): Promise<Resolved | undefined> {
-    const found = await this.relocateStale(stale, previous, placement, allowGlobalStrict);
+    const found = await this.relocateStale(stale, previous, placement, allowGlobalStrict, target instanceof ReplayTarget ? target : undefined);
     if (found === undefined || !(target instanceof ReplayTarget)) return found;
     return target.matches(found.node, found.observation.nodes) ? found : undefined;
   }
@@ -214,13 +217,14 @@ export class ObservationFeed {
     previous: SemanticAgentObservation,
     placement: Placement | undefined,
     allowGlobalStrict: boolean,
+    original?: ReplayTarget,
   ): Promise<Resolved | undefined> {
     const base = describeTarget(stale);
     if (base === undefined) return undefined;
     const wasUniqueGlobal =
       relocateDescriptor(base, previous.nodes).kind === 'found' && matchedTierRank(base, previous.nodes) === 0;
-    const rawWithin = placement?.within === undefined ? undefined : withinKey(placement.within);
-    const within = rawWithin !== undefined && !POSITIONAL_CONTAINER_KEY.test(rawWithin) ? rawWithin : undefined;
+    const rawWithin = placement?.within;
+    const within = rawWithin !== undefined && !withinParts(rawWithin).some((part) => POSITIONAL_CONTAINER_KEY.test(part)) ? rawWithin : undefined;
     const scopedBase: TraceTargetDescriptor = within === undefined ? base : { ...base, within };
     const wasUniqueScoped =
       within !== undefined &&
@@ -236,6 +240,18 @@ export class ObservationFeed {
     );
     this.publish(observation);
     if (observation.kind === 'pixels') return undefined;
+    if (this.accounting.replayingTrace) {
+      const scope = placement?.idScope;
+      if (!this.traceEligible || observation.path !== previous.path || scope === 'ambiguous') return undefined;
+      const target = recordingTarget(scopedBase, scope, this.runtime);
+      if (!target || (scope?.within !== undefined && !target.within)) return undefined;
+      const { actionLabel: _label, ...identity } = target;
+      const retry = original?.actionLabelPattern ? identity : target;
+      const match = relocateDescriptor(retry, observation.nodes);
+      if (match.kind !== 'found' || matchedTierRank(retry, observation.nodes) !== 0) return undefined;
+      const node = observation.nodes.get(match.id);
+      return node && { node, observation };
+    }
     if (base.testId !== undefined && wasUniqueGlobal) {
       const globalRank = matchedTierRank(base, observation.nodes);
       if (globalRank === 0) {
@@ -296,13 +312,13 @@ export class ObservationFeed {
     };
   }
 
-  private async observeNow(mode: SettleMode, pixels: boolean, diagnostic = false): Promise<AgentObservation> {
+  private async observeNow(mode: SettleMode, pixels: boolean, diagnostic = false, clock?: SettleClock): Promise<AgentObservation> {
     this.opening = undefined;
     this.accounting.checkpoint();
     const observation = await instrumentPhase(
       this.runtime,
       { api: this.accounting.api, kind: 'observation', phase: 'agent.observe' },
-      () => this.captureSettled(mode, pixels, undefined, diagnostic),
+      () => this.captureSettled(mode, pixels, undefined, diagnostic, clock),
       observationDetail,
     );
     this.publish(observation);
@@ -314,15 +330,16 @@ export class ObservationFeed {
     pixels: boolean,
     settledWhen?: (observation: AgentObservation) => boolean,
     diagnostic = false,
+    clock?: SettleClock,
   ): Promise<AgentObservation> {
-    if (mode === 'raw') return this.capture(pixels, diagnostic);
+    if (mode === 'raw') return this.capture(pixels, diagnostic, clock);
     const changedFrom = this.pendingChange;
     const targetTab = changedFrom?.targetTab;
     this.pendingChange = undefined;
     return settleObservation(
-      () => this.capture(pixels, diagnostic),
+      () => this.capture(pixels, diagnostic, clock),
       observationShape,
-      {
+      clock ?? {
         remainingMs: () => this.accounting.remainingMs(),
         signal: this.accounting.signal,
       },
@@ -367,16 +384,21 @@ export class ObservationFeed {
     }
   }
 
-  private async capture(pixels: boolean, diagnostic = false): Promise<AgentObservation> {
+  private async capture(pixels: boolean, diagnostic = false, clock?: SettleClock): Promise<AgentObservation> {
     this.opening = undefined;
     const raw = await retryingObserve({
       capture: () => {
-        const operation = this.accounting.operation();
-        return this.runtime.engine.session.observe(diagnostic ? diagnosticCall(operation) : operation, { automated: true, pixels, pixelFallback: this.options.pixelsAllowed });
+        const base = this.accounting.operation();
+        const operation = clock ? { ...base, signal: AbortSignal.any([clock.signal, base.signal]), timeoutMs: Math.min(base.timeoutMs, clock.remainingMs()) } : base;
+        const observe = () => this.runtime.engine.session.observe(diagnostic ? diagnosticCall(operation) : operation, { automated: true, pixels, pixelFallback: this.options.pixelsAllowed });
+        if (!clock) return observe();
+        if (operation.timeoutMs <= 0) throw new EngineError('OPERATION_TIMEOUT', 'replay capture timed out', { retryable: false });
+        return withAbort(observe, operation.signal, () => new Error('replay capture cancelled'));
       },
       guard: (cause) => this.accounting.checkpoint(cause),
-      signal: this.runtime.engine.signal,
+      signal: clock?.signal ?? this.runtime.engine.signal,
     });
+    if (raw.kind === 'semantic' && raw.truncated) this.semanticHistory = false;
     if (raw.kind === 'pixels') {
       this.semanticHistory = false;
       this.newest = undefined;
