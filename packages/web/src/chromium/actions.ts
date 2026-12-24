@@ -1025,7 +1025,7 @@ async function clickNode(step: Step, target: ActionableTarget, options: ClickOpt
     let at = target;
     for (;;) {
       let missed = inMainFrame || page.mouse.isAt(at.point.x, at.point.y) ? undefined : await moveOnto(step, at);
-      missed ??= await missedUnderPointer(step, at, true, true);
+      missed ??= await missedUnderPointer(step, at, false, true);
       if (missed === undefined) {
         const settledBefore = page.mouse.pressInputsSettled;
         const guarded = await guardPress(step);
